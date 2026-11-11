@@ -385,6 +385,8 @@ class Runtime : public MCallback,
 		S8 fIsSuspended;
 		U16 fProperties;
 		U32 fSuspendOverrideProperties;
+		// True between a dispatched "applicationSuspend" and its matching "applicationResume"
+		bool fIsSystemSuspendEventSent;
 		U32 fFrame;
 		int fLaunchArgsRef;
 		const char *fSimulatorPlatformName;

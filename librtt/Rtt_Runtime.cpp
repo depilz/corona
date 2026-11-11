@@ -176,6 +176,7 @@ Runtime::Runtime(const MPlatform& platform, MCallback* viewCallback)
 	fIsSuspended(-1), // uninitialized
 	fProperties(0),
 	fSuspendOverrideProperties(kSuspendAll),
+	fIsSystemSuspendEventSent(false),
 	fFrame(0),
 	fLaunchArgsRef(LUA_NOREF),
 	fSimulatorPlatformName(NULL),
@@ -1445,8 +1446,11 @@ Runtime::CoronaInvokeSystemSuspendEvent()
 	// If Corona (core) has already been suspended, don't trigger a callback.
 	// This only looks at the Corona Core suspend flag.
 	// This might need to be adjusted to deal with the possibility that only some subsystems may be suspended at a time.
-	if ( 0 == fIsSuspended )
+	// With suspend override properties (e.g. background audio) the core stays running, so the flag alone
+	// cannot tell a second suspend apart: fIsSystemSuspendEventSent keeps each suspend event paired with one resume.
+	if ( 0 == fIsSuspended && ! fIsSystemSuspendEventSent )
 	{
+		fIsSystemSuspendEventSent = true;
 		// Invoke the user system event
 		OnSystemEvent( SystemEvent::kOnAppSuspend );
 		// Always do our suspend after the user so we don't get in the user's way, 
@@ -1461,8 +1465,11 @@ Runtime::CoronaInvokeSystemResumeEvent()
 {
 	// Assumption: Corona has already been resumed at this point. This means the flag check can't look for being suspended.
 	Rtt_ASSERT( fIsSuspended <= 0 );
-	if ( 0 == fIsSuspended )
+	// Only answer a suspend event that was actually sent: a resume without one (e.g. iOS bouncing
+	// didBecomeActive, or another Resume() caller while running) would reach Lua as a duplicate "applicationResume".
+	if ( 0 == fIsSuspended && fIsSystemSuspendEventSent )
 	{
+		fIsSystemSuspendEventSent = false;
 		// Always do our resume first so the user is oblvious that we were actually doing things.
 		OnInternalSystemEvent( SystemEvent::kOnAppResume );
 		// Invoke the user system event
