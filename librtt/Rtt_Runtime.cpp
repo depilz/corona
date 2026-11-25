@@ -2001,13 +2001,12 @@ Runtime::operator()()
 	bool updateDue = true;
 	if ( fPresentFPS )
 	{
-		// An update is due every 1/fFPS s, with a quarter of that as tolerance for uneven ticks
+		// Locked to whole ticks: 12.5 ms falls between one and two 120 Hz ticks, so updates land on every second one
 		const double now = GetElapsedMS();
-		const double period = 1000.0 / fFPS;
-		updateDue = ( now + period / 4 >= fNextUpdate );
+		updateDue = ( now - fNextUpdate >= 12.5 );
 		if ( updateDue )
 		{
-			fNextUpdate = ( fNextUpdate + period > now ? fNextUpdate + period : now + period );
+			fNextUpdate = now; // time of the last update
 		}
 	}
 
