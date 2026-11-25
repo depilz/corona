@@ -922,6 +922,10 @@ Runtime::ReadConfig( lua_State *L )
 		Rtt_ASSERT( ! IsProperty( kIsApplicationLoaded ) );
 		fFPS = (U8)fps;
 	}
+	else if ( 120 == fps )
+	{
+		fFPS = 60; // the platform refused 120: the nearest rate it does support, not the default
+	}
 	lua_pop( L, 1 );
 
 	lua_getfield( L, -1, "presentFps" );
