@@ -15,6 +15,7 @@
 #include "Core/Rtt_Allocator.h"
 #include "Core/Rtt_String.h"
 #include "Display/Rtt_Display.h"
+#include "Renderer/Rtt_Renderer.h"
 #include "Display/Rtt_GroupObject.h"
 #include "Display/Rtt_SpritePlayer.h"
 #include "Display/Rtt_StageObject.h"
