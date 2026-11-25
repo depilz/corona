@@ -272,6 +272,7 @@ class Runtime : public MCallback,
 
 		// Desired fps and interval
 		U8 GetFPS() const { return fFPS; }
+		bool KeepsTexturesOnPause() const { return fKeepTexturesOnPause; }
 		float GetFrameInterval() const { return 1.f / ((float)fFPS); }
 
 		U32 GetFrame() const { return fFrame; }
@@ -382,6 +383,8 @@ class Runtime : public MCallback,
 #endif
 
 		U8 fFPS;
+		bool fParallelDecode; // config.lua content.parallelDecode, default on
+		bool fKeepTexturesOnPause; // config.lua content.keepTexturesOnPause, default on (Android)
 		U8 fPresentFPS; // prototype: ticks and renders at this rate, updates at fFPS
 		double fNextUpdate; // ms
 		S8 fIsSuspended;

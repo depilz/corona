@@ -817,6 +817,12 @@ JavaToNativeBridge::Pause()
 		}
 	}
 
+	if ( ! fRuntime->KeepsTexturesOnPause() )
+	{
+		UnloadResources();
+		return;
+	}
+
 	// GPU resources stay resident across pause; only CoronaActivity.onTrimMemory's background trim releases them.
 }
 

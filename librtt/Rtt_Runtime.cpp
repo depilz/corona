@@ -175,6 +175,8 @@ Runtime::Runtime(const MPlatform& platform, MCallback* viewCallback)
 	fOpenALPlayer(NULL),
 #endif
 	fFPS(30),
+	fParallelDecode(true),
+	fKeepTexturesOnPause(true),
 	fPresentFPS(0),
 	fNextUpdate(0.0),
 	fIsSuspended(-1), // uninitialized
@@ -935,6 +937,14 @@ Runtime::ReadConfig( lua_State *L )
 	}
 	lua_pop( L, 1 );
 
+	lua_getfield( L, -1, "parallelDecode" );
+	fParallelDecode = ! lua_isboolean( L, -1 ) || lua_toboolean( L, -1 );
+	lua_pop( L, 1 );
+
+	lua_getfield( L, -1, "keepTexturesOnPause" );
+	fKeepTexturesOnPause = ! lua_isboolean( L, -1 ) || lua_toboolean( L, -1 );
+	lua_pop( L, 1 );
+
 	// Apparently this is used for automated testing (set application.content.exitOnError in config.lua)
 	lua_getfield( L, -1, "exitOnError" );
 	if ( lua_toboolean( L, -1 ) )
@@ -1289,6 +1299,7 @@ Runtime::LoadApplication( const LoadParameters& parameters )
 		RuntimeGuard guard( * this );
 
 		fDisplay->Initialize( L, configIndex, orientation, fBackend, fBackendState );
+		fDisplay->GetRenderer().SetDecodeAheadEnabled( fParallelDecode );
 
 		if ( fDelegate )
 		{

@@ -242,6 +242,9 @@ class Renderer
         // Destroys the queued GPU resources now; needs a current rendering context.
         void DrainDestroyQueue() { DestroyQueuedGPUResources(); }
 
+        // Off: every image decodes on the render thread, one after another
+        void SetDecodeAheadEnabled( bool newValue ) { fDecodeAheadEnabled = newValue; }
+
         // When there is a GPU-dependency on time, e.g. the shader code,
         // we need to ensure re-blitting. These functions help tally each
         // time such a situation occurs.
@@ -424,6 +427,7 @@ class Renderer
 		const TimeTransform* fPrevTimeTransform;   
 		float fRawTime;
 
+		bool fDecodeAheadEnabled;
 		WorkerPool* fDecodePool; // Created on the first Swap that decodes ahead; joined in the destructor
 };
 
