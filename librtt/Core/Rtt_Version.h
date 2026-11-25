@@ -21,14 +21,14 @@
 #define Rtt_LOCAL_BUILD_REVISION 9999
 
 #ifndef Rtt_BUILD_YEAR
-#define Rtt_BUILD_YEAR 2100
+#define Rtt_BUILD_YEAR 2026
 #endif
 
 #define Rtt_BUILD_MONTH 1
 #define Rtt_BUILD_DAY 1
 
 #ifndef Rtt_BUILD_REVISION
-#define Rtt_BUILD_REVISION Rtt_LOCAL_BUILD_REVISION
+#define Rtt_BUILD_REVISION 3736
 #endif
 
 // If this is a public release, this should be 0
