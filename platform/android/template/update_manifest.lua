@@ -569,6 +569,10 @@ if "table" == type(buildSettings) then
 			fetchApplicationChildXmlElementsFrom('<meta-data android:name="vsyncPacing" android:value="true" />')
 		end
 
+		if buildSettings.android.useGLES3 == true or buildSettings.android.useGLES3 == "true" then
+			fetchApplicationChildXmlElementsFrom('<meta-data android:name="useGLES3" android:value="true" />')
+		end
+
 		-- Fetch custom raw XML elements
 		fetchManifestChildXmlElementsFrom(buildSettings.android.manifestChildElements)
 		fetchApplicationChildXmlElementsFrom(buildSettings.android.applicationChildElements)
