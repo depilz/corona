@@ -245,6 +245,9 @@ class Renderer
         // Off: every image decodes on the render thread, one after another
         void SetDecodeAheadEnabled( bool newValue ) { fDecodeAheadEnabled = newValue; }
 
+        // NULL when images decode on the render thread only
+        WorkerPool* GetDecodePool();
+
         // When there is a GPU-dependency on time, e.g. the shader code,
         // we need to ensure re-blitting. These functions help tally each
         // time such a situation occurs.

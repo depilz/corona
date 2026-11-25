@@ -1216,6 +1216,14 @@ Renderer::Render()
     fStatistics.fRenderTimeCPU = STOP_TIMING(start);
 }
 
+WorkerPool*
+Renderer::GetDecodePool()
+{
+    if ( ! fDecodeAheadEnabled ) { return NULL; }
+    if ( ! fDecodePool ) { fDecodePool = CreateDecodePool( fAllocator ); }
+    return fDecodePool->WorkerCount() > 0 ? fDecodePool : NULL;
+}
+
 void
 Renderer::Swap()
 {

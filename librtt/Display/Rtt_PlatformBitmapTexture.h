@@ -13,6 +13,7 @@
 #include "Renderer/Rtt_Texture.h"
 
 #include "Display/Rtt_PlatformBitmap.h"
+#include "Core/Rtt_WorkerPool.h"
 
 // ----------------------------------------------------------------------------
 
@@ -52,9 +53,18 @@ class PlatformBitmapTexture : public Texture
 		virtual bool IsLazyUndecoded() const;
 		virtual bool CanDecodeOffThread() const;
 		virtual void Prefetch() const;
+		virtual void StartAhead( WorkerPool& pool );
+		virtual bool IsAheadRunning() const;
+		virtual ~PlatformBitmapTexture();
 
 	public:
 		PlatformBitmap& GetBitmap() const { return fBitmap; }
+
+	private:
+		void JoinAhead() const;
+
+		WorkerPool* fAheadPool;
+		mutable WorkerPool::Ticket fAhead;
 
 	protected:
 		PlatformBitmap& fBitmap;

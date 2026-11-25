@@ -48,6 +48,9 @@ namespace Rtt
 // Every upload has a fixed cost, so a small texture counts as this many bytes of the preload budget.
 static const size_t kMinPreloadCharge = 256 * 1024;
 
+// Decoded pixels waiting for their upload
+static const U64 kMaxAheadBytes = 48 * 1024 * 1024;
+
 // ----------------------------------------------------------------------------
 
 TextureFactory::TextureFactory( Display& display )
@@ -343,9 +346,26 @@ TextureFactory::PreloadWithinBudget( Renderer& renderer, U32 budget )
 		}
 	}
 
+	// Pending textures decode on the pool; until then they neither block nor use the budget.
+	WorkerPool* pool = renderer.GetDecodePool();
+	if ( pool )
+	{
+		U64 inFlight = 0;
+		for ( int i = 0; i < fCreateQueue.Length() && inFlight < kMaxAheadBytes; i++ )
+		{
+			SharedPtr< TextureResource > resource( fCreateQueue[i] );
+			if ( resource.NotNull() && NULL == resource->GetTexture().GetGPUResource() )
+			{
+				resource->GetTexture().StartAhead( *pool );
+				inFlight += resource->GetTexture().GetDecodedCost();
+			}
+		}
+	}
+
 	// Create in order until a texture doesn't fit. Only a texture that is first in its frame may
 	// exceed the budget. All others stay in the queue, in order, and finished entries are dropped.
 	int numPending = 0;
+	bool isBlocked = false;
 	for ( int i = 0; i < fCreateQueue.Length(); i++ )
 	{
 		SharedPtr< TextureResource > resource( fCreateQueue[i] );
@@ -356,13 +376,15 @@ TextureFactory::PreloadWithinBudget( Renderer& renderer, U32 budget )
 
 		const U64 charge = GetPreloadCharge( *resource );
 		const bool fits = ( 0 == spent || spent + charge <= budget );
-		if ( 0 == numPending && fits )
+		const bool isDecoding = resource->GetTexture().IsAheadRunning();
+		if ( ! isBlocked && ! isDecoding && fits )
 		{
 			renderer.QueueCreate( & resource->GetTexture() );
 			spent += charge;
 		}
 		else
 		{
+			isBlocked = isBlocked || ! isDecoding;
 			fCreateQueue[numPending] = fCreateQueue[i];
 			numPending++;
 		}

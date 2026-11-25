@@ -22,9 +22,41 @@ namespace Rtt
 
 PlatformBitmapTexture::PlatformBitmapTexture( Rtt_Allocator *allocator, PlatformBitmap& bitmap )
 :	Super( allocator ),
+	fAheadPool( NULL ),
 	fBitmap( bitmap ),
 	fLoadFailed( false )
 {
+}
+
+PlatformBitmapTexture::~PlatformBitmapTexture()
+{
+	JoinAhead();
+}
+
+void
+PlatformBitmapTexture::StartAhead( WorkerPool& pool )
+{
+	if ( ! fAhead && CanDecodeOffThread() )
+	{
+		fAheadPool = & pool;
+		fAhead = pool.Submit( [this]{ fLoadFailed = ( NULL == fBitmap.GetBits( GetAllocator() ) ); }, GetDecodedCost() );
+	}
+}
+
+bool
+PlatformBitmapTexture::IsAheadRunning() const
+{
+	return fAhead && WorkerPool::kDone != fAheadPool->GetState( fAhead );
+}
+
+void
+PlatformBitmapTexture::JoinAhead() const
+{
+	if ( fAhead )
+	{
+		fAheadPool->Wait( fAhead );
+		fAhead.reset();
+	}
 }
 
 void 
@@ -141,6 +173,7 @@ PlatformBitmapTexture::GetByteAlignment() const
 const U8*
 PlatformBitmapTexture::GetData() const
 {
+	JoinAhead();
 	const U8 *bits = (const U8 *)fBitmap.GetBits( GetAllocator() );
 	fLoadFailed = ( NULL == bits );
 	return bits;
@@ -155,12 +188,14 @@ PlatformBitmapTexture::LoadFailed() const
 void
 PlatformBitmapTexture::ReleaseData()
 {
+	JoinAhead();
 	fBitmap.FreeBits();
 }
 
 bool
 PlatformBitmapTexture::IsLazyUndecoded() const
 {
+	JoinAhead();
 	return fBitmap.IsLazyUndecoded();
 }
 

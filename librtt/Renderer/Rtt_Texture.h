@@ -19,6 +19,8 @@
 namespace Rtt
 {
 
+class WorkerPool;
+
 // ----------------------------------------------------------------------------
 
 class Texture : public CPUResource
@@ -102,6 +104,10 @@ class Texture : public CPUResource
 		virtual bool IsLazyUndecoded() const { return false; }
 		virtual bool CanDecodeOffThread() const { return false; }
 		virtual void Prefetch() const {}
+
+		// Background preload: the decode starts now on the pool and nobody waits for it, unless GetData() comes first.
+		virtual void StartAhead( WorkerPool& ) {}
+		virtual bool IsAheadRunning() const { return false; }
 
 		// Decoded size in bytes (4 bytes per pixel), known before decoding
 		size_t GetDecodedCost() const { return (size_t)GetWidth() * GetHeight() * 4; }
