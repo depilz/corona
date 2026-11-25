@@ -178,6 +178,11 @@ Runtime::Runtime(const MPlatform& platform, MCallback* viewCallback)
 	fFPS(30),
 	fParallelDecode(true),
 	fKeepTexturesOnPause(true),
+	fPresentFPS(0),
+	fLastUpdate(0.0),
+	fLastTick(0.0),
+	fTickCount(0),
+	fOddTickCount(0),
 	fIsSuspended(-1), // uninitialized
 	fProperties(0),
 	fSuspendOverrideProperties(kSuspendAll),
@@ -929,6 +934,13 @@ Runtime::ReadConfig( lua_State *L )
 	}
 	lua_pop( L, 1 );
 
+	lua_getfield( L, -1, "presentFps" );
+	if ( 120 == lua_tointeger( L, -1 ) && 60 == fFPS && fTimer && fTimer->SupportsFrameRate( 120 ) )
+	{
+		fPresentFPS = 120;
+	}
+	lua_pop( L, 1 );
+
 	lua_getfield( L, -1, "parallelDecode" );
 	fParallelDecode = ! lua_isboolean( L, -1 ) || lua_toboolean( L, -1 );
 	lua_pop( L, 1 );
@@ -1414,7 +1426,7 @@ void
 Runtime::BeginRunLoop()
 {
 	const U32 kFps = fFPS;
-	const U32 kInterval = 1000 / kFps;
+	const U32 kInterval = 1000 / ( fPresentFPS ? fPresentFPS : kFps );
 
 	fPhysicsWorld->Initialize( GetFrameInterval(), 120 == kFps );
 
@@ -2004,6 +2016,20 @@ Runtime::operator()()
 	const bool wasSuspended = IsSuspended();
 	fScheduler->Run();
 	const bool isSuspended = IsSuspended();
+
+	bool updateDue = true;
+	if ( fPresentFPS )
+	{
+		// Locked to whole ticks: 12.5 ms falls between one and two 120 Hz ticks, so updates land on every second one
+		const double now = GetElapsedMS();
+		updateDue = ( now - fLastUpdate >= 12.5 );
+		if ( updateDue )
+		{
+			fLastUpdate = now;
+		}
+		CheckPresentLane( now );
+	}
+
 	if( wasSuspended != isSuspended && isSuspended )
 	{
 		// This condition is written inverse for better understanding
@@ -2017,9 +2043,17 @@ Runtime::operator()()
 			FinalizeWorkingThreadWithEvent(this, fVMContext->L());
 		}
 #endif
-		fDisplay->Update();
+		if ( updateDue )
+		{
+			fDisplay->Update();
 
-		++fFrame;
+			++fFrame;
+		}
+
+		if ( fPresentFPS )
+		{
+			PresentFrameEvent::Constant().Dispatch( fVMContext->L(), * this );
+		}
 	}
 
 	if ( ! IsProperty( kRenderAsync ) )
@@ -2028,6 +2062,33 @@ Runtime::operator()()
 	}
 	
 }
+// The two lanes need ticks near 120 Hz (two per update) or near 60 Hz (one per update). A panel in between, such as
+// 90 Hz, would give 45 updates a second. When most of some 2 s of ticks are like that, the app goes back to one lane.
+// Hitches do not count for it: they are never most of the ticks.
+void
+Runtime::CheckPresentLane( double now )
+{
+	const double period = now - fLastTick;
+	fLastTick = now;
+	++fTickCount;
+	if ( period > 10.0 && period < 14.0 )
+	{
+		++fOddTickCount;
+	}
+	if ( fTickCount < 240 )
+	{
+		return;
+	}
+	if ( fOddTickCount * 10 > fTickCount * 7 )
+	{
+		fPresentFPS = 0;
+		fTimer->SetInterval( 1000 / fFPS );
+		Rtt_LogException( "The screen does not refresh near 60 or 120 Hz: presentFps is off\n" );
+	}
+	fTickCount = 0;
+	fOddTickCount = 0;
+}
+
 void
 Runtime::Render()
 {

@@ -79,6 +79,7 @@ public class Controller {
 	private int						myTimerMilliseconds;
 	private VsyncFrameTimer			myVsyncFrameTimer;
 	private boolean					myIsVsyncPacingEnabled;
+	private boolean					myIsHighRateDeclared;
 	
 	private Context                 myContext;
 	private CoronaRuntime           myRuntime;
@@ -515,6 +516,10 @@ public class Controller {
     	if ( isHighRate && myGLView != null ) {
     		myGLView.setContentFrameRate(VsyncFrameTimer.HIGH_FRAME_RATE);
     	}
+    	else if ( myIsHighRateDeclared && myGLView != null ) {
+    		myGLView.setContentFrameRate(1000f / milliseconds < 45f ? 30f : 60f);
+    	}
+    	myIsHighRateDeclared = isHighRate;
 
     	if ( isHighRate || (myVsyncFrameTimer != null && myIsVsyncPacingEnabled) ) {
     		myVsyncFrameTimer.start(milliseconds);

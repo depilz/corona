@@ -155,6 +155,39 @@ FrameEvent::Push( lua_State *L ) const
 
 // ----------------------------------------------------------------------------
 
+const PresentFrameEvent&
+PresentFrameEvent::Constant()
+{
+	static const PresentFrameEvent kEvent;
+	return kEvent;
+}
+
+PresentFrameEvent::PresentFrameEvent()
+{
+}
+
+const char*
+PresentFrameEvent::Name() const
+{
+	static const char kName[] = "presentFrame";
+	return kName;
+}
+
+int
+PresentFrameEvent::Push( lua_State *L ) const
+{
+	if ( Rtt_VERIFY( Super::Push( L ) ) )
+	{
+		Runtime *runtime = LuaContext::GetRuntime( L );
+		lua_pushnumber( L, runtime->GetElapsedMS() );
+		lua_setfield( L, -2, "time" );
+	}
+
+	return 1;
+}
+
+// ----------------------------------------------------------------------------
+
 const RenderEvent&
 RenderEvent::Constant()
 {

@@ -142,6 +142,23 @@ class FrameEvent : public VirtualEvent
 // ============================================================================
 
 // Immediately broadcast to "Runtime"
+// Prototype: one per presented frame when application.content.presentFps is 120 (enterFrame stays at fps)
+class PresentFrameEvent : public VirtualEvent
+{
+	public:
+		typedef VirtualEvent Super;
+
+	public:
+		static const PresentFrameEvent& Constant();
+
+	protected:
+		PresentFrameEvent();
+
+	public:
+		virtual const char* Name() const;
+		virtual int Push( lua_State *L ) const;
+};
+
 class RenderEvent : public VirtualEvent
 {
 	public:

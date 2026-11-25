@@ -274,11 +274,14 @@ public class CoronaGLSurfaceView extends GLSurfaceView {
 		fFrameRateSurface = null;
 	}
 
-	public void setContentFrameRate(float framesPerSecond) {
-		fContentFrameRate = framesPerSecond;
+	public void setContentFrameRate(final float framesPerSecond) {
 		post(new Runnable() {
 			@Override
 			public void run() {
+				if (fContentFrameRate != framesPerSecond) {
+					fContentFrameRate = framesPerSecond;
+					fFrameRateSurface = null;
+				}
 				declareContentFrameRate();
 			}
 		});
