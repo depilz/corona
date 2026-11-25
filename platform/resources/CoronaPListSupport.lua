@@ -165,6 +165,9 @@ local function configAsksFor120Fps( srcAssets )
 	end
 
 	local number120 = "%f[%w_.]120%f[^%w_.]"
+	if code:find( '%f[%w_]presentFps%f[^%w_]' ) and code:find( number120 ) then
+		return true
+	end
 	for start in code:gmatch( '%f[%w_]fps%f[^%w_]["\']?%s*%]?%s*=%s*()[^=,;}\r\n]' ) do
 		local value = code:match( '^[^,;}\r\n]+', start )
 		local number, rest = value:match( '^["\']?([%d.]+)["\']?(.*)$' )

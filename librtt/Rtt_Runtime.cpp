@@ -178,7 +178,10 @@ Runtime::Runtime(const MPlatform& platform, MCallback* viewCallback)
 	fParallelDecode(true),
 	fKeepTexturesOnPause(true),
 	fPresentFPS(0),
-	fNextUpdate(0.0),
+	fLastUpdate(0.0),
+	fLastTick(0.0),
+	fTickPeriod(0.0),
+	fTickCount(0),
 	fIsSuspended(-1), // uninitialized
 	fProperties(0),
 	fSuspendOverrideProperties(kSuspendAll),
@@ -2018,11 +2021,12 @@ Runtime::operator()()
 	{
 		// Locked to whole ticks: 12.5 ms falls between one and two 120 Hz ticks, so updates land on every second one
 		const double now = GetElapsedMS();
-		updateDue = ( now - fNextUpdate >= 12.5 );
+		updateDue = ( now - fLastUpdate >= 12.5 );
 		if ( updateDue )
 		{
-			fNextUpdate = now; // time of the last update
+			fLastUpdate = now;
 		}
+		CheckPresentLane( now );
 	}
 
 	if( wasSuspended != isSuspended && isSuspended )
@@ -2057,6 +2061,26 @@ Runtime::operator()()
 	}
 	
 }
+// The two lanes need ticks near 120 Hz (two per update) or near 60 Hz (one per update). A panel in between, such as
+// 90 Hz, would give 45 updates a second, so after a second of ticks like that the app goes back to one lane.
+void
+Runtime::CheckPresentLane( double now )
+{
+	const double period = now - fLastTick;
+	fLastTick = now;
+	if ( period <= 0.0 || period > 40.0 )
+	{
+		return; // first tick, pause or hitch
+	}
+	fTickPeriod = ( fTickCount ? fTickPeriod + ( period - fTickPeriod ) * 0.05 : period );
+	if ( ++fTickCount >= 120 && fTickPeriod > 10.0 && fTickPeriod < 14.0 )
+	{
+		fPresentFPS = 0;
+		fTimer->SetInterval( 1000 / fFPS );
+		Rtt_LogException( "The screen does not refresh near 60 or 120 Hz (%.1f ms per frame): presentFps is off\n", fTickPeriod );
+	}
+}
+
 void
 Runtime::Render()
 {

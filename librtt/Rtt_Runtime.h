@@ -337,6 +337,11 @@ class Runtime : public MCallback,
 		// MCallback
 		virtual void operator()();
 
+	protected:
+		void CheckPresentLane( double now );
+
+	public:
+
 		void Render();
 
 	public:
@@ -386,7 +391,10 @@ class Runtime : public MCallback,
 		bool fParallelDecode; // config.lua content.parallelDecode, default on
 		bool fKeepTexturesOnPause; // config.lua content.keepTexturesOnPause, default on (Android)
 		U8 fPresentFPS; // prototype: ticks and renders at this rate, updates at fFPS
-		double fNextUpdate; // ms
+		double fLastUpdate; // ms
+		double fLastTick; // ms
+		double fTickPeriod; // ms, smoothed
+		U32 fTickCount;
 		S8 fIsSuspended;
 		U16 fProperties;
 		U32 fSuspendOverrideProperties;

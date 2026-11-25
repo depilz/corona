@@ -47,6 +47,13 @@ void
 AndroidTimer::SetInterval( U32 milliseconds )
 {
 	fInterval = milliseconds;
+
+	// A running timer takes the new rate at once
+	if ( fRunning )
+	{
+		fNativeToJavaBridge->CancelTimer();
+		fNativeToJavaBridge->SetTimer( fInterval );
+	}
 }
 
 bool
