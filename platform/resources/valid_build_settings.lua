@@ -43,6 +43,7 @@ settings =
 		isGame = true,
 		allowAppsReadOnlyAccessToFiles = false,
 		minSdkVersion = "",
+		resources = "",
 		largeHeap = true,
 		googlePlayGamesAppId = "",
 		mainIntentFilter =
@@ -80,6 +81,7 @@ settings =
 		vsyncPacing = true,
 		useGLES3 = true,
 		initialSystemUiVisibility = "",
+		edgeToEdge = false,
 		facebookAppId = "",  -- Both camel case and pascal case are accepted.
 		FacebookAppID = "",
 
