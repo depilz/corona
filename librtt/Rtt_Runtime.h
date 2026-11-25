@@ -393,8 +393,8 @@ class Runtime : public MCallback,
 		U8 fPresentFPS; // prototype: ticks and renders at this rate, updates at fFPS
 		double fLastUpdate; // ms
 		double fLastTick; // ms
-		double fTickPeriod; // ms, smoothed
 		U32 fTickCount;
+		U32 fOddTickCount;
 		S8 fIsSuspended;
 		U16 fProperties;
 		U32 fSuspendOverrideProperties;
