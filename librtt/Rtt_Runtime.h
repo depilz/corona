@@ -382,6 +382,8 @@ class Runtime : public MCallback,
 #endif
 
 		U8 fFPS;
+		U8 fPresentFPS; // prototype: ticks and renders at this rate, updates at fFPS
+		double fNextUpdate; // ms
 		S8 fIsSuspended;
 		U16 fProperties;
 		U32 fSuspendOverrideProperties;

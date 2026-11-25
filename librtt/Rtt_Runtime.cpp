@@ -175,6 +175,8 @@ Runtime::Runtime(const MPlatform& platform, MCallback* viewCallback)
 	fOpenALPlayer(NULL),
 #endif
 	fFPS(30),
+	fPresentFPS(0),
+	fNextUpdate(0.0),
 	fIsSuspended(-1), // uninitialized
 	fProperties(0),
 	fSuspendOverrideProperties(kSuspendAll),
@@ -922,6 +924,13 @@ Runtime::ReadConfig( lua_State *L )
 	}
 	lua_pop( L, 1 );
 
+	lua_getfield( L, -1, "presentFps" );
+	if ( 120 == lua_tointeger( L, -1 ) && 60 == fFPS && fTimer && fTimer->SupportsFrameRate( 120 ) )
+	{
+		fPresentFPS = 120;
+	}
+	lua_pop( L, 1 );
+
 	// Apparently this is used for automated testing (set application.content.exitOnError in config.lua)
 	lua_getfield( L, -1, "exitOnError" );
 	if ( lua_toboolean( L, -1 ) )
@@ -1398,7 +1407,7 @@ void
 Runtime::BeginRunLoop()
 {
 	const U32 kFps = fFPS;
-	const U32 kInterval = 1000 / kFps;
+	const U32 kInterval = 1000 / ( fPresentFPS ? fPresentFPS : kFps );
 
 	fPhysicsWorld->Initialize( GetFrameInterval(), 120 == kFps );
 
@@ -1988,6 +1997,20 @@ Runtime::operator()()
 	const bool wasSuspended = IsSuspended();
 	fScheduler->Run();
 	const bool isSuspended = IsSuspended();
+
+	bool updateDue = true;
+	if ( fPresentFPS )
+	{
+		// An update is due every 1/fFPS s, with a quarter of that as tolerance for uneven ticks
+		const double now = GetElapsedMS();
+		const double period = 1000.0 / fFPS;
+		updateDue = ( now + period / 4 >= fNextUpdate );
+		if ( updateDue )
+		{
+			fNextUpdate = ( fNextUpdate + period > now ? fNextUpdate + period : now + period );
+		}
+	}
+
 	if( wasSuspended != isSuspended && isSuspended )
 	{
 		// This condition is written inverse for better understanding
@@ -2001,9 +2024,17 @@ Runtime::operator()()
 			FinalizeWorkingThreadWithEvent(this, fVMContext->L());
 		}
 #endif
-		fDisplay->Update();
+		if ( updateDue )
+		{
+			fDisplay->Update();
 
-		++fFrame;
+			++fFrame;
+		}
+
+		if ( fPresentFPS )
+		{
+			PresentFrameEvent::Constant().Dispatch( fVMContext->L(), * this );
+		}
 	}
 
 	if ( ! IsProperty( kRenderAsync ) )
