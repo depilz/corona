@@ -398,6 +398,7 @@ Renderer::Renderer( Rtt_Allocator* allocator )
 	fCurrentGeometry( NULL ),
     fTimeDependencyCount( 0 ),
     fPrevTimeTransform( NULL ),
+    fDecodeAheadEnabled( true ),
     fDecodePool( NULL )
 {
     // Always have at least 1 mask count.
@@ -1223,7 +1224,7 @@ Renderer::Swap()
     // Create GPUResources
     Rtt_AbsoluteTime start = START_TIMING();
     DecodeAhead* decodeAhead = NULL;
-    if ( WantsDecodeAhead( fCreateQueue ) )
+    if ( fDecodeAheadEnabled && WantsDecodeAhead( fCreateQueue ) )
     {
         if ( ! fDecodePool )
         {
