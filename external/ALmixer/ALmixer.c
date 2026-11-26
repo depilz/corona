@@ -8203,45 +8203,9 @@ ALint ALmixer_ReserveChannels(ALint num)
 	
 
 
-static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean decode_mode_is_predecoded, ALuint max_queue_buffers, ALuint num_startup_buffers, ALuint suggested_number_of_buffers_to_queue_per_update_pass, ALuint access_data)
+/* Initializes the fields of a freshly allocated ALmixer_Data (DoLoad and ALmixer_CreateDataFromPCM) */
+static void Internal_InitData(ALmixer_Data* ret_data, Sound_Sample* sample, ALuint max_queue_buffers, ALuint num_startup_buffers, ALuint suggested_number_of_buffers_to_queue_per_update_pass)
 {
-	ALuint bytes_decoded;
-	ALmixer_Data* ret_data;
-	ALenum error;
-
-	/* Validate arguments. */
-	if (!sample)
-	{
-		return NULL;
-	}
-
-	/* Do not continue if the format of the decoded audio cannot be played by OpenAL.
-	 * Example: This can happen with 5.1 surround sound encoded audio if the OpenAL library
-	 *          does not support the "AL_FORMAT_51CHN*" extension formats.
-	 */
-	{
-		ALenum alFormatType = TranslateFormat(&sample->desired);
-		if ((0 == alFormatType) || ((ALenum)-1 == alFormatType))
-		{
-			ALmixer_SetError(
-					"DoLoad: Cannot play given audio format (channels=%d, bitrate=%d) on this platform",
-					sample->desired.channels, sample->desired.rate);
-			Sound_FreeSample(sample);
-			return NULL;
-		}
-	}
-
-	/* Allocate memory */
-	ret_data = (ALmixer_Data *)malloc(sizeof(ALmixer_Data));
-	if (NULL == ret_data) 
-	{
-		Sound_FreeSample(sample);
-		ALmixer_SetError("DoLoad: Out of memory");
-		return(NULL);
-	}
-
-	/* Initialize the data fields */
-	
 	/* Set the Sound_Sample pointer */
 	ret_data->sample = sample;
 
@@ -8295,6 +8259,174 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 	ret_data->current_buffer = 0;
 	
 	ret_data->circular_buffer_queue = NULL;
+}
+
+/* The CPU part of a predecoded load: decodes the whole of an open sample. It makes no OpenAL call
+ * and touches no ALmixer global, so it runs on any thread. On success decoded_pcm describes
+ * sample->buffer, which the sample still owns; on failure decoded_pcm->error holds a copy of the
+ * decoder's error text, taken right away because Sound_GetError's text lasts only until the
+ * thread's next decoder call.
+ */
+static ALboolean Internal_DecodeAll(Sound_Sample* sample, ALmixer_DecodedPCM* decoded_pcm)
+{
+	ALuint bytes_decoded;
+
+	decoded_pcm->pcm = NULL;
+	decoded_pcm->num_bytes = 0;
+	decoded_pcm->error[0] = '\0';
+#ifndef ALMIXER_DISABLE_PREDECODED_PRECOMPUTE_BUFFER_SIZE_OPTIMIZATION
+	/* SDL_sound (behind the scenes) seems to loop on buffer_size chunks 
+	 * until the buffer is filled. It seems like we can 
+	 * do much better and precompute the size of the buffer
+	 * so looping isn't needed.
+	 * WARNING: Due to the way SDL_sound is currently implemented,
+	 * this may waste a lot of memory up front.
+	 * SDL_sound seems to pre-create a buffer of the requested size,
+	 * but on DecodeAll, an entirely new buffer is created and 
+	 * everything is memcpy'd into the new buffer in read chunks
+	 * of the buffer_size. This means we need roughly twice the memory
+	 * to load a file.
+	 */
+	{
+		ALint sound_duration = Sound_GetDuration(sample);
+		if(sound_duration > 0)
+		{
+			size_t total_bytes = Compute_Total_Bytes_With_Frame_Padding(&sample->desired, (ALuint)sound_duration);
+			int buffer_resize_succeeded = Sound_SetBufferSize(sample, (int) total_bytes);
+			if(0 == buffer_resize_succeeded)
+			{
+				snprintf(decoded_pcm->error, sizeof(decoded_pcm->error), "DoLoad: Sound_SetBufferSize: %s", Sound_GetError());
+				return AL_FALSE;
+			}
+		}
+	}
+#endif /* ALMIXER_DISABLE_PREDECODED_PRECOMPUTE_BUFFER_SIZE_OPTIMIZATION */
+	bytes_decoded = Sound_DecodeAll(sample);
+	if(sample->flags & SOUND_SAMPLEFLAG_ERROR)
+	{
+		snprintf(decoded_pcm->error, sizeof(decoded_pcm->error), "DoLoadL Sound_DecodeAll: %s", Sound_GetError());
+		return AL_FALSE;
+	}
+
+	/* If no data, return an error */
+	if(0 == bytes_decoded)
+	{
+		snprintf(decoded_pcm->error, sizeof(decoded_pcm->error), "File has no data");
+		return AL_FALSE;
+	}
+
+	decoded_pcm->pcm = sample->buffer;
+	decoded_pcm->num_bytes = bytes_decoded;
+	decoded_pcm->desired.format = sample->desired.format;
+	decoded_pcm->desired.channels = sample->desired.channels;
+	decoded_pcm->desired.rate = sample->desired.rate;
+	/* Let's compute the total playing time 
+	 * SDL_sound does not yet provide this (we're working on
+	 * that at the moment...)
+	 */
+	decoded_pcm->total_time = Compute_Total_Time(&sample->desired, bytes_decoded);
+	return AL_TRUE;
+}
+
+/* The OpenAL part of a predecoded load: fills ret_data with one buffer holding the PCM.
+ * The PCM stays the caller's. On failure the error is set and ret_data->buffer released.
+ */
+static ALboolean Internal_UploadPCM(ALmixer_Data* ret_data, const ALmixer_DecodedPCM* decoded_pcm)
+{
+	Sound_AudioInfo desired;
+	ALenum error;
+
+	desired.format = decoded_pcm->desired.format;
+	desired.channels = decoded_pcm->desired.channels;
+	desired.rate = decoded_pcm->desired.rate;
+
+	ret_data->decoded_all = 1;
+	/* Need to keep this information around for
+	 * seek and rewind abilities.
+	 */
+	ret_data->total_bytes = decoded_pcm->num_bytes;
+	/* For now, the loaded bytes is the same as total bytes, but
+	 * this could change during a seek operation
+	 */
+	ret_data->loaded_bytes = decoded_pcm->num_bytes;
+	ret_data->total_time = decoded_pcm->total_time;
+
+	/* Create one element in the buffer array for data for OpanAL */
+	ret_data->buffer = (ALuint*)malloc( sizeof(ALuint) );
+	if(NULL == ret_data->buffer)
+	{
+		ALmixer_SetError("Out of Memory");
+		return AL_FALSE;
+	}
+	/* Clear the error code */
+	alGetError();
+	/* Now generate an OpenAL buffer using that first element */
+	_alGenBuffers(1, ret_data->buffer);
+	if( (error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("alGenBuffers failed: %s\n", alGetString(error));
+		_free(ret_data->buffer);
+		return AL_FALSE;
+	}
+	/* Now copy the data to the OpenAL buffer */
+	/* We can't just set a pointer because the API needs
+	 * its own copy to assist hardware acceleration */
+	alBufferData(ret_data->buffer[0], 
+		TranslateFormat(&desired), 
+		decoded_pcm->pcm,
+		decoded_pcm->num_bytes,
+		desired.rate
+	);
+	if( (error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("alBufferData failed: %s\n", alGetString(error));
+		_alDeleteBuffers(1, ret_data->buffer);
+		_free(ret_data->buffer);
+		return AL_FALSE;
+	}
+	return AL_TRUE;
+}
+
+static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean decode_mode_is_predecoded, ALuint max_queue_buffers, ALuint num_startup_buffers, ALuint suggested_number_of_buffers_to_queue_per_update_pass, ALuint access_data)
+{
+	ALuint bytes_decoded;
+	ALmixer_Data* ret_data;
+	ALenum error;
+
+	/* Validate arguments. */
+	if (!sample)
+	{
+		return NULL;
+	}
+
+	/* Do not continue if the format of the decoded audio cannot be played by OpenAL.
+	 * Example: This can happen with 5.1 surround sound encoded audio if the OpenAL library
+	 *          does not support the "AL_FORMAT_51CHN*" extension formats.
+	 */
+	{
+		ALenum alFormatType = TranslateFormat(&sample->desired);
+		if ((0 == alFormatType) || ((ALenum)-1 == alFormatType))
+		{
+			ALmixer_SetError(
+					"DoLoad: Cannot play given audio format (channels=%d, bitrate=%d) on this platform",
+					sample->desired.channels, sample->desired.rate);
+			Sound_FreeSample(sample);
+			return NULL;
+		}
+	}
+
+	/* Allocate memory */
+	ret_data = (ALmixer_Data *)malloc(sizeof(ALmixer_Data));
+	if (NULL == ret_data) 
+	{
+		Sound_FreeSample(sample);
+		ALmixer_SetError("DoLoad: Out of memory");
+		return(NULL);
+	}
+
+	/* Initialize the data fields */
+	Internal_InitData(ret_data, sample, max_queue_buffers, num_startup_buffers, suggested_number_of_buffers_to_queue_per_update_pass);
+	max_queue_buffers = ret_data->max_queue_buffers;
 	
 	/* Now decode and load the data into a data chunk */
 	/* Different cases for Streamed and Predecoded 
@@ -8612,107 +8744,17 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 	/* User requested decode all (easy, nothing to figure out) */
 	else if(AL_TRUE == decode_mode_is_predecoded)
 	{
-#ifndef ALMIXER_DISABLE_PREDECODED_PRECOMPUTE_BUFFER_SIZE_OPTIMIZATION
-		/* SDL_sound (behind the scenes) seems to loop on buffer_size chunks 
-		 * until the buffer is filled. It seems like we can 
-		 * do much better and precompute the size of the buffer
-		 * so looping isn't needed.
-		 * WARNING: Due to the way SDL_sound is currently implemented,
-		 * this may waste a lot of memory up front.
-		 * SDL_sound seems to pre-create a buffer of the requested size,
-		 * but on DecodeAll, an entirely new buffer is created and 
-		 * everything is memcpy'd into the new buffer in read chunks
-		 * of the buffer_size. This means we need roughly twice the memory
-		 * to load a file.
-		 */
-		ALint sound_duration = Sound_GetDuration(sample);
-		if(sound_duration > 0)
+		ALmixer_DecodedPCM decoded_pcm;
+		if(AL_FALSE == Internal_DecodeAll(sample, &decoded_pcm))
 		{
-			size_t total_bytes = Compute_Total_Bytes_With_Frame_Padding(&sample->desired, (ALuint)sound_duration);
-			int buffer_resize_succeeded = Sound_SetBufferSize(sample, (int) total_bytes);
-			if(0 == buffer_resize_succeeded)
-			{
-				ALmixer_SetError("DoLoad: Sound_SetBufferSize: %s", Sound_GetError());
-				Sound_FreeSample(sample);
-				_free(ret_data);
-				return NULL;
-			}
-		}
-#endif /* ALMIXER_DISABLE_PREDECODED_PRECOMPUTE_BUFFER_SIZE_OPTIMIZATION */
-		bytes_decoded = Sound_DecodeAll(sample);
-		if(sample->flags & SOUND_SAMPLEFLAG_ERROR)
-		{
-			ALmixer_SetError("DoLoadL Sound_DecodeAll: %s", Sound_GetError());
+			ALmixer_SetError("%s", decoded_pcm.error);
 			Sound_FreeSample(sample);
 			_free(ret_data);
 			return NULL;
 		}
-
-		/* If no data, return an error */
-		if(0 == bytes_decoded)
+		if(AL_FALSE == Internal_UploadPCM(ret_data, &decoded_pcm))
 		{
-			ALmixer_SetError("File has no data");
 			Sound_FreeSample(sample);
-			_free(ret_data);
-			return NULL;
-		}
-		
-
-		ret_data->decoded_all = 1;
-		/* Need to keep this information around for
-		 * seek and rewind abilities.
-		 */
-		ret_data->total_bytes = bytes_decoded;
-		/* For now, the loaded bytes is the same as total bytes, but
-		 * this could change during a seek operation
-		 */
-		ret_data->loaded_bytes = bytes_decoded;
-
-		/* Let's compute the total playing time 
-		 * SDL_sound does not yet provide this (we're working on
-		 * that at the moment...)
-		 */
-		ret_data->total_time = Compute_Total_Time(&sample->desired, bytes_decoded);
-
-		/* Create one element in the buffer array for data for OpanAL */
-		ret_data->buffer = (ALuint*)malloc( sizeof(ALuint) );
-		if(NULL == ret_data->buffer)
-		{
-			ALmixer_SetError("Out of Memory");
-			Sound_FreeSample(sample);
-			_free(ret_data);
-			return NULL;
-		}
-		/* Clear the error code */
-		alGetError();
-		/* Now generate an OpenAL buffer using that first element */
-		_alGenBuffers(1, ret_data->buffer);
-		if( (error = alGetError()) != AL_NO_ERROR)
-		{
-			ALmixer_SetError("alGenBuffers failed: %s\n", alGetString(error));
-			Sound_FreeSample(sample);
-			_free(ret_data->buffer);
-			_free(ret_data);
-			return NULL;
-		}
-		/*
-		fprintf(stderr, "Actual rate=%d, desired=%d\n", sample->actual.rate, sample->desired.rate);
-*/
-		/* Now copy the data to the OpenAL buffer */
-		/* We can't just set a pointer because the API needs
-		 * its own copy to assist hardware acceleration */
-		alBufferData(ret_data->buffer[0], 
-			TranslateFormat(&sample->desired), 
-			sample->buffer,
-			bytes_decoded,
-			sample->desired.rate
-		);
-		if( (error = alGetError()) != AL_NO_ERROR)
-		{
-			ALmixer_SetError("alBufferData failed: %s\n", alGetString(error));
-			Sound_FreeSample(sample);
-			_alDeleteBuffers(1, ret_data->buffer);
-			_free(ret_data->buffer);
 			_free(ret_data);
 			return NULL;
 		}
@@ -8783,6 +8825,94 @@ static Sound_Sample* Internal_NewSample(ALmixer_RWops* rwops, const char* fileex
 		return SoundDecoder_NewSampleFromFileWithHints(filename, target, buffersize, hints);
 	}
 	return SoundDecoder_NewSampleWithHints(rwops, fileext, target, buffersize, hints);
+}
+
+ALboolean ALmixer_DecodeAllToPCM(const char* file_name, ALmixer_DecodedPCM* decoded_pcm)
+{
+	Sound_Sample* sample;
+	Sound_AudioInfo target;
+	size_t detached_bytes;
+
+	decoded_pcm->pcm = NULL;
+	decoded_pcm->num_bytes = 0;
+	decoded_pcm->error[0] = '\0';
+
+	/* The target and buffer size of ALmixer_LoadAll */
+	target.channels = 0;
+	target.rate = 0;
+	target.format = AUDIO_S16SYS;
+	sample = Internal_NewSample(NULL, NULL, file_name, &target, ALMIXER_DEFAULT_PREDECODED_BUFFERSIZE, AL_TRUE);
+	if(NULL == sample)
+	{
+		snprintf(decoded_pcm->error, sizeof(decoded_pcm->error), "ALmixer_DecodeAllToPCM: Sound_NewSampleFromFile: %s", Sound_GetError());
+		return AL_FALSE;
+	}
+	if(AL_TRUE == Internal_DecodeAll(sample, decoded_pcm))
+	{
+		/* Take the PCM, so freeing the sample here leaves only the PCM to carry */
+		decoded_pcm->pcm = Sound_DetachBuffer(sample, &detached_bytes);
+	}
+	Sound_FreeSample(sample);
+	return (NULL != decoded_pcm->pcm) ? AL_TRUE : AL_FALSE;
+}
+
+ALmixer_Data* ALmixer_CreateDataFromPCM(ALmixer_DecodedPCM* decoded_pcm)
+{
+	ALmixer_Data* ret_data;
+	Sound_AudioInfo desired;
+	ALenum alFormatType;
+
+	/* Refuse before any ALmixer or OpenAL call, keeping the PCM for a later call */
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return NULL;
+	}
+	if(NULL == decoded_pcm->pcm)
+	{
+		ALmixer_SetError("ALmixer_CreateDataFromPCM: no PCM: %s", decoded_pcm->error);
+		return NULL;
+	}
+
+	/* Same check as DoLoad: the format must be playable by OpenAL */
+	desired.format = decoded_pcm->desired.format;
+	desired.channels = decoded_pcm->desired.channels;
+	desired.rate = decoded_pcm->desired.rate;
+	alFormatType = TranslateFormat(&desired);
+	if((0 == alFormatType) || ((ALenum)-1 == alFormatType))
+	{
+		ALmixer_SetError(
+				"ALmixer_CreateDataFromPCM: Cannot play given audio format (channels=%d, bitrate=%d) on this platform",
+				desired.channels, desired.rate);
+		ALmixer_FreeDecodedPCM(decoded_pcm);
+		return NULL;
+	}
+
+	ret_data = (ALmixer_Data *)malloc(sizeof(ALmixer_Data));
+	if(NULL == ret_data)
+	{
+		ALmixer_SetError("ALmixer_CreateDataFromPCM: Out of memory");
+		ALmixer_FreeDecodedPCM(decoded_pcm);
+		return NULL;
+	}
+	/* The stream parameters ALmixer_LoadAll passes (0: defaults); the sample is gone (access_data false) */
+	Internal_InitData(ret_data, NULL, 0, 0, 0);
+	if(AL_FALSE == Internal_UploadPCM(ret_data, decoded_pcm))
+	{
+		_free(ret_data);
+		ALmixer_FreeDecodedPCM(decoded_pcm);
+		return NULL;
+	}
+	ALmixer_FreeDecodedPCM(decoded_pcm);
+
+	/* As DoLoad: listed so ALmixer_Quit can delete it */
+	LinkedList_PushBack(s_listOfALmixerData, ret_data);
+	return ret_data;
+}
+
+void ALmixer_FreeDecodedPCM(ALmixer_DecodedPCM* decoded_pcm)
+{
+	free(decoded_pcm->pcm);
+	decoded_pcm->pcm = NULL;
 }
 
 
