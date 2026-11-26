@@ -21,6 +21,9 @@
 #include "Rtt_Event.h"
 
 #include <atomic>
+#include <map>
+#include <memory>
+#include <string>
 
 // ----------------------------------------------------------------------------
 
@@ -33,6 +36,7 @@ namespace Rtt
 
 class PlatformALmixerPlaybackFinishedCallback;
 class PlatformNotifier;
+class WorkerPool;
 
 // Local event
 class ALmixerSoundCompletionEvent : public VirtualEvent
@@ -132,6 +136,13 @@ class PlatformOpenALPlayer
 		virtual ALmixer_Data* LoadStream( const char* file_path,  unsigned int buffer_size, unsigned int max_queue_buffers, unsigned int number_of_startup_buffers, unsigned int number_of_buffers_to_queue_per_update_pass );
 		virtual void FreeData( ALmixer_Data* almixer_data );
 
+		// Main thread only. Decodes file_path on a worker and calls the listener
+		// (listener_ref, owned from here on) exactly once on a later frame, unless
+		// CancelLoadAllAsync() takes the token first. Returns the token.
+		U64 LoadAllAsync( const char* file_path, const char* file_name, int listener_ref, Scheduler& scheduler );
+		// False if the token names no pending load (unknown or already delivered).
+		bool CancelLoadAllAsync( lua_State* L, U64 token );
+
 		virtual int PlayChannelTimed( int channel, ALmixer_Data* almixer_data, int loops, int ticks );//, PlatformALmixerPlaybackFinishedCallback *callback );
 		virtual int PauseChannel( int channel );
 		virtual int ResumeChannel( int channel );
@@ -197,6 +208,19 @@ class PlatformOpenALPlayer
 	public:	
 		virtual void NotificationCallback( int which_channel, unsigned int al_source, ALmixer_Data* almixer_data, bool finished_naturally);
 
+	private:
+		struct AsyncLoad;
+		typedef std::shared_ptr< AsyncLoad > AsyncLoadPtr;
+		friend class AsyncLoadCompletionTask;
+
+		ALmixer_Data* FindCachedData( const char* file_path ) const;
+		void AddCacheReferences( const char* file_path, ALmixer_Data* almixer_data, size_t count );
+		void StartAsyncDecode( const AsyncLoadPtr& load, Scheduler& scheduler );
+		void AppendAsyncLoadCompletion( const AsyncLoadPtr& load, Scheduler& scheduler );
+		void CompleteAsyncLoad( const AsyncLoadPtr& load, Scheduler& scheduler );
+		void DeliverAsyncLoad( const AsyncLoadPtr& load );
+		void TerminateAsyncLoads( lua_State* L );
+
 	protected:
 		friend class PlatformOpenALPlayerCallListenerTask;
 		
@@ -240,6 +264,14 @@ class PlatformOpenALPlayer
 
 		PlatformNotifier* notifier;
 		std::atomic_flag channelBusy[kOpenALPlayerMaxNumberOfSources];
+
+	private:
+		// Async loads (main thread only). The pool is created by the first
+		// LoadAllAsync() and joined by RuntimeWillTerminate().
+		std::unique_ptr< WorkerPool > asyncLoadPool;
+		std::map< std::string, AsyncLoadPtr > mapOfDecodingPathsToAsyncLoads;
+		std::map< U64, AsyncLoadPtr > mapOfTokensToAsyncLoads;
+		U64 lastAsyncLoadToken;
 
 };
 
