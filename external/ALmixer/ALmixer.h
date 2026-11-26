@@ -851,6 +851,51 @@ ALmixer_Data* ALmixer_LoadAll_RAW(const char* file_name, ALmixer_AudioInfo* desi
  */
 extern ALMIXER_DECLSPEC void ALMIXER_CALL ALmixer_FreeData(ALmixer_Data* almixer_data);
 
+/** Size of the error text an ALmixer_DecodedPCM carries, terminator included. */
+#define ALMIXER_DECODED_PCM_ERROR_SIZE 256
+
+typedef struct ALmixer_DecodedPCM ALmixer_DecodedPCM;
+
+/**
+ * A whole file decoded to PCM, between ALmixer_DecodeAllToPCM and ALmixer_CreateDataFromPCM.
+ * The record owns pcm until exactly one of ALmixer_CreateDataFromPCM or ALmixer_FreeDecodedPCM consumes it
+ * (both leave pcm NULL).
+ */
+struct ALmixer_DecodedPCM
+{
+	void* pcm; /**< The decoded PCM (malloc'd), or NULL after a failure or once consumed. */
+	ALuint num_bytes; /**< Bytes of PCM. */
+	ALmixer_AudioInfo desired; /**< The format the PCM is in. */
+	ALint total_time; /**< Playing time in msec. */
+	char error[ALMIXER_DECODED_PCM_ERROR_SIZE]; /**< On failure, a copy of the decoder's error text. */
+};
+
+/**
+ * The CPU half of ALmixer_LoadAll(file_name, AL_FALSE): opens and decodes the whole file, then closes it.
+ * It makes no OpenAL call and touches no ALmixer global, so it may run on any thread while ALmixer is initialized.
+ * @param file_name The file of the audio resource you want to decode.
+ * @param decoded_pcm Filled with the PCM on success, or with the decoder's error text on failure.
+ * @return AL_TRUE on success, AL_FALSE on failure (decoded_pcm->pcm is then NULL).
+ */
+extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_DecodeAllToPCM(const char* file_name, ALmixer_DecodedPCM* decoded_pcm);
+
+/**
+ * The main half of ALmixer_LoadAll(file_name, AL_FALSE): uploads the PCM of ALmixer_DecodeAllToPCM to an OpenAL buffer
+ * and returns the predecoded ALmixer_Data. Call it on the thread that loads and frees data.
+ * While ALmixer is not initialized or is in an interruption it returns NULL without any ALmixer or OpenAL call
+ * and leaves decoded_pcm untouched, so the same record can be passed again later.
+ * Otherwise it consumes decoded_pcm->pcm, whether it succeeds or not.
+ * @param decoded_pcm The result of ALmixer_DecodeAllToPCM.
+ * @return Returns an ALmixer_Data* of the loaded sample or NULL if failed.
+ */
+extern ALMIXER_DECLSPEC ALmixer_Data* ALMIXER_CALL ALmixer_CreateDataFromPCM(ALmixer_DecodedPCM* decoded_pcm);
+
+/**
+ * Frees the PCM of an ALmixer_DecodedPCM that will not be uploaded. Safe on any thread and on a consumed record.
+ * @param decoded_pcm The record whose PCM you want to free.
+ */
+extern ALMIXER_DECLSPEC void ALMIXER_CALL ALmixer_FreeDecodedPCM(ALmixer_DecodedPCM* decoded_pcm);
+
 
 /**
  * Returns true if the almixer_data was completely loaded into memory or false if it was loaded
