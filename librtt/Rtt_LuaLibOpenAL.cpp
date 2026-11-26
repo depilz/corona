@@ -167,6 +167,68 @@ loadSoundAll( lua_State *L )
 }
 	
 static int
+loadSoundAsync( lua_State *L )
+{
+	/**
+	 @fn loadSoundAsync(lua_String file_name, [baseDir], listener)
+	 @brief Loads an entire file like loadSound, decoding it on a worker thread.
+	 @details The listener (a function, or a table with an "audio" method) is called exactly once, on a later
+	 frame, with { name="audio", phase="loaded", token, filename, handle } or, on failure,
+	 { name="audio", phase="loaded", token, filename, isError=true, errorMessage }. The handle is the one
+	 loadSound returns. audio.dispose(token) before that call cancels the load and the listener is not called.
+	 @param file_name The name of the file you want to load.
+	 @param listener Called when the load ends.
+	 @return Returns a token (a number) that names the pending load.
+	 @code
+	 audio.loadSoundAsync("laserBlast.wav", function(event) laserSound = event.handle end)
+	 @endcode
+	 */
+	if ( ! lua_isstring( L, 1 ) )
+	{
+		CoronaLuaWarning( L, "audio.loadSoundAsync() expects a file name" );
+		lua_pushnil( L );
+		return 1;
+	}
+	const char* filename = lua_tostring( L, 1 );
+	Runtime* runtime = LuaContext::GetRuntime( L );
+	const MPlatform & platform = runtime->Platform();
+	MPlatform::Directory baseDir = MPlatform::kResourceDir;
+	String filePath( & platform.GetAllocator() );
+	int current_stack_argument = 2;
+	if ( lua_islightuserdata( L, current_stack_argument ) )
+	{
+		void* p = lua_touserdata( L, current_stack_argument );
+		baseDir = (MPlatform::Directory)EnumForUserdata(
+			LuaLibSystem::Directories(),
+			p,
+			MPlatform::kNumDirs,
+			MPlatform::kResourceDir );
+		current_stack_argument++;
+	}
+	else if ( lua_isnil( L, current_stack_argument ) && ! lua_isnoneornil( L, current_stack_argument + 1 ) )
+	{
+		current_stack_argument++;
+	}
+	if ( ! CoronaLuaIsListener( L, current_stack_argument, ALmixerSoundCompletionEvent::kName ) )
+	{
+		CoronaLuaWarning( L, "audio.loadSoundAsync() expects a listener for '%s'", filename );
+		lua_pushnil( L );
+		return 1;
+	}
+
+	// The path is resolved here, on the main thread; the worker only opens it
+	platform.PathForFile( filename, baseDir, MPlatform::kDefaultPathFlags, filePath );
+
+	lua_pushvalue( L, current_stack_argument );
+	int listener_ref = luaL_ref( L, LUA_REGISTRYINDEX );
+	U64 token = PlatformOpenALPlayer::SharedInstance()->LoadAllAsync( filePath.GetString(), filename, listener_ref, runtime->GetScheduler() );
+
+	// A number, never a light userdata: no other audio call takes it for a handle
+	lua_pushnumber( L, (lua_Number)token );
+	return 1;
+}
+
+static int
 loadSoundStream( lua_State *L )
 {
 	/**
@@ -312,6 +374,17 @@ freeData( lua_State *L )
 		}
 		
 		openal_player->FreeData( sound_data );
+	}
+	else if ( LUA_TNUMBER == lua_type( L, 1 ) )
+	{
+		// A token of loadSoundAsync: cancels the load while it is pending, else nothing.
+		// Every token is below 2^53, so it converts exactly.
+		const lua_Number kTokenLimit = 9007199254740992.0;
+		lua_Number token = lua_tonumber( L, 1 );
+		if ( token >= 1 && token < kTokenLimit && token == (lua_Number)(U64)token )
+		{
+			openal_player->CancelLoadAllAsync( L, (U64)token );
+		}
 	}
 	return 0;
 }
@@ -2157,6 +2230,7 @@ LuaLibOpenAL::Initialize( lua_State *L )
 	{
 #ifdef Rtt_USE_ALMIXER
 		{ "loadSound", loadSoundAll },
+		{ "loadSoundAsync", loadSoundAsync },
 		{ "loadStream", loadSoundStream },
 		{ "dispose", freeData },
 		{ "play", playChannelTimed },
