@@ -239,6 +239,12 @@ extern SOUND_DECODER_DECLSPEC size_t SOUND_DECODER_CALL SoundDecoder_Decode(Soun
 extern SOUND_DECODER_DECLSPEC size_t SOUND_DECODER_CALL SoundDecoder_DecodeAll(SoundDecoder_Sample* sound_sample);
 #define Sound_DecodeAll SoundDecoder_DecodeAll
 
+/* Hands the sample's PCM buffer to the caller (free() it) and leaves the sample without one:
+ * free the sample next; it cannot decode again. Returns NULL (size 0) when there is none.
+ */
+extern SOUND_DECODER_DECLSPEC void* SOUND_DECODER_CALL SoundDecoder_DetachBuffer(SoundDecoder_Sample* sound_sample, size_t* buffer_size);
+#define Sound_DetachBuffer SoundDecoder_DetachBuffer
+
 extern SOUND_DECODER_DECLSPEC int SOUND_DECODER_CALL SoundDecoder_Rewind(SoundDecoder_Sample* sound_sample);
 #define Sound_Rewind SoundDecoder_Rewind
 
