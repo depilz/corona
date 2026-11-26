@@ -8203,7 +8203,7 @@ ALint ALmixer_ReserveChannels(ALint num)
 	
 
 
-/* Initializes the fields of a freshly allocated ALmixer_Data (DoLoad and ALmixer_CreateDataFromPCM) */
+/* Initializes the fields of a freshly allocated ALmixer_Data */
 static void Internal_InitData(ALmixer_Data* ret_data, Sound_Sample* sample, ALuint max_queue_buffers, ALuint num_startup_buffers, ALuint suggested_number_of_buffers_to_queue_per_update_pass)
 {
 	/* Set the Sound_Sample pointer */

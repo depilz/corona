@@ -774,17 +774,17 @@ size_t SoundDecoder_DecodeAll(SoundDecoder_Sample* sound_sample)
 
 void* SoundDecoder_DetachBuffer(SoundDecoder_Sample* sound_sample, size_t* buffer_size)
 {
-    SoundDecoder_SampleInternal* internal_sample = NULL;
-    void* data_buffer = NULL;
+	SoundDecoder_SampleInternal* internal_sample = NULL;
+	void* data_buffer = NULL;
 
-    *buffer_size = 0;
-    BAIL_IF_MACRO(!s_isInitialized, ERR_NOT_INITIALIZED, NULL);
+	*buffer_size = 0;
+	BAIL_IF_MACRO(!s_isInitialized, ERR_NOT_INITIALIZED, NULL);
 	BAIL_IF_MACRO(NULL == sound_sample, ERR_NULL_SAMPLE, NULL);
 
-    /* Both pointers are cleared: SoundDecoder_FreeSample frees the internal buffer
-     * when it differs from the public one, so a stale copy would be a double free.
-     */
-    internal_sample = (SoundDecoder_SampleInternal*)sound_sample->opaque;
+	/* Both pointers are cleared: SoundDecoder_FreeSample frees the internal buffer
+	 * when it differs from the public one, so a stale copy would be a double free.
+	 */
+	internal_sample = (SoundDecoder_SampleInternal*)sound_sample->opaque;
 	if(internal_sample->buffer != sound_sample->buffer)
 	{
 		free(internal_sample->buffer);
@@ -797,7 +797,7 @@ void* SoundDecoder_DetachBuffer(SoundDecoder_Sample* sound_sample, size_t* buffe
 	internal_sample->buffer = NULL;
 	internal_sample->buffer_size = 0;
 
-    return data_buffer;
+	return data_buffer;
 }
 
 
