@@ -22,9 +22,14 @@
 #include "ALmixer.h"
 #include "LuaHashMap.h"
 #include "Rtt_PlatformAudioSessionManager.h"
+#include "Core/Rtt_WorkerPool.h"
 #ifdef Rtt_ANDROID_ENV
 	#include "NativeToJavaBridge.h"
 #endif
+
+#include <algorithm>
+#include <stdio.h>
+#include <vector>
 
 static unsigned int s_playerFrequency = 0;
 
@@ -129,6 +134,119 @@ ALmixerSoundCompletionEvent::Push( lua_State *L ) const
 
 // ----------------------------------------------------------------------------
 
+// The one event of audio.loadSoundAsync: the handle, or isError and errorMessage.
+class AsyncLoadEvent : public VirtualEvent
+{
+	public:
+		typedef VirtualEvent Super;
+
+	public:
+		AsyncLoadEvent( U64 token, const char* file_name, ALmixer_Data* almixer_data, const char* error_message )
+		:	fToken( token ),
+			fFileName( file_name ),
+			fData( almixer_data ),
+			fErrorMessage( error_message )
+		{
+		}
+
+	public:
+		virtual const char* Name() const { return ALmixerSoundCompletionEvent::kName; }
+
+		virtual int Push( lua_State *L ) const
+		{
+			if ( Rtt_VERIFY( Super::Push( L ) ) )
+			{
+				lua_pushstring( L, "loaded" );
+				lua_setfield( L, -2, "phase" );
+
+				lua_pushnumber( L, (lua_Number)fToken );
+				lua_setfield( L, -2, "token" );
+
+				lua_pushstring( L, fFileName );
+				lua_setfield( L, -2, "filename" );
+
+				if ( fData )
+				{
+					lua_pushlightuserdata( L, fData );
+					lua_setfield( L, -2, "handle" );
+				}
+				else
+				{
+					lua_pushboolean( L, true );
+					lua_setfield( L, -2, "isError" );
+
+					lua_pushstring( L, fErrorMessage );
+					lua_setfield( L, -2, "errorMessage" );
+				}
+			}
+			return 1;
+		}
+
+	private:
+		U64 fToken;
+		const char* fFileName;
+		ALmixer_Data* fData;
+		const char* fErrorMessage;
+};
+
+// ----------------------------------------------------------------------------
+
+// One pending load: a decode shared by every waiter of its path, a cache hit, or an error.
+// Main-thread state except decoded, which the job writes and the main thread reads once the
+// ticket is done. The last owner may be a worker job, so the destructor only frees memory.
+struct PlatformOpenALPlayer::AsyncLoad
+{
+	struct Waiter
+	{
+		U64 token;
+		int listenerRef;
+		std::string fileName;
+	};
+
+	explicit AsyncLoad( const char* file_path )
+	:	path( file_path ),
+		decoded(),
+		data( NULL ),
+		unscheduledTask( NULL )
+	{
+	}
+
+	~AsyncLoad()
+	{
+		ALmixer_FreeDecodedPCM( & decoded );
+	}
+
+	const std::string path;
+	ALmixer_DecodedPCM decoded;
+	ALmixer_Data* data; // Set at delivery, or at the call for a cache hit (one cache reference per waiter)
+	WorkerPool::Ticket ticket; // Empty once the completion has waited on it, or the job was cancelled
+	Task* unscheduledTask; // The completion the job appends; freed by whoever cancels the job
+	std::vector< Waiter > waiters;
+};
+
+// Runs on the main thread, from the Scheduler.
+class AsyncLoadCompletionTask : public Task
+{
+	public:
+		AsyncLoadCompletionTask( PlatformOpenALPlayer& player, const PlatformOpenALPlayer::AsyncLoadPtr& load )
+		:	fPlayer( player ),
+			fLoad( load )
+		{
+		}
+
+	public:
+		virtual void operator()( Scheduler& sender )
+		{
+			fPlayer.CompleteAsyncLoad( fLoad, sender );
+		}
+
+	private:
+		PlatformOpenALPlayer& fPlayer;
+		PlatformOpenALPlayer::AsyncLoadPtr fLoad;
+};
+
+// ----------------------------------------------------------------------------
+
 PlatformALmixerPlaybackFinishedCallback::PlatformALmixerPlaybackFinishedCallback( const ResourceHandle<lua_State> & handle )
 :	PlatformNotifier( handle )
 {
@@ -147,7 +265,8 @@ PlatformOpenALPlayer::PlatformOpenALPlayer()
 	mapOfLoadedDataToFileNames(NULL),
 	mapOfLoadedDataToReferenceCountNumber(NULL),
 	useAudioSessionInitializationFailureToAbortEndInterruption(true), // iOS 4/5 need this on
-	notifier( NULL )
+	notifier( NULL ),
+	lastAsyncLoadToken( 0 )
 {
 	// It's possible that InitializeOpenALPlayer() is never called 
 	// by the time RuntimeWillTerminate() is called in which case we have
@@ -158,6 +277,8 @@ PlatformOpenALPlayer::PlatformOpenALPlayer()
 
 PlatformOpenALPlayer::~PlatformOpenALPlayer()
 {
+	// RuntimeWillTerminate() has normally done this already
+	TerminateAsyncLoads( notifier ? notifier->GetLuaState() : NULL );
 	QuitOpenALPlayer();
 }
 
@@ -169,6 +290,9 @@ void
 PlatformOpenALPlayer::RuntimeWillTerminate( const Runtime& sender )
 {
 //	lua_State *L = sender.VMContext().L();
+
+	TerminateAsyncLoads( sender.IsVMContextValid() ? sender.VMContext().L() : NULL );
+	mapOfResourceFileNamesToPaths.clear();
 
 	// Find all channels used by this Runtime instance
 	for ( unsigned int i = 0; i < kOpenALPlayerMaxNumberOfSources; i++ )
@@ -507,6 +631,265 @@ PlatformOpenALPlayer::FreeData( ALmixer_Data* almixer_data )
 		// LoadStream always needs to be freed
 		ALmixer_FreeData(almixer_data);
 	}
+}
+
+const char*
+PlatformOpenALPlayer::FindResourcePath( const char* file_name ) const
+{
+	std::map< std::string, std::string >::const_iterator found = mapOfResourceFileNamesToPaths.find( file_name );
+	return mapOfResourceFileNamesToPaths.end() != found ? found->second.c_str() : NULL;
+}
+
+void
+PlatformOpenALPlayer::RememberResourcePath( const char* file_name, const char* file_path )
+{
+	mapOfResourceFileNamesToPaths[ file_name ] = file_path;
+}
+
+U64
+PlatformOpenALPlayer::LoadAllAsync( const char* file_path, const char* file_name, int listener_ref, Scheduler& scheduler )
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	AsyncLoadPtr load;
+	ALmixer_Data* cached_data = NULL;
+	std::map< std::string, AsyncLoadPtr >::iterator decoding;
+	if ( NULL == file_path || ! IsInitialized() )
+	{
+		load = std::make_shared< AsyncLoad >( "" );
+		snprintf( load->decoded.error, sizeof( load->decoded.error ),
+			NULL == file_path ? "audio.loadSoundAsync(): cannot find file '%s'" : "audio.loadSoundAsync(): audio is not initialized ('%s')",
+			file_name );
+		AppendAsyncLoadCompletion( load, scheduler );
+	}
+	else if ( NULL != ( cached_data = FindCachedData( file_path ) ) )
+	{
+		load = std::make_shared< AsyncLoad >( file_path );
+		load->data = cached_data;
+		AddCacheReferences( file_path, cached_data, 1 );
+		AppendAsyncLoadCompletion( load, scheduler );
+	}
+	else if ( mapOfDecodingPathsToAsyncLoads.end() != ( decoding = mapOfDecodingPathsToAsyncLoads.find( file_path ) ) )
+	{
+		// One decode per path; this call waits on it too
+		load = decoding->second;
+	}
+	else
+	{
+		load = std::make_shared< AsyncLoad >( file_path );
+		StartAsyncDecode( load, scheduler );
+		mapOfDecodingPathsToAsyncLoads[ load->path ] = load;
+	}
+
+	AsyncLoad::Waiter waiter = { ++lastAsyncLoadToken, listener_ref, file_name };
+	load->waiters.push_back( waiter );
+	mapOfTokensToAsyncLoads[ waiter.token ] = load;
+	return waiter.token;
+}
+
+bool
+PlatformOpenALPlayer::CancelLoadAllAsync( lua_State* L, U64 token )
+{
+	std::map< U64, AsyncLoadPtr >::iterator found = mapOfTokensToAsyncLoads.find( token );
+	if ( mapOfTokensToAsyncLoads.end() == found )
+	{
+		return false;
+	}
+	AsyncLoadPtr load = found->second;
+	mapOfTokensToAsyncLoads.erase( found );
+
+	std::vector< AsyncLoad::Waiter >& waiters = load->waiters;
+	for ( std::vector< AsyncLoad::Waiter >::iterator it = waiters.begin(); it != waiters.end(); ++it )
+	{
+		if ( it->token == token )
+		{
+			if ( L )
+			{
+				lua_unref( L, it->listenerRef );
+			}
+			waiters.erase( it );
+			break;
+		}
+	}
+	if ( load->data )
+	{
+		// Gives back the cache reference this waiter's cache hit took
+		FreeData( load->data );
+	}
+
+	// A running or finished decode cannot be stopped: its completion finds nobody waiting
+	if ( waiters.empty() && load->ticket && asyncLoadPool->Cancel( load->ticket ) )
+	{
+		Rtt_DELETE( load->unscheduledTask );
+		load->unscheduledTask = NULL;
+		load->ticket.reset();
+		mapOfDecodingPathsToAsyncLoads.erase( load->path );
+	}
+	return true;
+}
+
+ALmixer_Data*
+PlatformOpenALPlayer::FindCachedData( const char* file_path ) const
+{
+	LuaHashMapIterator filename_iterator = LuaHashMap_GetIteratorForKeyString(mapOfLoadedFileNamesToData, file_path);
+	if(LuaHashMap_IteratorIsNotFound(&filename_iterator))
+	{
+		return NULL;
+	}
+	return (ALmixer_Data*)LuaHashMap_GetCachedValuePointerAtIterator(&filename_iterator);
+}
+
+void
+PlatformOpenALPlayer::AddCacheReferences( const char* file_path, ALmixer_Data* almixer_data, size_t count )
+{
+	if( ! LuaHashMap_ExistsKeyPointer(mapOfLoadedDataToFileNames, almixer_data) )
+	{
+		LuaHashMap_SetValuePointerForKeyString(mapOfLoadedFileNamesToData, almixer_data, file_path);
+		LuaHashMap_SetValueStringForKeyPointer(mapOfLoadedDataToFileNames, file_path, almixer_data);
+	}
+	lua_Integer refcount = LuaHashMap_GetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, almixer_data);
+	LuaHashMap_SetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, refcount+(lua_Integer)count, almixer_data);
+}
+
+void
+PlatformOpenALPlayer::StartAsyncDecode( const AsyncLoadPtr& load, Scheduler& scheduler )
+{
+	if ( ! asyncLoadPool )
+	{
+		const unsigned kMaxAsyncLoadWorkers = 2;
+		asyncLoadPool.reset( new WorkerPool( std::min( kMaxAsyncLoadWorkers, WorkerPool::DefaultWorkerCount() ) ) );
+	}
+
+	// Allocated here because the allocator is main-thread only. With no workers the job never
+	// runs by itself, so the completion is appended now and runs the job through Wait().
+	Task* completion = Rtt_NEW( scheduler.GetOwner().Allocator(), AsyncLoadCompletionTask( *this, load ) );
+	if ( 0 == asyncLoadPool->WorkerCount() )
+	{
+		scheduler.Append( completion );
+		completion = NULL;
+	}
+	load->unscheduledTask = completion;
+
+	AsyncLoadPtr job_load = load;
+	Scheduler* job_scheduler = & scheduler;
+	WorkerPool::Job job = [job_load, completion, job_scheduler]()
+	{
+		ALmixer_DecodeAllToPCM( job_load->path.c_str(), & job_load->decoded );
+		if ( completion )
+		{
+			job_scheduler->Append( completion );
+		}
+	};
+
+	// Equal costs run in submission order, so a song never overtakes a voice line
+	load->ticket = asyncLoadPool->Submit( job, 0 );
+}
+
+void
+PlatformOpenALPlayer::AppendAsyncLoadCompletion( const AsyncLoadPtr& load, Scheduler& scheduler )
+{
+	scheduler.Append( Rtt_NEW( scheduler.GetOwner().Allocator(), AsyncLoadCompletionTask( *this, load ) ) );
+}
+
+void
+PlatformOpenALPlayer::CompleteAsyncLoad( const AsyncLoadPtr& load, Scheduler& scheduler )
+{
+	if ( load->ticket )
+	{
+		// Returns at once after a worker ran the job; with no workers it runs the job here
+		asyncLoadPool->Wait( load->ticket );
+		load->ticket.reset();
+		load->unscheduledTask = NULL;
+	}
+
+	if ( ! load->waiters.empty() && NULL == load->data && ! load->path.empty() )
+	{
+		const char* file_path = load->path.c_str();
+
+		// A loadSound of the same path that landed first wins
+		load->data = FindCachedData( file_path );
+		if ( NULL == load->data && NULL != load->decoded.pcm )
+		{
+			load->data = ALmixer_CreateDataFromPCM( & load->decoded );
+
+			// It refuses, keeping the PCM, while interrupted or suspended: retry on a later frame
+			if ( NULL == load->data && NULL != load->decoded.pcm && IsInitialized() )
+			{
+				AppendAsyncLoadCompletion( load, scheduler );
+				return;
+			}
+			if ( NULL == load->data && '\0' == load->decoded.error[0] )
+			{
+				const char* error = IsInitialized() ? ALmixer_GetError() : "audio is not initialized";
+				snprintf( load->decoded.error, sizeof( load->decoded.error ), "%s", error ? error : "" );
+			}
+		}
+		if ( load->data )
+		{
+			AddCacheReferences( file_path, load->data, load->waiters.size() );
+		}
+	}
+
+	// Unused when a cached handle won, the upload failed, or nobody waits
+	ALmixer_FreeDecodedPCM( & load->decoded );
+
+	std::map< std::string, AsyncLoadPtr >::iterator decoding = mapOfDecodingPathsToAsyncLoads.find( load->path );
+	if ( mapOfDecodingPathsToAsyncLoads.end() != decoding && load == decoding->second )
+	{
+		mapOfDecodingPathsToAsyncLoads.erase( decoding );
+	}
+	DeliverAsyncLoad( load );
+}
+
+void
+PlatformOpenALPlayer::DeliverAsyncLoad( const AsyncLoadPtr& load )
+{
+	// Taken out first: a listener may load or dispose, and dispose(token) is a no-op from here on
+	std::vector< AsyncLoad::Waiter > waiters;
+	waiters.swap( load->waiters );
+	for ( size_t i = 0; i < waiters.size(); i++ )
+	{
+		mapOfTokensToAsyncLoads.erase( waiters[i].token );
+	}
+
+	Rtt_ASSERT( notifier );
+	const char* error_message = ( '\0' != load->decoded.error[0] ) ? load->decoded.error : "audio.loadSoundAsync(): the file could not be loaded";
+	for ( size_t i = 0; i < waiters.size(); i++ )
+	{
+		AsyncLoadEvent e( waiters[i].token, waiters[i].fileName.c_str(), load->data, error_message );
+
+		// As PlatformNotifierTask: CallListener releases the reference before it calls the listener
+		int oldRef = notifier->GetListenerRef();
+		notifier->RawSetListenerRef( waiters[i].listenerRef );
+		notifier->CallListener( e.Name(), e );
+		notifier->RawSetListenerRef( oldRef );
+	}
+}
+
+void
+PlatformOpenALPlayer::TerminateAsyncLoads( lua_State* L )
+{
+	// Silent: no listener runs. Cancelling every token cancels each queued job.
+	while ( ! mapOfTokensToAsyncLoads.empty() )
+	{
+		CancelLoadAllAsync( L, mapOfTokensToAsyncLoads.begin()->first );
+	}
+
+	// What is left is running or done; its completion task is freed with the Scheduler, unrun.
+	for ( std::map< std::string, AsyncLoadPtr >::iterator it = mapOfDecodingPathsToAsyncLoads.begin(); it != mapOfDecodingPathsToAsyncLoads.end(); ++it )
+	{
+		if ( it->second->ticket )
+		{
+			asyncLoadPool->Wait( it->second->ticket );
+			it->second->ticket.reset();
+		}
+	}
+	mapOfDecodingPathsToAsyncLoads.clear();
+
+	// Every ticket was waited on or cancelled, as the pool's destructor requires
+	asyncLoadPool.reset();
 }
 
 int

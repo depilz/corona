@@ -4,6 +4,7 @@
 #include "SoundDecoder_Internal.h"
 #include "tErrorLib.h"
 #include "LinkedList.h"
+#include "SimpleMutex.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -26,6 +27,13 @@ static LinkedList* s_listOfLoadedSamples = NULL;
 
 static signed char s_isInitialized = 0;
 static TErrorPool* s_errorPool = NULL;
+
+/* Leaf locks: samples are created and freed on several threads (main, ALmixer's update thread,
+ * decode workers). Always the innermost lock: nothing is called while holding one that could
+ * take another lock (no ALmixer call, no decoder call, never both at once).
+ */
+static SimpleMutex* s_listOfLoadedSamplesLock = NULL;
+static SimpleMutex* s_errorPoolLock = NULL;
 
 static const SoundDecoder_DecoderInfo** s_availableDecoders = NULL;
 
@@ -147,7 +155,9 @@ const char* SoundDecoder_GetError()
 	{
 		return "Error: You should not call SoundDecoder_GetError while Sound is not initialized";
 	}
+	SimpleMutex_LockMutex(s_errorPoolLock);
 	error_string = TError_GetLastErrorStr(s_errorPool);
+	SimpleMutex_UnlockMutex(s_errorPoolLock);
 	/* SDL returns empty strings instead of NULL */
 	if(NULL == error_string)
 	{
@@ -165,7 +175,9 @@ void SoundDecoder_ClearError()
 	{
 		return;
 	}
+	SimpleMutex_LockMutex(s_errorPoolLock);
 	TError_SetError(s_errorPool, 0, NULL);
+	SimpleMutex_UnlockMutex(s_errorPoolLock);
 }
 
 void SoundDecoder_SetError(const char* err_str, ...)
@@ -177,6 +189,7 @@ void SoundDecoder_SetError(const char* err_str, ...)
 		fprintf(stderr, "Error: You should not call SoundDecoder_SetError while Sound is not initialized\n");
 		return;
 	}
+	SimpleMutex_LockMutex(s_errorPoolLock);
 	va_start(argp, err_str);
 	// SDL_SetError which I'm emulating has no number parameter.
 	TError_SetErrorv(s_errorPool, 1, err_str, argp);
@@ -184,6 +197,7 @@ void SoundDecoder_SetError(const char* err_str, ...)
 #ifdef __ANDROID__
 	__android_log_print(ANDROID_LOG_INFO, "SoundDecoder_SetError", "%s", TError_GetLastErrorStr(s_errorPool));
 #endif
+	SimpleMutex_UnlockMutex(s_errorPoolLock);
 }
 
 
@@ -220,6 +234,16 @@ int SoundDecoder_Init()
 	{
 		return 0;
 	}
+	if(NULL == s_errorPoolLock)
+	{
+		s_errorPoolLock = SimpleMutex_CreateMutex();
+	}
+	if(NULL == s_errorPoolLock)
+	{
+		TError_FreeErrorPool(s_errorPool);
+		s_errorPool = NULL;
+		return 0;
+	}
 
 	total_number_of_decoders = sizeof(s_linkedDecoders) / sizeof(s_linkedDecoders[0]);
 	s_availableDecoders = (const SoundDecoder_DecoderInfo **)malloc((total_number_of_decoders) * sizeof(SoundDecoder_DecoderInfo*));
@@ -231,8 +255,13 @@ int SoundDecoder_Init()
 
 	/* Allocate memory for linked list of sound samples. */
 	s_listOfLoadedSamples = LinkedList_Create();
-	if(NULL == s_listOfLoadedSamples)
+	s_listOfLoadedSamplesLock = SimpleMutex_CreateMutex();
+	if((NULL == s_listOfLoadedSamples) || (NULL == s_listOfLoadedSamplesLock))
 	{
+		LinkedList_Free(s_listOfLoadedSamples);
+		s_listOfLoadedSamples = NULL;
+		SimpleMutex_DestroyMutex(s_listOfLoadedSamplesLock);
+		s_listOfLoadedSamplesLock = NULL;
 		free((void*)s_availableDecoders);
 		s_availableDecoders = NULL;
 		SoundDecoder_SetError(ERR_OUT_OF_MEMORY);
@@ -267,13 +296,25 @@ void SoundDecoder_Quit()
 	 * So any sample can potentially reach any other sample.
 	 * But I'm keeping my own separate list.
 	 */
-	while(LinkedList_Size(s_listOfLoadedSamples) > 0)
+	for(;;)
 	{
-		SoundDecoder_Sample* sound_sample = (SoundDecoder_Sample*)LinkedList_PopBack(s_listOfLoadedSamples);
+		SoundDecoder_Sample* sound_sample = NULL;
+		SimpleMutex_LockMutex(s_listOfLoadedSamplesLock);
+		if(LinkedList_Size(s_listOfLoadedSamples) > 0)
+		{
+			sound_sample = (SoundDecoder_Sample*)LinkedList_PopBack(s_listOfLoadedSamples);
+		}
+		SimpleMutex_UnlockMutex(s_listOfLoadedSamplesLock);
+		if(NULL == sound_sample)
+		{
+			break;
+		}
 		SoundDecoder_FreeSample(sound_sample);
 	}
 	LinkedList_Free(s_listOfLoadedSamples);
 	s_listOfLoadedSamples = NULL;
+	SimpleMutex_DestroyMutex(s_listOfLoadedSamplesLock);
+	s_listOfLoadedSamplesLock = NULL;
 
 	
     for(i = 0; s_linkedDecoders[i].funcs != NULL; i++)
@@ -295,6 +336,8 @@ void SoundDecoder_Quit()
 	/* Remember: ALmixer_SetError/GetError calls will not work while this is gone. */
 	TError_FreeErrorPool(s_errorPool);
 	s_errorPool = NULL;
+	SimpleMutex_DestroyMutex(s_errorPoolLock);
+	s_errorPoolLock = NULL;
 
 	s_isInitialized = 0;	
 }
@@ -321,13 +364,18 @@ void SoundDecoder_FreeSample(SoundDecoder_Sample* sound_sample)
 	/* SDL_sound keeps a linked list of all the loaded samples.
 	 * We want to remove the current sample from that list.
 	 */
+	SimpleMutex_LockMutex(s_listOfLoadedSamplesLock);
 	the_node = LinkedList_Find(s_listOfLoadedSamples, sound_sample, NULL);
+	if(NULL != the_node)
+	{
+		LinkedList_Remove(s_listOfLoadedSamples, the_node);
+	}
+	SimpleMutex_UnlockMutex(s_listOfLoadedSamplesLock);
 	if(NULL == the_node)
 	{
 		SoundDecoder_SetError("SoundDecoder_FreeSample: Internal Error, sample does not exist in linked list.");
 		return;
 	}
-	LinkedList_Remove(s_listOfLoadedSamples, the_node);
 
 	sample_internal = (SoundDecoder_SampleInternal*)sound_sample->opaque;
 
@@ -411,7 +459,9 @@ static int Internal_LoadSample(const SoundDecoder_DecoderFunctions *funcs,
 	internal_sample->buffer_size = sound_sample->buffer_size;
 
 	/* Insert the new sample into the linked list of samples. */
+	SimpleMutex_LockMutex(s_listOfLoadedSamplesLock);
 	LinkedList_PushBack(s_listOfLoadedSamples, sound_sample);
+	SimpleMutex_UnlockMutex(s_listOfLoadedSamplesLock);
 	
 	return 1;
 }
@@ -719,6 +769,35 @@ size_t SoundDecoder_DecodeAll(SoundDecoder_Sample* sound_sample)
 	internal_sample->buffer_size = sound_sample->buffer_size;
 
     return sound_sample->buffer_size;
+}
+
+
+void* SoundDecoder_DetachBuffer(SoundDecoder_Sample* sound_sample, size_t* buffer_size)
+{
+	SoundDecoder_SampleInternal* internal_sample = NULL;
+	void* data_buffer = NULL;
+
+	*buffer_size = 0;
+	BAIL_IF_MACRO(!s_isInitialized, ERR_NOT_INITIALIZED, NULL);
+	BAIL_IF_MACRO(NULL == sound_sample, ERR_NULL_SAMPLE, NULL);
+
+	/* Both pointers are cleared: SoundDecoder_FreeSample frees the internal buffer
+	 * when it differs from the public one, so a stale copy would be a double free.
+	 */
+	internal_sample = (SoundDecoder_SampleInternal*)sound_sample->opaque;
+	if(internal_sample->buffer != sound_sample->buffer)
+	{
+		free(internal_sample->buffer);
+	}
+	data_buffer = sound_sample->buffer;
+	*buffer_size = sound_sample->buffer_size;
+
+	sound_sample->buffer = NULL;
+	sound_sample->buffer_size = 0;
+	internal_sample->buffer = NULL;
+	internal_sample->buffer_size = 0;
+
+	return data_buffer;
 }
 
 
