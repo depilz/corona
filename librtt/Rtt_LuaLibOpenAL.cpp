@@ -216,12 +216,24 @@ loadSoundAsync( lua_State *L )
 		return 1;
 	}
 
-	// The path is resolved here, on the main thread; the worker only opens it
-	platform.PathForFile( filename, baseDir, MPlatform::kDefaultPathFlags, filePath );
+	// The path is resolved here, on the main thread; the worker only opens it.
+	// Resource paths are remembered: PathForFile can take milliseconds on Android
+	PlatformOpenALPlayer* openal_player = PlatformOpenALPlayer::SharedInstance();
+	bool is_resource = ( MPlatform::kResourceDir == baseDir );
+	const char* file_path = is_resource ? openal_player->FindResourcePath( filename ) : NULL;
+	if ( NULL == file_path )
+	{
+		platform.PathForFile( filename, baseDir, MPlatform::kDefaultPathFlags, filePath );
+		file_path = filePath.GetString();
+		if ( is_resource && NULL != file_path )
+		{
+			openal_player->RememberResourcePath( filename, file_path );
+		}
+	}
 
 	lua_pushvalue( L, current_stack_argument );
 	int listener_ref = luaL_ref( L, LUA_REGISTRYINDEX );
-	U64 token = PlatformOpenALPlayer::SharedInstance()->LoadAllAsync( filePath.GetString(), filename, listener_ref, runtime->GetScheduler() );
+	U64 token = openal_player->LoadAllAsync( file_path, filename, listener_ref, runtime->GetScheduler() );
 
 	// A number, never a light userdata: no other audio call takes it for a handle
 	lua_pushnumber( L, (lua_Number)token );

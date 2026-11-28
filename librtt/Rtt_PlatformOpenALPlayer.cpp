@@ -292,6 +292,7 @@ PlatformOpenALPlayer::RuntimeWillTerminate( const Runtime& sender )
 //	lua_State *L = sender.VMContext().L();
 
 	TerminateAsyncLoads( sender.IsVMContextValid() ? sender.VMContext().L() : NULL );
+	mapOfResourceFileNamesToPaths.clear();
 
 	// Find all channels used by this Runtime instance
 	for ( unsigned int i = 0; i < kOpenALPlayerMaxNumberOfSources; i++ )
@@ -630,6 +631,19 @@ PlatformOpenALPlayer::FreeData( ALmixer_Data* almixer_data )
 		// LoadStream always needs to be freed
 		ALmixer_FreeData(almixer_data);
 	}
+}
+
+const char*
+PlatformOpenALPlayer::FindResourcePath( const char* file_name ) const
+{
+	std::map< std::string, std::string >::const_iterator found = mapOfResourceFileNamesToPaths.find( file_name );
+	return mapOfResourceFileNamesToPaths.end() != found ? found->second.c_str() : NULL;
+}
+
+void
+PlatformOpenALPlayer::RememberResourcePath( const char* file_name, const char* file_path )
+{
+	mapOfResourceFileNamesToPaths[ file_name ] = file_path;
 }
 
 U64

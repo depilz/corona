@@ -142,6 +142,10 @@ class PlatformOpenALPlayer
 		U64 LoadAllAsync( const char* file_path, const char* file_name, int listener_ref, Scheduler& scheduler );
 		// False if the token names no pending load (unknown or already delivered).
 		bool CancelLoadAllAsync( lua_State* L, U64 token );
+		// Main thread only. Resolved resource-directory paths for loadSoundAsync,
+		// whose files never change within a run; cleared by RuntimeWillTerminate().
+		const char* FindResourcePath( const char* file_name ) const;
+		void RememberResourcePath( const char* file_name, const char* file_path );
 
 		virtual int PlayChannelTimed( int channel, ALmixer_Data* almixer_data, int loops, int ticks );//, PlatformALmixerPlaybackFinishedCallback *callback );
 		virtual int PauseChannel( int channel );
@@ -271,6 +275,7 @@ class PlatformOpenALPlayer
 		std::unique_ptr< WorkerPool > asyncLoadPool;
 		std::map< std::string, AsyncLoadPtr > mapOfDecodingPathsToAsyncLoads;
 		std::map< U64, AsyncLoadPtr > mapOfTokensToAsyncLoads;
+		std::map< std::string, std::string > mapOfResourceFileNamesToPaths;
 		U64 lastAsyncLoadToken;
 
 };
