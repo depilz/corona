@@ -3501,7 +3501,7 @@ static ALint Internal_SeekChannel(ALint channel, ALuint msec)
 					}
 
 					/* OpenAL 1.1 spec says if this succeeds on a playing source, it will automatically jump */
-					alSourcef(ALmixer_Channel_List[channel].alsource, AL_SEC_OFFSET, sec_offset);
+					alSourcef(ALmixer_Channel_List[i].alsource, AL_SEC_OFFSET, sec_offset);
 					if((error = alGetError()) != AL_NO_ERROR)
 					{
 						ALmixer_SetError("Internal_SeekChannel: alSourcef(all): %s", alGetString(error) );
