@@ -2547,7 +2547,12 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 	 * out of bounds or in use */
 	else
 	{
-		if(channel >= Number_of_Channels_global)
+		if(channel < 0)
+		{
+			ALmixer_SetError("Requested channel (%d) is invalid", channel);
+			return -1;
+		}
+		else if(channel >= Number_of_Channels_global)
 		{
 			ALmixer_SetError("Requested channel (%d) exceeds maximum channel (%d) because only %d channels are allocated", channel, Number_of_Channels_global-1, Number_of_Channels_global);
 			return -1;
