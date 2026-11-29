@@ -30,6 +30,7 @@ namespace Rtt
 	typedef std::map<std::string, Real> FontMetricsMap;
 };
 struct lua_State;
+struct AAssetManager;
 class AndroidImageData;
 class AndroidZipFileEntry;
 
@@ -268,6 +269,8 @@ class NativeToJavaBridge
 			U8 * digest );
 	
 		void ExternalizeResource( const char * assetName, Rtt::String * result );
+		static AAssetManager * GetAssetManagerForStoredAssets();
+		bool HasRuntimeBasePath();
 
 		void ShowSplashScreen();
 	
@@ -321,6 +324,9 @@ class NativeToJavaBridge
 		Rtt::LuaResource *fAlertCallbackResource;
 		Rtt::LuaResource *fPopupClosedEventResource;
 		jobject fCoronaRuntime;
+		// The runtime's base path is set before it starts and never changes, so it is fetched once.
+		bool fHasCheckedRuntimeBasePath;
+		bool fHasRuntimeBasePath;
 };
 
 

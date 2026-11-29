@@ -10,6 +10,7 @@
 
 #include "Core/Rtt_Build.h"
 
+#include <android/asset_manager_jni.h>
 #include <android/log.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -80,6 +81,8 @@ NativeToJavaBridge::NativeToJavaBridge(JavaVM *vm, Rtt::Runtime *runtime, jobjec
 	// fHasLuaErrorOccurred = false;
 	fAlertCallbackResource = NULL;
 	fPopupClosedEventResource = NULL;
+	fHasCheckedRuntimeBasePath = false;
+	fHasRuntimeBasePath = false;
 }
 
 JNIEnv *
@@ -3874,6 +3877,71 @@ NativeToJavaBridge::ExternalizeResource( const char * assetName, Rtt::String * r
 			}
 		}
 	}
+}
+
+/// Returns NULL if the app's assets cannot be read natively, or if expansion files override them.
+AAssetManager *
+NativeToJavaBridge::GetAssetManagerForStoredAssets()
+{
+	NativeTrace trace( "NativeToJavaBridge::GetAssetManagerForStoredAssets" );
+
+	AAssetManager *assetManager = NULL;
+	jclassInstance bridge( GetJNIEnv(), kNativeToJavaBridge );
+	if ( bridge.isValid() )
+	{
+		JNIEnv *env = bridge.getEnv();
+		jmethodID mid = env->GetStaticMethodID( bridge.getClass(),
+			"callGetAssetManagerForStoredAssets", "()Landroid/content/res/AssetManager;" );
+		jobject javaAssetManager = mid ? env->CallStaticObjectMethod( bridge.getClass(), mid ) : NULL;
+		if ( env->ExceptionCheck() )
+		{
+			env->ExceptionClear();
+			javaAssetManager = NULL;
+		}
+		if ( javaAssetManager )
+		{
+			// Never released: the native AAssetManager is only valid while its Java object lives.
+			jobject globalAssetManager = env->NewGlobalRef( javaAssetManager );
+			env->DeleteLocalRef( javaAssetManager );
+			if ( globalAssetManager )
+			{
+				assetManager = AAssetManager_fromJava( env, globalAssetManager );
+			}
+		}
+	}
+	return assetManager;
+}
+
+bool
+NativeToJavaBridge::HasRuntimeBasePath()
+{
+	if ( fHasCheckedRuntimeBasePath )
+	{
+		return fHasRuntimeBasePath;
+	}
+
+	NativeTrace trace( "NativeToJavaBridge::HasRuntimeBasePath" );
+
+	bool hasBasePath = true;
+	jclassInstance bridge( GetJNIEnv(), kNativeToJavaBridge );
+	if ( bridge.isValid() )
+	{
+		JNIEnv *env = bridge.getEnv();
+		jmethodID mid = env->GetStaticMethodID( bridge.getClass(),
+			"callHasRuntimeBasePath", "(Lcom/ansca/corona/CoronaRuntime;)Z" );
+		if ( mid )
+		{
+			hasBasePath = env->CallStaticBooleanMethod( bridge.getClass(), mid, fCoronaRuntime );
+		}
+		if ( env->ExceptionCheck() )
+		{
+			env->ExceptionClear();
+			hasBasePath = true;
+		}
+	}
+	fHasRuntimeBasePath = hasBasePath;
+	fHasCheckedRuntimeBasePath = true;
+	return hasBasePath;
 }
 
 

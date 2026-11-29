@@ -145,7 +145,7 @@ loadSoundAll( lua_State *L )
 		}
 		
 		// Get the full path after we parse for the baseDir parameter
-		platform.PathForFile( filename, baseDir, MPlatform::kDefaultPathFlags, filePath );
+		platform.PathForFile( filename, baseDir, MPlatform::kOpenedByAudioMixer, filePath );
 
 		if ( filePath.GetString()
 			&& (sound_data = openal_player->LoadAll( filePath.GetString() )) )
@@ -260,7 +260,7 @@ loadSoundStream( lua_State *L )
 		}
 		
 		// Get the full path after we parse for the baseDir parameter
-		platform.PathForFile( filename, baseDir, MPlatform::kDefaultPathFlags, filePath );
+		platform.PathForFile( filename, baseDir, MPlatform::kOpenedByAudioMixer, filePath );
 
 		
 		if ( filePath.GetString()

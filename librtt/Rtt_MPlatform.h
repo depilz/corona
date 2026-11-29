@@ -316,7 +316,9 @@ class MPlatform
 		{
 			kDefaultPathFlags = 0x0,
 			kResultOwnedByCaller = 0x1,
-			kTestFileExists = 0x2
+			kTestFileExists = 0x2,
+			// The result is only opened by ALmixer, so it may be a name only the platform's ALmixer opener understands.
+			kOpenedByAudioMixer = 0x4
 		};
         virtual void PathForFile( const char* filename, Directory baseDir, U32 flags, String & result ) const = 0;
         virtual void SetProjectResourceDirectory( const char* filename ) = 0;
