@@ -129,6 +129,12 @@ playSound( lua_State *L )
 {
 	const MPlatform& platform = LuaContext::GetRuntime( L )->Platform();
 	PlatformAudioPlayer* player = platform.GetAudioPlayer( LuaContext::GetRuntime( L )->VMContext().LuaState() );
+	// Some platforms have no media sound player.
+	if ( ! player )
+	{
+		CoronaLuaWarning( L, "media.playSound() is not supported on this platform" );
+		return 0;
+	}
 
 	int nextArg = 2;
 
@@ -175,6 +181,11 @@ pauseSound( lua_State *L )
 {
 	const MPlatform& platform = LuaContext::GetRuntime( L )->Platform();
 	PlatformAudioPlayer* player = platform.GetAudioPlayer( LuaContext::GetRuntime( L )->VMContext().LuaState() );
+	if ( ! player )
+	{
+		CoronaLuaWarning( L, "media.pauseSound() is not supported on this platform" );
+		return 0;
+	}
 	player->Pause();
 
 	return 0;
@@ -185,6 +196,11 @@ stopSound( lua_State *L )
 {
 	const MPlatform& platform = LuaContext::GetRuntime( L )->Platform();
 	PlatformAudioPlayer* player = platform.GetAudioPlayer( LuaContext::GetRuntime( L )->VMContext().LuaState() );
+	if ( ! player )
+	{
+		CoronaLuaWarning( L, "media.stopSound() is not supported on this platform" );
+		return 0;
+	}
 	player->Stop();
 
 	return 0;
@@ -195,6 +211,12 @@ getSoundVolume( lua_State *L )
 {
 	const MPlatform & platform = LuaContext::GetRuntime( L )->Platform();
 	PlatformAudioPlayer * player = platform.GetAudioPlayer( LuaContext::GetRuntime( L )->VMContext().LuaState() );
+	if ( ! player )
+	{
+		CoronaLuaWarning( L, "media.getSoundVolume() is not supported on this platform" );
+		lua_pushnumber( L, 0 );
+		return 1;
+	}
 	
 	Rtt_Real volume = player->GetVolume();
 	lua_pushnumber( L, volume );
@@ -209,6 +231,11 @@ setSoundVolume( lua_State *L )
 	
 	const MPlatform & platform = LuaContext::GetRuntime( L )->Platform();
 	PlatformAudioPlayer * player = platform.GetAudioPlayer( LuaContext::GetRuntime( L )->VMContext().LuaState() );
+	if ( ! player )
+	{
+		CoronaLuaWarning( L, "media.setSoundVolume() is not supported on this platform" );
+		return 0;
+	}
 	if ( volume < 0.0f )
 		volume = 0.0f;
 	if ( volume > 1.0f )
