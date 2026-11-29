@@ -1166,7 +1166,7 @@ PlatformOpenALPlayer::SwapChannelCallback( int channel, int newRef )
 
 	// see https://en.cppreference.com/w/cpp/atomic/atomic_flag (Aug 15, 2023)
 
-	while ( !flag.test_and_set( std::memory_order_acquire ) )
+	while ( flag.test_and_set( std::memory_order_acquire ) )
 		; // empty
 
     std::atomic_thread_fence( std::memory_order_acquire );
