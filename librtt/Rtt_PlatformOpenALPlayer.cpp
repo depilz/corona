@@ -48,6 +48,47 @@ static void Internal_SoundFinishedCallback(ALint which_channel, ALuint al_source
 	openal_player->NotificationCallback((int)which_channel, (unsigned int)al_source, almixer_data, (bool)finished_naturally);
 }
 
+#if defined( Rtt_DEBUG ) || defined( Rtt_AUTHORING_SIMULATOR )
+// Simulator and Debug builds only: a play that asked ALmixer to pick a channel (-1)
+// fails silently when every unreserved channel is busy, so say so in the console.
+static void Internal_WarnIfNoFreeChannel(LuaHashMap* map_of_data_to_file_names, ALmixer_Data* almixer_data, int requested_channel)
+{
+	if ( -1 != requested_channel || NULL == almixer_data )
+	{
+		return;
+	}
+	// A total of 0 or less means ALmixer is uninitialised or in an audio interruption: the play fails and the free count reads 0, but no channel is in use.
+	ALint total_channels = ALmixer_CountTotalChannels();
+	if ( total_channels <= 0 || 0 != ALmixer_CountUnreservedFreeChannels() )
+	{
+		return;
+	}
+	ALint reserved_channels = ALmixer_CountReservedChannels();
+	const char* file_path = NULL;
+	if ( LuaHashMap_ExistsKeyPointer(map_of_data_to_file_names, almixer_data) )
+	{
+		file_path = LuaHashMap_GetValueStringForKeyPointer(map_of_data_to_file_names, almixer_data);
+	}
+	if ( NULL != file_path )
+	{
+		const char* base_name = file_path;
+		for ( const char* c = file_path; '\0' != *c; ++c )
+		{
+			if ( '/' == *c || '\\' == *c )
+			{
+				base_name = c + 1;
+			}
+		}
+		Rtt_TRACE_SIM(( "WARNING: audio.play() found no free channel for \"%s\" (%d channels, %d reserved, all in use). The sound was not played.\n", base_name, (int)total_channels, (int)reserved_channels ));
+	}
+	else
+	{
+		// Streams loaded with audio.loadStream are not in the name map.
+		Rtt_TRACE_SIM(( "WARNING: audio.play() found no free channel for a stream (%d channels, %d reserved, all in use). The sound was not played.\n", (int)total_channels, (int)reserved_channels ));
+	}
+}
+#endif
+
 // ----------------------------------------------------------------------------
 
 namespace Rtt
@@ -553,6 +594,12 @@ PlatformOpenALPlayer::PlayChannelTimed( int which_channel, ALmixer_Data* almixer
 	{
 		Rtt_DELETE( callback );
 	}*/
+#if defined( Rtt_DEBUG ) || defined( Rtt_AUTHORING_SIMULATOR )
+	if ( selected_channel < 0 )
+	{
+		Internal_WarnIfNoFreeChannel(mapOfLoadedDataToFileNames, almixer_data, which_channel);
+	}
+#endif
 
 	return selected_channel;
 }
@@ -827,6 +874,12 @@ PlatformOpenALPlayer::FadeInChannelTimed( int which_channel, ALmixer_Data* almix
 	{
 		Rtt_DELETE( callback );
 	}*/
+#if defined( Rtt_DEBUG ) || defined( Rtt_AUTHORING_SIMULATOR )
+	if ( selected_channel < 0 )
+	{
+		Internal_WarnIfNoFreeChannel(mapOfLoadedDataToFileNames, almixer_data, which_channel);
+	}
+#endif
 
 	return selected_channel;
 }
