@@ -896,6 +896,7 @@ void TError_SetErrorv(TErrorPool* err_pool, int err_num, const char* err_str, va
 				err_str,
 				argp
 			);
+			new_string[new_max_length - 1] = '\0';
 		}
 		free(error_message->errorString);
 		error_message->errorString = new_string;
