@@ -49,9 +49,10 @@ var audioLibrary =
 		this.fStartedAt = 0;
 		this.fSoundID = -1;
 		this.fLoops = 0;
+		this.fLoopsLeft = 0;  // repeats still to play; startSound and stopSound must not reset it
 		this.fTicks = 0;
 		this.fStartPosition = 0;
-		this.fLuaCallback = null;
+		this.fLuaCallback = null;  // notifier owned by the channel, released exactly once
 		this.fMinVolume = 0;
 		this.fMaxVolume = 1;
 		this.fPitch = 1;
@@ -60,7 +61,7 @@ var audioLibrary =
 
 		this.getSource = function () { return this.fSource; }
 
-		this.startSound = function () {
+		this.startSound = function (isRepeat) {
 			if (this.fSoundID < 0 || this.fSoundID >= audioSounds.length || !audioSounds[this.fSoundID] || audioSounds[this.fSoundID].buffer == null) {
 				return;
 			}
@@ -100,7 +101,7 @@ var audioLibrary =
 				this.fSource.loop = this.fLoops == -1;
 
 				// Set volume BEFORE starting playback
-				var scheduleTime = audioCtx.currentTime + 0.08;  // Tiny delay
+				var scheduleTime = audioCtx.currentTime + (isRepeat ? 0 : 0.08);  // Tiny delay, none for a repeat
 				
 				if (this.fFadeDuration > 0) {
 					// Fade enabled - use fade values (allow 0 volume)
@@ -137,10 +138,24 @@ var audioLibrary =
 					ch.fStartedAt = 0;
 					ch.fPaused = false;
 					
-					if (ch.fLoops == 0) {
-						_jsOnSoundEnded(ch.fChannel, ch.fLuaCallback, true);
-						ch.clear();
+					if (ch.fLoops < 0) {
+						return;
 					}
+
+					if (ch.fLoopsLeft > 0) {
+						ch.fLoopsLeft--;
+						ch.stopSound();  // no source left, so the context-resume restart picks up a repeat a suspended context holds back
+						ch.startSound(true);
+						// A repeat that neither started nor waits for that restart ends the play
+						if (ch.fSource || audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+							return;
+						}
+					}
+
+					var notifier = ch.fLuaCallback;
+					ch.fLuaCallback = null;
+					ch.clear();
+					_jsOnSoundEnded(ch.fChannel, notifier, true);
 				}
 
 				// Start playback with the same schedule delay
@@ -164,10 +179,14 @@ var audioLibrary =
 		}
 
 		this.clear = function () {
+			if (this.fLuaCallback) {
+				_jsReleaseNotifier(this.fLuaCallback);
+			}
 			this.fSource = null;
 			this.fStartedAt = 0;
 			this.fSoundID = -1;
 			this.fLoops = 0;
+			this.fLoopsLeft = 0;
 			this.fTicks = 0;
 			this.fStartPosition = 0;
 			this.fLuaCallback = null;
@@ -277,13 +296,18 @@ var audioLibrary =
 
 		this.attachSound = function (soundID, loops, ticks, callback, fade_duration) {
 			if (soundID < 0 || soundID >= audioSounds.length) {
+				_jsReleaseNotifier(callback);
 				return;
 			}
 
 			this.stopSound();
 
+			if (this.fLuaCallback) {
+				_jsReleaseNotifier(this.fLuaCallback);
+			}
 			this.fSoundID = soundID;
 			this.fLoops = loops;
+			this.fLoopsLeft = loops > 0 ? loops : 0;
 			this.fTicks = ticks;
 			this.fLuaCallback = callback;
 			
@@ -408,6 +432,7 @@ var audioLibrary =
 		var file_path = UTF8ToString(file);
 		for (var i = 0; i < audioSounds.length; i++) {
 			if (audioSounds[i] && audioSounds[i].file_path == file_path) {
+				audioSounds[i].refs++;  // its only caller is a load, so a hit is one more reference
 				return i;
 			}
 		}
@@ -429,7 +454,7 @@ var audioLibrary =
 			audioSounds.push(null);
 			soundID = audioSounds.length - 1;
 		}
-		audioSounds[soundID] = { buffer: null, file_path: file_path, duration: 0 };
+		audioSounds[soundID] = { buffer: null, file_path: file_path, duration: 0, refs: 1 };
 
 		// Convert to ArrayBuffer
 		var buf = new Uint8Array(size);
@@ -472,6 +497,7 @@ var audioLibrary =
 			}
 			
 			if (ch < 0) {
+				_jsReleaseNotifier(callback);
 				return -1;
 			}
 		} else {
@@ -483,6 +509,7 @@ var audioLibrary =
 		}
 
 		if (ch < 0 || ch >= audioChannels.length) {
+			_jsReleaseNotifier(callback);
 			return -1;
 		}
 
@@ -674,6 +701,15 @@ var audioLibrary =
 
 	jsFreeData: function(soundID) {
 		if (soundID >= 0 && soundID < audioSounds.length) {
+			// Only the last dispose of a sound frees it
+			var snd = audioSounds[soundID];
+			if (snd) {
+				snd.refs = Math.max(0, snd.refs - 1);
+				if (snd.refs > 0) {
+					return;
+				}
+			}
+
 			// Check if any channel is actively playing this sound
 			var activeChannels = [];
 			for (var i = 0; i < audioChannels.length; i++) {
