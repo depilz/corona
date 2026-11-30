@@ -29,17 +29,57 @@
 #include <stdio.h> /* printf */
 #include <al.h>
 #include <arpa/inet.h> /* htonl */
+#include <pthread.h>
 #include <AudioToolbox/AudioToolbox.h>
 
 #include "SoundDecoder.h"
 
 #include "SoundDecoder_Internal.h"
 
+#define CONVERTER_CACHE_SIZE 8
+#define PACKET_CHUNK_BYTES (64 * 1024)
+/* Larger converter fills decode slower: one fill for a whole-file buffer takes about twice as long. */
+#define CONVERTER_FILL_FRAMES 8192
+
+typedef struct CoreAudioPacketReader
+{
+	AudioFileID audioFileID;
+	AudioStreamBasicDescription fileFormat;
+	AudioConverterRef converter;
+	unsigned int generation;
+	int reused;
+	int cacheable;
+	int decodedAny;
+	void* cookie;
+	UInt32 cookieSize;
+	char* chunk;
+	UInt32 chunkBytes;
+	AudioStreamPacketDescription* packetDescriptions;
+	UInt32 packetsPerChunk;
+	SInt64 nextPacket;
+	UInt32 primingFrames;
+	SInt64 validFrames;
+	UInt32 primingFramesLeft;
+	SInt64 validFramesLeft;
+} CoreAudioPacketReader;
+
+typedef struct CoreAudioIdleConverter
+{
+	AudioStreamBasicDescription inputFormat;
+	AudioStreamBasicDescription outputFormat;
+	AudioConverterRef converter;
+} CoreAudioIdleConverter;
+
+static pthread_mutex_t s_converterCacheMutex = PTHREAD_MUTEX_INITIALIZER;
+static CoreAudioIdleConverter s_idleConverters[CONVERTER_CACHE_SIZE];
+static unsigned int s_converterGeneration = 0;
+
 typedef struct CoreAudioFileContainer
 {
 	AudioFileID* audioFileID;
 	ExtAudioFileRef extAudioFileRef;
 	AudioStreamBasicDescription* outputFormat;
+	CoreAudioPacketReader* packetReader;
 } CoreAudioFileContainer;
 
 static int CoreAudio_init(void);
@@ -108,7 +148,19 @@ static int CoreAudio_init(void)
 
 static void CoreAudio_quit(void)
 {
-    /* it's a no-op. */
+	int i;
+	pthread_mutex_lock(&s_converterCacheMutex);
+	for(i = 0; i < CONVERTER_CACHE_SIZE; i++)
+	{
+		if(NULL != s_idleConverters[i].converter)
+		{
+			AudioConverterDispose(s_idleConverters[i].converter);
+			s_idleConverters[i].converter = NULL;
+		}
+	}
+	/* A converter checked out before this point is disposed at its check-in. */
+	s_converterGeneration++;
+	pthread_mutex_unlock(&s_converterCacheMutex);
 } /* CoreAudio_quit */
 
 /*
@@ -300,6 +352,282 @@ OSStatus CoreAudio_ReadCallback(
 }
 
 
+static int CoreAudio_SameFormat(const AudioStreamBasicDescription* a, const AudioStreamBasicDescription* b)
+{
+	return (a->mSampleRate == b->mSampleRate)
+		&& (a->mFormatID == b->mFormatID)
+		&& (a->mFormatFlags == b->mFormatFlags)
+		&& (a->mBytesPerPacket == b->mBytesPerPacket)
+		&& (a->mFramesPerPacket == b->mFramesPerPacket)
+		&& (a->mBytesPerFrame == b->mBytesPerFrame)
+		&& (a->mChannelsPerFrame == b->mChannelsPerFrame)
+		&& (a->mBitsPerChannel == b->mBitsPerChannel);
+}
+
+static AudioConverterRef CoreAudio_CheckOutConverter(const AudioStreamBasicDescription* input_format, const AudioStreamBasicDescription* output_format, unsigned int* generation)
+{
+	AudioConverterRef converter = NULL;
+	int i;
+	pthread_mutex_lock(&s_converterCacheMutex);
+	*generation = s_converterGeneration;
+	for(i = 0; (i < CONVERTER_CACHE_SIZE) && (NULL == converter); i++)
+	{
+		if((NULL != s_idleConverters[i].converter)
+			&& CoreAudio_SameFormat(&s_idleConverters[i].inputFormat, input_format)
+			&& CoreAudio_SameFormat(&s_idleConverters[i].outputFormat, output_format)
+		)
+		{
+			/* Taken out of the table: a converter serves one sample at a time. */
+			converter = s_idleConverters[i].converter;
+			s_idleConverters[i].converter = NULL;
+		}
+	}
+	pthread_mutex_unlock(&s_converterCacheMutex);
+	return converter;
+}
+
+static int CoreAudio_FindFreeCacheSlot(void)
+{
+	int i;
+	for(i = 0; i < CONVERTER_CACHE_SIZE; i++)
+	{
+		if(NULL == s_idleConverters[i].converter)
+		{
+			return i;
+		}
+	}
+	return -1;
+}
+
+static void CoreAudio_CheckInConverter(CoreAudioPacketReader* reader, const AudioStreamBasicDescription* output_format)
+{
+	AudioConverterRef converter = reader->converter;
+	int slot = -1;
+	reader->converter = NULL;
+	pthread_mutex_lock(&s_converterCacheMutex);
+	if(reader->cacheable && (reader->generation == s_converterGeneration))
+	{
+		slot = CoreAudio_FindFreeCacheSlot();
+	}
+	if(slot >= 0)
+	{
+		s_idleConverters[slot].inputFormat = reader->fileFormat;
+		s_idleConverters[slot].outputFormat = *output_format;
+		s_idleConverters[slot].converter = converter;
+	}
+	pthread_mutex_unlock(&s_converterCacheMutex);
+	if(slot < 0)
+	{
+		AudioConverterDispose(converter);
+	}
+}
+
+static int CoreAudio_IsSoftwareConverter(AudioConverterRef converter)
+{
+#if TARGET_OS_IPHONE
+	UInt32 can_resume = 0;
+	UInt32 property_size = sizeof(can_resume);
+	if(noErr != AudioConverterGetProperty(converter, kAudioConverterPropertyCanResumeFromInterruption, &property_size, &can_resume))
+	{
+		return 1;
+	}
+	return (1 == can_resume);
+#else
+	(void)converter;
+	return 1;
+#endif
+}
+
+static void CoreAudio_DisposeConverter(CoreAudioPacketReader* reader)
+{
+	if(NULL != reader->converter)
+	{
+		AudioConverterDispose(reader->converter);
+		reader->converter = NULL;
+	}
+}
+
+static OSStatus CoreAudio_SetCookie(CoreAudioPacketReader* reader)
+{
+	if(0 == reader->cookieSize)
+	{
+		return noErr;
+	}
+	return AudioConverterSetProperty(reader->converter, kAudioConverterDecompressionMagicCookie, reader->cookieSize, reader->cookie);
+}
+
+static int CoreAudio_NewConverter(CoreAudioPacketReader* reader, const AudioStreamBasicDescription* output_format)
+{
+	if(noErr != AudioConverterNew(&reader->fileFormat, output_format, &reader->converter))
+	{
+		reader->converter = NULL;
+		return 0;
+	}
+	reader->reused = 0;
+	reader->cacheable = CoreAudio_IsSoftwareConverter(reader->converter);
+	if(noErr != CoreAudio_SetCookie(reader))
+	{
+		CoreAudio_DisposeConverter(reader);
+		return 0;
+	}
+	return 1;
+}
+
+static int CoreAudio_PrepareConverter(CoreAudioPacketReader* reader, const AudioStreamBasicDescription* output_format)
+{
+	reader->converter = CoreAudio_CheckOutConverter(&reader->fileFormat, output_format, &reader->generation);
+	if(NULL != reader->converter)
+	{
+		reader->reused = 1;
+		reader->cacheable = 1;
+		if((noErr == AudioConverterReset(reader->converter)) && (noErr == CoreAudio_SetCookie(reader)))
+		{
+			return 1;
+		}
+		CoreAudio_DisposeConverter(reader);
+	}
+	return CoreAudio_NewConverter(reader, output_format);
+}
+
+static void CoreAudio_RestartPackets(CoreAudioPacketReader* reader)
+{
+	reader->nextPacket = 0;
+	reader->decodedAny = 0;
+	reader->primingFramesLeft = reader->primingFrames;
+	reader->validFramesLeft = reader->validFrames;
+}
+
+static void CoreAudio_FreePacketReader(CoreAudioPacketReader* reader)
+{
+	if(NULL == reader)
+	{
+		return;
+	}
+	CoreAudio_DisposeConverter(reader);
+	free(reader->cookie);
+	free(reader->chunk);
+	free(reader->packetDescriptions);
+	free(reader);
+}
+
+static int CoreAudio_GetFileProperty(AudioFileID audio_file_id, AudioFilePropertyID property_id, UInt32 property_size, void* property_data)
+{
+	UInt32 io_size = property_size;
+	return (noErr == AudioFileGetProperty(audio_file_id, property_id, &io_size, property_data)) && (io_size == property_size);
+}
+
+static int CoreAudio_WantsPacketPath(const Sound_SampleInternal* internal, const AudioStreamBasicDescription* file_format, UInt32 output_channels)
+{
+	return (0 != (internal->open_hints & SOUND_DECODER_HINT_WHOLE_FILE))
+		&& (kAudioFormatMPEG4AAC == file_format->mFormatID)
+		&& (file_format->mChannelsPerFrame == output_channels)
+		&& (output_channels >= 1) && (output_channels <= 2);
+}
+
+static int CoreAudio_ReadCookie(CoreAudioPacketReader* reader)
+{
+	if(noErr != AudioFileGetPropertyInfo(reader->audioFileID, kAudioFilePropertyMagicCookieData, &reader->cookieSize, NULL))
+	{
+		return 0;
+	}
+	if(0 == reader->cookieSize)
+	{
+		return 1;
+	}
+	reader->cookie = malloc(reader->cookieSize);
+	return (NULL != reader->cookie)
+		&& CoreAudio_GetFileProperty(reader->audioFileID, kAudioFilePropertyMagicCookieData, reader->cookieSize, reader->cookie);
+}
+
+static CoreAudioPacketReader* CoreAudio_OpenPacketReader(AudioFileID audio_file_id, const AudioStreamBasicDescription* file_format, const AudioStreamBasicDescription* output_format)
+{
+	CoreAudioPacketReader* reader;
+	AudioFormatListItem best_format;
+	AudioFilePacketTableInfo packet_table;
+	UInt32 packet_size_upper_bound = 0;
+
+	/* An HE-AAC file reports its AAC-LC core as the data format; its format list leads with the HE layer. */
+	if(!CoreAudio_GetFileProperty(audio_file_id, kAudioFilePropertyFormatList, sizeof(best_format), &best_format)
+		|| (kAudioFormatMPEG4AAC != best_format.mASBD.mFormatID)
+		|| !CoreAudio_GetFileProperty(audio_file_id, kAudioFilePropertyPacketTableInfo, sizeof(packet_table), &packet_table)
+		|| (packet_table.mNumberValidFrames <= 0) || (packet_table.mPrimingFrames < 0)
+		|| !CoreAudio_GetFileProperty(audio_file_id, kAudioFilePropertyPacketSizeUpperBound, sizeof(packet_size_upper_bound), &packet_size_upper_bound)
+		|| (0 == packet_size_upper_bound)
+	)
+	{
+		return NULL;
+	}
+
+	reader = (CoreAudioPacketReader*)calloc(1, sizeof(CoreAudioPacketReader));
+	if(NULL == reader)
+	{
+		return NULL;
+	}
+	reader->audioFileID = audio_file_id;
+	reader->fileFormat = *file_format;
+	reader->primingFrames = (UInt32)packet_table.mPrimingFrames;
+	reader->validFrames = packet_table.mNumberValidFrames;
+	reader->chunkBytes = (packet_size_upper_bound > PACKET_CHUNK_BYTES) ? packet_size_upper_bound : PACKET_CHUNK_BYTES;
+	reader->packetsPerChunk = reader->chunkBytes / packet_size_upper_bound;
+	reader->chunk = (char*)malloc(reader->chunkBytes);
+	reader->packetDescriptions = (AudioStreamPacketDescription*)malloc(reader->packetsPerChunk * sizeof(AudioStreamPacketDescription));
+	if((NULL == reader->chunk) || (NULL == reader->packetDescriptions)
+		|| !CoreAudio_ReadCookie(reader)
+		|| !CoreAudio_PrepareConverter(reader, output_format)
+	)
+	{
+		CoreAudio_FreePacketReader(reader);
+		return NULL;
+	}
+	CoreAudio_RestartPackets(reader);
+	return reader;
+}
+
+static OSStatus CoreAudio_FeedPackets(AudioConverterRef converter, UInt32* io_number_packets, AudioBufferList* io_data, AudioStreamPacketDescription** out_packet_descriptions, void* user_data)
+{
+	CoreAudioPacketReader* reader = (CoreAudioPacketReader*)user_data;
+	UInt32 bytes_read = reader->chunkBytes;
+	UInt32 packets_read = reader->packetsPerChunk;
+	OSStatus error_result;
+	(void)converter;
+
+	/* The converter keeps reading the previous chunk until it calls back here, so the chunk is refilled only now. */
+	error_result = AudioFileReadPacketData(reader->audioFileID, false, &bytes_read, reader->packetDescriptions, reader->nextPacket, &packets_read, reader->chunk);
+	if((noErr != error_result) && (kAudioFileEndOfFileError != error_result))
+	{
+		*io_number_packets = 0;
+		return error_result;
+	}
+	reader->nextPacket += packets_read;
+	io_data->mBuffers[0].mData = reader->chunk;
+	io_data->mBuffers[0].mDataByteSize = bytes_read;
+	io_data->mBuffers[0].mNumberChannels = reader->fileFormat.mChannelsPerFrame;
+	if(NULL != out_packet_descriptions)
+	{
+		*out_packet_descriptions = reader->packetDescriptions;
+	}
+	*io_number_packets = packets_read;
+	return noErr;
+}
+
+static UInt32 CoreAudio_TrimFrames(CoreAudioPacketReader* reader, char* frames, UInt32 frame_count, UInt32 bytes_per_frame)
+{
+	UInt32 skipped_frames = (reader->primingFramesLeft < frame_count) ? reader->primingFramesLeft : frame_count;
+	UInt32 kept_frames = frame_count - skipped_frames;
+	if(skipped_frames > 0)
+	{
+		memmove(frames, frames + (size_t)skipped_frames * bytes_per_frame, (size_t)kept_frames * bytes_per_frame);
+		reader->primingFramesLeft -= skipped_frames;
+	}
+	if((SInt64)kept_frames > reader->validFramesLeft)
+	{
+		kept_frames = (UInt32)reader->validFramesLeft;
+	}
+	reader->validFramesLeft -= kept_frames;
+	return kept_frames;
+}
+
+
 static int CoreAudio_open(Sound_Sample *sample, const char *ext)
 {
 	CoreAudioFileContainer* core_audio_file_container;
@@ -307,6 +635,7 @@ static int CoreAudio_open(Sound_Sample *sample, const char *ext)
 	OSStatus error_result;
 	Sound_SampleInternal *internal = (Sound_SampleInternal *) sample->opaque;
 	AudioStreamBasicDescription	actual_format;
+	AudioStreamBasicDescription	file_format;
 	AudioStreamBasicDescription	output_format;
 	Float64 estimated_duration;
 	UInt32 format_size;
@@ -314,6 +643,8 @@ static int CoreAudio_open(Sound_Sample *sample, const char *ext)
 
 	core_audio_file_container = (CoreAudioFileContainer*)malloc(sizeof(CoreAudioFileContainer));
 	BAIL_IF_MACRO(core_audio_file_container == NULL, ERR_OUT_OF_MEMORY, 0);
+	core_audio_file_container->extAudioFileRef = NULL;
+	core_audio_file_container->packetReader = NULL;
 
 
 	audio_file_id = (AudioFileID*)malloc(sizeof(AudioFileID));
@@ -352,6 +683,7 @@ static int CoreAudio_open(Sound_Sample *sample, const char *ext)
 		SNDDBG(("Core Audio: AudioFileGetProperty failed. reason: [%s]", CoreAudio_FourCCToString(error_result)));
 		BAIL_MACRO("Core Audio: Not valid audio data.", 0);
 	} /* if */
+	file_format = actual_format;
 
     format_size = sizeof(estimated_duration);
     error_result = AudioFileGetProperty(
@@ -511,21 +843,6 @@ static int CoreAudio_open(Sound_Sample *sample, const char *ext)
 	SNDDBG(("CoreAudio: sample->actual.format == (%d).\n", sample->actual.format));
 
 
-	
-	error_result = ExtAudioFileWrapAudioFileID(*audio_file_id,
-		false, // set to false for read-only
-		&core_audio_file_container->extAudioFileRef
-	);
-	if(error_result != noErr)
-	{
-		AudioFileClose(*audio_file_id);
-		free(audio_file_id);
-		free(core_audio_file_container);
-		SNDDBG(("Core Audio: can't wrap data. reason: [%s].\n", CoreAudio_FourCCToString(error_result)));
-		BAIL_MACRO("Core Audio: Failed to wrap data.", 0);
-	} /* if */
-
-
 	/* The output format must be linear PCM because that's the only type OpenAL knows how to deal with.
 	 * Set the client format to 16 bit signed integer (native-endian) data because that is the most
 	 * optimal format on iPhone/iPod Touch hardware.
@@ -602,17 +919,37 @@ static int CoreAudio_open(Sound_Sample *sample, const char *ext)
 	SNDDBG(("output_format: mBytesPerFrame: %d\n", output_format.mBytesPerFrame)); 
 	
 	
-	/* Set the desired client (output) data format */
-	error_result = ExtAudioFileSetProperty(core_audio_file_container->extAudioFileRef, kExtAudioFileProperty_ClientDataFormat, sizeof(output_format), &output_format);
-	if(noErr != error_result)
+	if(CoreAudio_WantsPacketPath(internal, &file_format, actual_format.mChannelsPerFrame))
 	{
-		ExtAudioFileDispose(core_audio_file_container->extAudioFileRef);
-		AudioFileClose(*audio_file_id);
-		free(audio_file_id);
-		free(core_audio_file_container);
-		SNDDBG(("Core Audio: ExtAudioFileSetProperty(kExtAudioFileProperty_ClientDataFormat) failed, reason: [%s].\n", CoreAudio_FourCCToString(error_result)));
-		BAIL_MACRO("Core Audio: Not valid audio data.", 0);
-	}	
+		core_audio_file_container->packetReader = CoreAudio_OpenPacketReader(*audio_file_id, &file_format, &output_format);
+	}
+	if(NULL == core_audio_file_container->packetReader)
+	{
+		error_result = ExtAudioFileWrapAudioFileID(*audio_file_id,
+			false, // set to false for read-only
+			&core_audio_file_container->extAudioFileRef
+		);
+		if(error_result != noErr)
+		{
+			AudioFileClose(*audio_file_id);
+			free(audio_file_id);
+			free(core_audio_file_container);
+			SNDDBG(("Core Audio: can't wrap data. reason: [%s].\n", CoreAudio_FourCCToString(error_result)));
+			BAIL_MACRO("Core Audio: Failed to wrap data.", 0);
+		} /* if */
+
+		/* Set the desired client (output) data format */
+		error_result = ExtAudioFileSetProperty(core_audio_file_container->extAudioFileRef, kExtAudioFileProperty_ClientDataFormat, sizeof(output_format), &output_format);
+		if(noErr != error_result)
+		{
+			ExtAudioFileDispose(core_audio_file_container->extAudioFileRef);
+			AudioFileClose(*audio_file_id);
+			free(audio_file_id);
+			free(core_audio_file_container);
+			SNDDBG(("Core Audio: ExtAudioFileSetProperty(kExtAudioFileProperty_ClientDataFormat) failed, reason: [%s].\n", CoreAudio_FourCCToString(error_result)));
+			BAIL_MACRO("Core Audio: Not valid audio data.", 0);
+		}
+	}
 
 
 	core_audio_file_container->outputFormat = (AudioStreamBasicDescription*)malloc(sizeof(AudioStreamBasicDescription));
@@ -637,7 +974,11 @@ static void CoreAudio_close(Sound_Sample *sample)
 	CoreAudioFileContainer* core_audio_file_container = (CoreAudioFileContainer *) internal->decoder_private;
 	
 	free(core_audio_file_container->outputFormat);
-	ExtAudioFileDispose(core_audio_file_container->extAudioFileRef);
+	CoreAudio_FreePacketReader(core_audio_file_container->packetReader);
+	if(NULL != core_audio_file_container->extAudioFileRef)
+	{
+		ExtAudioFileDispose(core_audio_file_container->extAudioFileRef);
+	}
 	AudioFileClose(*core_audio_file_container->audioFileID);
 	free(core_audio_file_container->audioFileID);
 	free(core_audio_file_container);
@@ -645,7 +986,26 @@ static void CoreAudio_close(Sound_Sample *sample)
 } /* CoreAudio_close */
 
 
-static size_t CoreAudio_read(Sound_Sample *sample)
+static int CoreAudio_UseExtAudioFile(CoreAudioFileContainer* core_audio_file_container)
+{
+	CoreAudio_FreePacketReader(core_audio_file_container->packetReader);
+	core_audio_file_container->packetReader = NULL;
+	if(noErr != ExtAudioFileWrapAudioFileID(*core_audio_file_container->audioFileID, false, &core_audio_file_container->extAudioFileRef))
+	{
+		core_audio_file_container->extAudioFileRef = NULL;
+		return 0;
+	}
+	if(noErr != ExtAudioFileSetProperty(core_audio_file_container->extAudioFileRef, kExtAudioFileProperty_ClientDataFormat, sizeof(AudioStreamBasicDescription), core_audio_file_container->outputFormat))
+	{
+		ExtAudioFileDispose(core_audio_file_container->extAudioFileRef);
+		core_audio_file_container->extAudioFileRef = NULL;
+		return 0;
+	}
+	return 1;
+}
+
+
+static size_t CoreAudio_ReadExtAudioFile(Sound_Sample *sample)
 {
 	OSStatus error_result = noErr;	
 	/* Documentation/example shows SInt64, but is problematic for big endian
@@ -750,6 +1110,108 @@ static size_t CoreAudio_read(Sound_Sample *sample)
 		sample->flags |= SOUND_SAMPLEFLAG_EAGAIN;
 	}
 	return total_bytes_read;
+} /* CoreAudio_ReadExtAudioFile */
+
+
+static size_t CoreAudio_ReadPackets(Sound_Sample *sample);
+
+static size_t CoreAudio_RetryRead(Sound_Sample *sample)
+{
+	Sound_SampleInternal *internal = (Sound_SampleInternal *) sample->opaque;
+	CoreAudioFileContainer* core_audio_file_container = (CoreAudioFileContainer *) internal->decoder_private;
+	CoreAudioPacketReader* reader = core_audio_file_container->packetReader;
+	int was_reused = reader->reused;
+
+	CoreAudio_DisposeConverter(reader);
+	if(was_reused && CoreAudio_NewConverter(reader, core_audio_file_container->outputFormat))
+	{
+		CoreAudio_RestartPackets(reader);
+		return CoreAudio_ReadPackets(sample);
+	}
+	if(!CoreAudio_UseExtAudioFile(core_audio_file_container))
+	{
+		sample->flags |= SOUND_SAMPLEFLAG_ERROR;
+		return 0;
+	}
+	return CoreAudio_ReadExtAudioFile(sample);
+}
+
+static size_t CoreAudio_ReadPackets(Sound_Sample *sample)
+{
+	Sound_SampleInternal *internal = (Sound_SampleInternal *) sample->opaque;
+	CoreAudioFileContainer* core_audio_file_container = (CoreAudioFileContainer *) internal->decoder_private;
+	CoreAudioPacketReader* reader = core_audio_file_container->packetReader;
+	const AudioStreamBasicDescription* output_format = core_audio_file_container->outputFormat;
+	UInt32 max_buffer_size = (UInt32) internal->buffer_size;
+	UInt32 buffer_size_in_frames = max_buffer_size / output_format->mBytesPerFrame;
+	UInt32 total_frames_read = 0;
+	size_t total_bytes_read = 0;
+
+	while((total_frames_read < buffer_size_in_frames) && !(sample->flags & SOUND_SAMPLEFLAG_EOF))
+	{
+		char* frames = &(((char*)internal->buffer)[(size_t)total_frames_read * output_format->mBytesPerFrame]);
+		UInt32 frame_count = buffer_size_in_frames - total_frames_read;
+		AudioBufferList audio_buffer_list;
+		OSStatus error_result;
+
+		if(frame_count > CONVERTER_FILL_FRAMES)
+		{
+			frame_count = CONVERTER_FILL_FRAMES;
+		}
+		audio_buffer_list.mNumberBuffers = 1;
+		audio_buffer_list.mBuffers[0].mNumberChannels = output_format->mChannelsPerFrame;
+		audio_buffer_list.mBuffers[0].mDataByteSize = frame_count * output_format->mBytesPerFrame;
+		audio_buffer_list.mBuffers[0].mData = frames;
+		error_result = AudioConverterFillComplexBuffer(reader->converter, CoreAudio_FeedPackets, reader, &frame_count, &audio_buffer_list, NULL);
+		if(((noErr != error_result) || (0 == frame_count)) && !reader->decodedAny)
+		{
+			return CoreAudio_RetryRead(sample);
+		}
+		if(noErr != error_result)
+		{
+			SNDDBG(("Core Audio: AudioConverterFillComplexBuffer failed, reason: [%s].\n", CoreAudio_FourCCToString(error_result)));
+			sample->flags |= SOUND_SAMPLEFLAG_ERROR;
+			/* Like a failed ExtAudioFileRead for the whole buffer, the failing read reports none of its frames. */
+			total_frames_read = 0;
+			break;
+		}
+		if(0 == frame_count)
+		{
+			sample->flags |= SOUND_SAMPLEFLAG_EOF;
+			break;
+		}
+		reader->decodedAny = 1;
+		total_frames_read += CoreAudio_TrimFrames(reader, frames, frame_count, output_format->mBytesPerFrame);
+		if(0 == reader->validFramesLeft)
+		{
+			sample->flags |= SOUND_SAMPLEFLAG_EOF;
+		}
+	}
+
+	if(sample->flags & SOUND_SAMPLEFLAG_EOF)
+	{
+		CoreAudio_CheckInConverter(reader, output_format);
+		CoreAudio_FreePacketReader(reader);
+		core_audio_file_container->packetReader = NULL;
+	}
+	total_bytes_read = (size_t)total_frames_read * output_format->mBytesPerFrame;
+	if( (!(sample->flags & SOUND_SAMPLEFLAG_EOF)) && (total_bytes_read < max_buffer_size))
+	{
+		sample->flags |= SOUND_SAMPLEFLAG_EAGAIN;
+	}
+	return total_bytes_read;
+} /* CoreAudio_ReadPackets */
+
+
+static size_t CoreAudio_read(Sound_Sample *sample)
+{
+	Sound_SampleInternal *internal = (Sound_SampleInternal *) sample->opaque;
+	CoreAudioFileContainer* core_audio_file_container = (CoreAudioFileContainer *) internal->decoder_private;
+	if(NULL != core_audio_file_container->packetReader)
+	{
+		return CoreAudio_ReadPackets(sample);
+	}
+	return CoreAudio_ReadExtAudioFile(sample);
 } /* CoreAudio_read */
 
 
@@ -759,6 +1221,11 @@ static int CoreAudio_rewind(Sound_Sample *sample)
 	Sound_SampleInternal *internal = (Sound_SampleInternal *) sample->opaque;
 	CoreAudioFileContainer* core_audio_file_container = (CoreAudioFileContainer *) internal->decoder_private;
 	
+	if((NULL == core_audio_file_container->extAudioFileRef) && !CoreAudio_UseExtAudioFile(core_audio_file_container))
+	{
+		sample->flags |= SOUND_SAMPLEFLAG_ERROR;
+		return(1);
+	}
 	error_result = ExtAudioFileSeek(core_audio_file_container->extAudioFileRef, 0);
 	if(error_result != noErr)
 	{
@@ -778,6 +1245,12 @@ static int CoreAudio_seek(Sound_Sample *sample, size_t ms)
 	Sound_SampleInternal *internal = (Sound_SampleInternal *) sample->opaque;
 	CoreAudioFileContainer* core_audio_file_container = (CoreAudioFileContainer *) internal->decoder_private;
 	SInt64 frame_offset = 0;
+
+	if((NULL == core_audio_file_container->extAudioFileRef) && !CoreAudio_UseExtAudioFile(core_audio_file_container))
+	{
+		sample->flags |= SOUND_SAMPLEFLAG_ERROR;
+		return(1);
+	}
 
 	/* I'm confused. The Apple documentation says this:
 	 "Seek position is specified in the sample rate and frame count of the file’s audio data format
