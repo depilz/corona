@@ -558,6 +558,12 @@ struct ALmixer_Data
 	
 	ALuint in_use; /* needed to prevent sharing for streams */
 	ALboolean eof; /* flag for eof, only used for streams  */
+	/* A stream's startup buffers filled at load for its first play; its hit_eof, not eof, holds the load-time EOF. */
+	struct
+	{
+		ALuint num_buffers;
+		ALboolean hit_eof;
+	} preload;
 	
 	ALuint total_bytes; /* For predecoded */
 	ALuint loaded_bytes; /* For predecoded (for seek) */
@@ -1658,6 +1664,50 @@ static ALuint GetMoreData(ALmixer_Data* data, ALuint buffer)
 	return BufferMoreData(data, buffer, data->sample->buffer, bytes_decoded);
 }
 
+static void Clear_Stream_Preload(ALmixer_Data* data)
+{
+	data->preload.num_buffers = 0;
+	data->preload.hit_eof = AL_FALSE;
+}
+
+static ALboolean Next_Play_Starts_From_Preload(ALmixer_Data* data)
+{
+	return data->preload.num_buffers > 0 && 0 == data->in_use;
+}
+
+static ALboolean Preload_Stream_Startup(ALmixer_Data* data)
+{
+	ALuint num_buffers;
+	ALboolean hit_eof = AL_FALSE;
+	for(num_buffers = 0; num_buffers < data->num_startup_buffers; num_buffers++)
+	{
+		ALuint bytes_decoded = DecodeMoreData(data, &hit_eof);
+		if(0 == bytes_decoded
+			|| 0 == BufferMoreData(data, data->buffer[num_buffers], data->sample->buffer, bytes_decoded))
+		{
+			break;
+		}
+	}
+	if(0 == num_buffers || (num_buffers < data->num_startup_buffers && AL_FALSE == hit_eof))
+	{
+		return AL_FALSE;
+	}
+	data->preload.num_buffers = num_buffers;
+	data->preload.hit_eof = hit_eof;
+	return AL_TRUE;
+}
+
+static ALuint Take_Stream_Preload(ALmixer_Data* data)
+{
+	ALuint num_buffers = data->preload.num_buffers;
+	if(data->preload.hit_eof)
+	{
+		data->eof = 1;
+	}
+	Clear_Stream_Preload(data);
+	return num_buffers;
+}
+
 typedef struct Stream_Chunk
 {
 	ALuint num_bytes; /* in s_stagingBuffer */
@@ -2476,6 +2526,10 @@ static ALboolean Internal_RewindData(ALmixer_Data* data)
 	}
 	
 	/* Remaining stuff for streamed data */
+	if(Next_Play_Starts_From_Preload(data))
+	{
+		return AL_TRUE;
+	}
 	
 	Claim_Stream_Sample(data);
 	data->eof = 0;
@@ -2919,25 +2973,28 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 
 		ALuint bytes_returned;
 		ALuint j;
-		data->num_buffers_in_use=0;
+		data->num_buffers_in_use = Take_Stream_Preload(data);
 /****** MODIFICATION must go here *********/
-		/* Since buffer queuing is pushed off until here to 
-		 * avoid buffer conflicts, we must start reading 
-		 * data here. First we make sure we have at least one
-		 * packet. Then we queue up until we hit our limit.
+		/* Since buffer queuing is pushed off until here to
+		 * avoid buffer conflicts, any startup buffers the load
+		 * did not fill are read here. Then we queue up until
+		 * we hit our limit.
 		 */
-		bytes_returned = GetMoreData(
-			data,
-			data->buffer[0]);
-		if(0 == bytes_returned)
+		if(0 == data->num_buffers_in_use)
 		{
-			/* No data or error */
-			ALmixer_SetError("Could not get data for streamed PlayChannel: %s", ALmixer_GetError());
-			Clean_Channel(channel);
-			return -1;
+			bytes_returned = GetMoreData(
+				data,
+				data->buffer[0]);
+			if(0 == bytes_returned)
+			{
+				/* No data or error */
+				ALmixer_SetError("Could not get data for streamed PlayChannel: %s", ALmixer_GetError());
+				Clean_Channel(channel);
+				return -1;
+			}
+			/* Increment the number of buffers in use */
+			data->num_buffers_in_use++;
 		}
-		/* Increment the number of buffers in use */
-		data->num_buffers_in_use++;
 		
 
 		/* Now we need to fill up the rest of the buffers.
@@ -2950,13 +3007,13 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 		/*
 	fprintf(stderr, "Filling buffer #%d (AL id is %d)\n", 0, data->buffer[0]);
 	*/
-		for(j=1; j<data->num_startup_buffers; j++)
+		for(j=data->num_buffers_in_use; j<data->num_startup_buffers; j++)
 		{
 	/*
 	fprintf(stderr, "Filling buffer #%d (AL id is %d)\n", j, data->buffer[j]);
 	fprintf(stderr, ">>>>>>>>>>>>>>>>>>HACK for GetMoreData2\n");
 	*/
-		bytes_returned = GetMoreData(
+		bytes_returned = data->eof ? 0 : GetMoreData(
 				data,
 				data->buffer[j]);
 		/* 
@@ -3598,6 +3655,11 @@ static ALboolean Internal_SeekData(ALmixer_Data* data, ALuint msec)
 	{
 		/* Reset eof flag?? */
 		Claim_Stream_Sample(data);
+		if(Next_Play_Starts_From_Preload(data))
+		{
+			Clear_Stream_Preload(data);
+			Sound_Rewind(data->sample);
+		}
 		data->eof = 0;
 		retval = Sound_Seek(data->sample, msec);
 		if(0 == retval)
@@ -8397,6 +8459,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 	/* Initialize remaining flags */
 	ret_data->total_time = -1;
 	ret_data->eof = 0;
+	Clear_Stream_Preload(ret_data);
 
 	/* Just initialize */
 	ret_data->num_buffers_in_use = 0;
@@ -8477,7 +8540,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 
 		/* Correction: Since we no longer actually keep the 
 		 * streamed data we read here (we rewind and throw
-		 * it away, and start over on Play), it is
+		 * it away, and start over), it is
 		 * safe to read another chunk to see if we've hit EOF
 		 */
 		if(sample->flags & SOUND_SAMPLEFLAG_EAGAIN)
@@ -8645,20 +8708,6 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 				return NULL;
 			}
 			
-			/* Redesign: Okay, because of the unqueuing problems and such,
-			 * I've decided to redesign where and how queuing is handled.
-			 * Before, everything was queued up here. However, this
-			 * placed a penalty on load and made performance inconsistent
-			 * when samples had to be rewound. It did make things easier
-			 * to queue because I could let OpenAL decide which buffer
-			 * needed to be queued next.
-			 * Now, I'm going to push off the queuing to the actual
-			 * Play() command. I'm going to add some book keeping,
-			 * and allow for additional buffers to be filled at later
-			 * times. 
-			 */
-
-
 			/* So first of all, because of I already decoded the sample
 			 * for testing, I need to decide what to do with it.
 			 * The best thing would be be to alBufferData() it.
@@ -8674,6 +8723,17 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 			{
 				ALmixer_SetError("Cannot use sample for streamed data because it must be rewindable: %s", Sound_GetError() );
 				Sound_FreeSample(sample);
+				_free(ret_data->buffer);
+				_free(ret_data);
+				return NULL;
+			}
+			if(0 == access_data
+				&& AL_FALSE == Preload_Stream_Startup(ret_data)
+				&& 0 == Sound_Rewind(ret_data->sample))
+			{
+				ALmixer_SetError("Cannot use sample for streamed data because it must be rewindable: %s", Sound_GetError() );
+				Sound_FreeSample(sample);
+				_alDeleteBuffers(max_queue_buffers, ret_data->buffer);
 				_free(ret_data->buffer);
 				_free(ret_data);
 				return NULL;
