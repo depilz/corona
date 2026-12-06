@@ -1409,6 +1409,7 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
         }
         private void guardedRun() throws InterruptedException {
             mEglHelper = new EglHelper(mGLSurfaceViewWeakRef);
+            resetPresentationTimeSupport();
             mHaveEglContext = false;
             mHaveEglSurface = false;
             try {
@@ -1421,6 +1422,7 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                 boolean wantRenderNotification = false;
                 boolean doRenderNotification = false;
                 boolean askedToReleaseEglContext = false;
+                long framePresentationNanos = 0;
                 int w = 0;
                 int h = 0;
                 Runnable event = null;
@@ -1544,6 +1546,7 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                                         mSizeChanged = false;
                                     }
                                     mRequestRender = false;
+                                    framePresentationNanos = takePresentationTimeNanos();
                                     sGLThreadManager.notifyAll();
                                     break;
                                 }
@@ -1583,6 +1586,9 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                                 sGLThreadManager.notifyAll();
                             }
                             continue;
+                        }
+                        if (mPresentationTimeSetter != null) {
+                            mPresentationTimeSetter.onSurfaceCreated();
                         }
                         createEglSurface = false;
                     }
@@ -1624,6 +1630,7 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                         if ((view != null) && (w > 0) && (h > 0)) {
                             view.mRenderer.onDrawFrame(gl);
                             if (view.mNeedsSwap) {
+                                stampPresentationTime(view, framePresentationNanos);
                                 int swapError = mEglHelper.swap();
                                 switch (swapError) {
                                     case EGL10.EGL_SUCCESS:
@@ -1669,6 +1676,32 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                     stopEglSurfaceLocked();
                     stopEglContextLocked();
                 }
+            }
+        }
+
+        private void resetPresentationTimeSupport() {
+            GLSurfaceView view = mGLSurfaceViewWeakRef.get();
+            if (view != null) {
+                view.mPresentationTimeSupport = PRESENTATION_TIME_UNKNOWN;
+            }
+        }
+
+        private long takePresentationTimeNanos() {
+            GLSurfaceView view = mGLSurfaceViewWeakRef.get();
+            if ((view == null) || (view.mPresentationTimeNanos == 0)) {
+                return 0;
+            }
+            long presentationNanos = view.mPresentationTimeNanos;
+            view.mPresentationTimeNanos = 0;
+            return presentationNanos;
+        }
+
+        private void stampPresentationTime(GLSurfaceView view, long presentationNanos) {
+            if ((mPresentationTimeSetter == null) && (presentationNanos != 0) && (android.os.Build.VERSION.SDK_INT >= 18)) {
+                mPresentationTimeSetter = new PresentationTimeSetter();
+            }
+            if (mPresentationTimeSetter != null) {
+                view.mPresentationTimeSupport = mPresentationTimeSetter.stamp(presentationNanos);
             }
         }
 
@@ -1856,6 +1889,7 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
         // End of member variables protected by the sGLThreadManager monitor.
 
         private EglHelper mEglHelper;
+        private PresentationTimeSetter mPresentationTimeSetter;
 
         /**
          * Set once at thread construction time, nulled out when the parent view is garbage
@@ -2043,6 +2077,12 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
     private boolean mNeedsSwap = true;
     private volatile boolean mStampSwapEnd;
     private volatile long mLastSwapEndNanos;
+    private volatile long mPresentationTimeNanos;
+    private volatile int mPresentationTimeSupport;
+
+    public static final int PRESENTATION_TIME_UNKNOWN = 0;
+    public static final int PRESENTATION_TIME_ON = 1;
+    public static final int PRESENTATION_TIME_OFF = 2;
     
     public void setNeedsSwap() {
         mNeedsSwap = true;
@@ -2058,6 +2098,17 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
 
     public long getLastSwapEndNanos() {
         return mLastSwapEndNanos;
+    }
+
+    /** Stamps the next frame the GL thread draws with this CLOCK_MONOTONIC presentation time; 0 publishes none. */
+    public void setPresentationTimeNanos(long presentationNanos) {
+        synchronized (sGLThreadManager) {
+            mPresentationTimeNanos = presentationNanos;
+        }
+    }
+
+    public int getPresentationTimeSupport() {
+        return mPresentationTimeSupport;
     }
 
     public boolean canRender() {
