@@ -14,17 +14,20 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.Choreographer;
 
+import com.ansca.corona.graphics.opengl.GLSurfaceView;
+
 import java.util.Arrays;
 
 class VsyncFrameTimer implements Choreographer.FrameCallback {
 	private static final int VSYNC_SAMPLE_COUNT = 15;
 	private static final double MAX_LOCK_ERROR = 0.05;
 	private static final double MAX_LOCKED_ERROR = 0.08;
-	private static final long REQUEST_LEAD_BEFORE_NEXT_VSYNC_NANOS = 2500000;
 
 	private final Handler myMainHandler;
 	private final Runnable myFrameRequest;
+	private final RequestLeadEstimator myRequestLead = new RequestLeadEstimator();
 
+	private volatile GLSurfaceView myGLView;
 	private volatile int myGeneration;
 	private volatile boolean myIsRunning;
 	private volatile long myContentPeriodNanos;
@@ -38,6 +41,8 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 	private final long[] mySortedVsyncDeltas = new long[VSYNC_SAMPLE_COUNT];
 	private int myVsyncDeltaCount;
 	private int myNextVsyncDeltaIndex;
+	private long myOutstandingRequestNanos;
+	private long myLastSwapEndNanos;
 	private boolean myHasLoggedArm;
 
 	VsyncFrameTimer(Handler mainHandler, Runnable frameRequest) {
@@ -47,6 +52,10 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 
 	boolean isRunning() {
 		return myIsRunning;
+	}
+
+	void setGLView(GLSurfaceView glView) {
+		myGLView = glView;
 	}
 
 	synchronized void start(int milliseconds) {
@@ -70,6 +79,7 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 		}
 		myIsRunning = false;
 		myGeneration++;
+		setSwapEndTimestamps(false);
 		myMainHandler.removeCallbacks(myFrameRequest);
 		if (Looper.myLooper() == Looper.getMainLooper()) {
 			Choreographer.getInstance().removeFrameCallback(this);
@@ -83,14 +93,16 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 		}
 		Choreographer.getInstance().postFrameCallback(this);
 		updateVsyncPeriod(frameTimeNanos);
+		sampleRequestToSwapEnd();
 		long vsyncPeriod = medianVsyncPeriodNanos();
 		if (isFrameDue(frameTimeNanos, vsyncPeriod)) {
-			long requestNanos = frameTimeNanos + vsyncPeriod - REQUEST_LEAD_BEFORE_NEXT_VSYNC_NANOS;
+			long requestNanos = frameTimeNanos + vsyncPeriod - myRequestLead.leadNanos(vsyncPeriod);
+			myOutstandingRequestNanos = requestNanos;
 			myMainHandler.postAtTime(myFrameRequest, (requestNanos + 999999) / 1000000);
 		}
 	}
 
-	private void arm(int generation) {
+	private synchronized void arm(int generation) {
 		if (generation != myGeneration) {
 			return;
 		}
@@ -101,6 +113,10 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 		myIsLockedToVsync = false;
 		myVsyncDeltaCount = 0;
 		myNextVsyncDeltaIndex = 0;
+		myRequestLead.reset();
+		myOutstandingRequestNanos = 0;
+		myLastSwapEndNanos = lastSwapEndNanos();
+		setSwapEndTimestamps(true);
 		myMainHandler.removeCallbacks(myFrameRequest);
 		Choreographer choreographer = Choreographer.getInstance();
 		choreographer.removeFrameCallback(this);
@@ -109,6 +125,32 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 			myHasLoggedArm = true;
 			Log.i("Corona", "Frames paced by display vsync");
 		}
+	}
+
+	private void setSwapEndTimestamps(boolean enabled) {
+		GLSurfaceView glView = myGLView;
+		if (glView != null) {
+			glView.setSwapEndTimestamps(enabled);
+		}
+	}
+
+	private long lastSwapEndNanos() {
+		GLSurfaceView glView = myGLView;
+		return (glView != null) ? glView.getLastSwapEndNanos() : 0;
+	}
+
+	private void sampleRequestToSwapEnd() {
+		long swapEndNanos = lastSwapEndNanos();
+		if (swapEndNanos == myLastSwapEndNanos) {
+			return;
+		}
+		myLastSwapEndNanos = swapEndNanos;
+		long requestToSwapEnd = swapEndNanos - myOutstandingRequestNanos;
+		if (myOutstandingRequestNanos == 0 || requestToSwapEnd <= 0 || requestToSwapEnd > myContentPeriodNanos) {
+			return;
+		}
+		myOutstandingRequestNanos = 0;
+		myRequestLead.addSample(requestToSwapEnd);
 	}
 
 	private void updateVsyncPeriod(long frameTimeNanos) {

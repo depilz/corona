@@ -207,6 +207,9 @@ public class Controller {
 
 	void setGLView(com.ansca.corona.graphics.opengl.CoronaGLSurfaceView glView) {
 		myGLView = glView;
+		if (myVsyncFrameTimer != null) {
+			myVsyncFrameTimer.setGLView(glView);
+		}
 	}
 	
 	void setCoronaApiListener(CoronaApiListener listener) {
