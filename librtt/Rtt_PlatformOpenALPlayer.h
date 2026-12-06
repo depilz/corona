@@ -205,7 +205,7 @@ class PlatformOpenALPlayer
 		virtual void ResumeForFocusGain();
 		virtual void DuckForFocusLoss();
 		virtual void RestoreFromFocusDuck();
-		// Called by every app call that changes a channel's state; a negative channel drops every channel.
+		// Called by every play, pause, resume or stop; a negative channel drops every channel.
 		virtual void DropChannelFromFocusRecord( int which_channel );
 
 	protected:
