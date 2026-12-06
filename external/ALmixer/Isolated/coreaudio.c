@@ -38,7 +38,7 @@
 
 #define CONVERTER_CACHE_SIZE 8
 #define PACKET_CHUNK_BYTES (64 * 1024)
-/* Larger converter fills decode slower: one fill for a whole-file buffer takes about twice as long. */
+/* Fills are capped: one fill for a whole-file buffer decodes slower. */
 #define CONVERTER_FILL_FRAMES 8192
 
 typedef struct CoreAudioPacketReader
