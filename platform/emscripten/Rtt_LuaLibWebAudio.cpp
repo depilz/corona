@@ -23,6 +23,7 @@
 #include "Rtt_PlatformWebAudioPlayer.h"
 
 // #include <string.h>
+#include <math.h>
 
 #if defined(Rtt_WIN_ENV)
 #	include <crtdbg.h> // _CrtIsValidHeapPointer().
@@ -233,6 +234,18 @@ namespace Rtt
 		return 0;
 	}
 
+	// Reads a number field of the table at index; absent, non-number (numeric strings included) and NaN values leave value untouched.
+	static void getNumberField(lua_State *L, int index, const char *name, float& value)
+	{
+		lua_getfield(L, index, name);
+		lua_Number number = lua_tonumber(L, -1);
+		if ((LUA_TNUMBER == lua_type(L, -1)) && (number == number))
+		{
+			value = (float)number;
+		}
+		lua_pop(L, 1);
+	}
+
 	static int playChannelTimed(lua_State *L)
 	{
 		/**
@@ -265,6 +278,10 @@ namespace Rtt
 
 		 @tableparam onComplete A lua function to be called when playback ends.
 
+		 @tableparam pitch The playback rate of this play, clamped to 0.5 - 2.0 (1.0 is normal). Undone when the play ends.
+
+		 @tableparam pan -1 (left) to 1 (right) for a mono sound, clamped; ignored for other sounds. Undone when the play ends.
+
 		 @return Returns 2 parameters: the channel number and source the audio is played on or 0 if playback was not possible.
 
 		 @code
@@ -283,6 +300,8 @@ namespace Rtt
 		int fade_ticks = 0;
 		int user_function_callback_index = 0;
 		bool found_user_function_callback = false;
+		float pitch = NAN; // NaN: the play has no pitch option
+		float pan = NAN; // NaN: the play has no pan option
 
 		if (lua_isnumber(L, 1))
 		{
@@ -336,6 +355,9 @@ namespace Rtt
 			}
 			lua_pop(L, 1);
 
+			getNumberField(L, 2, "pitch", pitch);
+			getNumberField(L, 2, "pan", pan);
+
 			// Special handling for the listener callback function
 			lua_getfield(L, 2, "onComplete");
 			if (lua_isfunction(L, -1))
@@ -362,7 +384,7 @@ namespace Rtt
 //		}
 //		else
 //		{
-			play_channel = sdlAudio.PlayChannelTimed(which_channel, sound_data, number_of_loops, expire_ticks, callback, fade_ticks);
+			play_channel = sdlAudio.PlayChannelTimed(which_channel, sound_data, number_of_loops, expire_ticks, callback, fade_ticks, pitch, pan);
 //		}
 
 
@@ -792,6 +814,120 @@ namespace Rtt
 		}
 
 		lua_pushnumber(L, (lua_Number)current_volume);
+		return 1;
+	}
+
+	// Reads the channel (C range) from a {channel=c} or {source=s} table at index, as setVolume/getVolume do; -1 when absent.
+	static int getChannelFromTable(lua_State *L, int index)
+	{
+		int which_channel = -1;
+		if (!lua_istable(L, index))
+		{
+			return which_channel;
+		}
+
+		lua_getfield(L, index, "channel");
+		if ((!lua_isnil(L, -1)) && (lua_isnumber(L, -1)))
+		{
+			which_channel = (int)lua_tointeger(L, -1) - 1; // subtract 1 to convert from Lua arrays start at 1 to SDLmixer/C-array starts at 0
+		}
+		lua_pop(L, 1);
+
+		lua_getfield(L, index, "source");
+		if ((!lua_isnil(L, -1)) && (lua_isnumber(L, -1)))
+		{
+			// Source will override channel if there is an inconsistency
+			which_channel = sdlAudio.GetChannelFromSource((unsigned int)lua_tointeger(L, -1));
+		}
+		lua_pop(L, 1);
+
+		return which_channel;
+	}
+
+	static int setPitch(lua_State *L)
+	{
+		/**
+		 @fn setPitch(lua_Number new_pitch, lua_Table channel_source_table)
+		 @brief Changes the playback rate of the sound playing on a channel.
+		 @details Clamped to 0.5 - 2.0, where 1.0 is normal, 0.5 half speed (an octave lower) and 2.0 double speed.
+		 Undone when the channel's play ends. Timers (duration, fades) stay in wall-clock time.
+		 @return True on success, false on a free or invalid channel or NaN.
+		 @code
+		 audio.setPitch(1.5, { channel=1 } )
+		 @endcode
+		 */
+		lua_Number new_pitch = luaL_checknumber(L, 1);
+		int which_channel = getChannelFromTable(L, 2);
+
+		lua_pushboolean(L, sdlAudio.SetPitchChannel(which_channel, (float)new_pitch));
+		return 1;
+	}
+
+	static int getPitch(lua_State *L)
+	{
+		/**
+		 @fn getPitch(lua_Table channel_source_table)
+		 @brief Gets the playback rate of a channel.
+		 @return The rate (1.0 is normal), or -1 on an invalid channel.
+		 @code
+		 local pitch = audio.getPitch( { channel=1 } )
+		 @endcode
+		 */
+		int which_channel = getChannelFromTable(L, 1);
+
+		lua_pushnumber(L, (lua_Number)sdlAudio.GetPitchChannel(which_channel));
+		return 1;
+	}
+
+	static int setPan(lua_State *L)
+	{
+		/**
+		 @fn setPan(lua_Number new_pan, lua_Table channel_source_table)
+		 @brief Places the mono sound playing on a channel between left and right.
+		 @details Clamped to -1 (left) - 1 (right), 0 is centre. Mono sounds only. Undone when the channel's play ends.
+		 @return True on success, false on a free or invalid channel, a sound that is not mono, or NaN.
+		 @code
+		 audio.setPan(-0.5, { channel=1 } )
+		 @endcode
+		 */
+		lua_Number new_pan = luaL_checknumber(L, 1);
+		int which_channel = getChannelFromTable(L, 2);
+
+		lua_pushboolean(L, sdlAudio.SetPanChannel(which_channel, (float)new_pan));
+		return 1;
+	}
+
+	static int getPan(lua_State *L)
+	{
+		/**
+		 @fn getPan(lua_Table channel_source_table)
+		 @brief Gets the pan set on a channel's current play.
+		 @return The pan, or 0 when none was set on the current play.
+		 @code
+		 local pan = audio.getPan( { channel=1 } )
+		 @endcode
+		 */
+		int which_channel = getChannelFromTable(L, 1);
+
+		lua_pushnumber(L, (lua_Number)sdlAudio.GetPanChannel(which_channel));
+		return 1;
+	}
+
+	static int getPosition(lua_State *L)
+	{
+		/**
+		 @fn getPosition(lua_Table channel_source_table)
+		 @brief Gets where in the sound a channel is playing, in milliseconds of sound time within the current repetition.
+		 @details The unit audio.seek takes. It reports what plays: here a seek restarts the sound from 0,
+		 and a paused channel reads 0.
+		 @return The position, 0 on a free channel; -1 on an invalid channel.
+		 @code
+		 local position = audio.getPosition( { channel=1 } )
+		 @endcode
+		 */
+		int which_channel = getChannelFromTable(L, 1);
+
+		lua_pushinteger(L, sdlAudio.GetPositionChannel(which_channel));
 		return 1;
 	}
 
@@ -1850,6 +1986,11 @@ namespace Rtt
 			{ "getMaxVolume", getMaxVolume },
 			{ "getMinVolume", getMinVolume },
 			{ "getVolume", getVolume },
+			{ "setPitch", setPitch },
+			{ "getPitch", getPitch },
+			{ "setPan", setPan },
+			{ "getPan", getPan },
+			{ "getPosition", getPosition },
 			{ "isChannelActive", isChannelActive },
 			{ "isChannelPaused", isChannelPaused },
 			{ "isChannelPlaying", isChannelPlaying },
