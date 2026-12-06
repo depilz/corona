@@ -1407,6 +1407,18 @@ extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetPanChannel(ALint which
 extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetPanChannel(ALint which_channel);
 
 /**
+ * Gets the play position of the sound on a channel in milliseconds of sound time (not wall time, so it runs at the
+ * channel's pitch) within the current repetition: the unit ALmixer_SeekChannel takes.
+ * A whole-file sound reads AL_SEC_OFFSET. A stream counts the frames it has played since the play started where its
+ * decoder stood (where a halt left it, or the target of a seek while idle), and follows the queued audio: after a seek
+ * or rewind of a playing stream the reading runs on through the audio queued before it, then jumps to the target.
+ * @param which_channel The channel (no -1 for all channels).
+ * @return The position, 0 on a free channel, the position at the pause on a paused channel; -1 on an invalid channel,
+ * an error or during an interruption.
+ */
+extern ALMIXER_DECLSPEC ALint ALMIXER_CALL ALmixer_GetPositionChannel(ALint which_channel);
+
+/**
  * Gets the volume via the AL_GAIN source property.
  * Gets the volume for a given source via the AL_GAIN source property.
  * @param al_source The source to get the volume from.
