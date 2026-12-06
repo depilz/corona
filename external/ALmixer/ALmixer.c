@@ -633,6 +633,10 @@ static struct ALmixer_Channel
 	ALfloat saved_position[3];
 	ALfloat pan;
 
+	/* The volume group of this play, 0 for none; a grouped channel keeps its own volume here, not in its source gain. */
+	ALint group;
+	ALfloat own_gain;
+
 	/* Stream position, under s_simpleLock: the frames played are stream_unqueued_frames plus AL_SAMPLE_OFFSET, and
 	 * each segment says from which count of frames queued on this play the stream plays which file frame. */
 	ALuint stream_unqueued_frames;
@@ -751,6 +755,96 @@ static void Reset_Stream_Position(ALint channel)
 	ALmixer_Channel_List[channel].num_segments = 0;
 }
 
+/* Volume groups, under s_simpleLock, indexed by group id (entry 0 unused): a grouped channel's source gain is its own
+ * volume times its group's volume and duck. */
+static struct ALmixer_Group
+{
+	ALfloat volume;
+	ALfloat duck;
+	ALuint channels; /* channels bound to the group, from the play's claim to Clean_Channel */
+} s_groups[ALMIXER_MAX_GROUPS + 1];
+
+static void Reset_Groups(void)
+{
+	ALint i;
+	for(i=0; i<=ALMIXER_MAX_GROUPS; i++)
+	{
+		s_groups[i].volume = 1.0f;
+		s_groups[i].duck = 1.0f;
+		s_groups[i].channels = 0;
+	}
+}
+
+static ALboolean Is_Valid_Group(ALint group)
+{
+	return ((group >= 1) && (group <= ALMIXER_MAX_GROUPS)) ? AL_TRUE : AL_FALSE;
+}
+
+/* A channel's own volume (what the volume and fade functions set): an ungrouped channel's source gain. */
+static void Get_Own_Gain(ALint channel, ALfloat* value)
+{
+	if(0 != ALmixer_Channel_List[channel].group)
+	{
+		*value = ALmixer_Channel_List[channel].own_gain;
+		return;
+	}
+	alGetSourcef(ALmixer_Channel_List[channel].alsource, AL_GAIN, value);
+}
+
+static void Set_Own_Gain(ALint channel, ALfloat value)
+{
+	struct ALmixer_Channel* entry = &ALmixer_Channel_List[channel];
+	if(0 != entry->group)
+	{
+		entry->own_gain = value;
+		value *= s_groups[entry->group].volume * s_groups[entry->group].duck;
+	}
+	alSourcef(entry->alsource, AL_GAIN, value);
+}
+
+/* Rewrites the source gain of every channel bound to the group, after its volume or duck changed. */
+static void Apply_Group_Gain(ALint group)
+{
+	ALint i;
+	for(i=0; i<Number_of_Channels_global; i++)
+	{
+		if(ALmixer_Channel_List[i].group == group)
+		{
+			Set_Own_Gain(i, ALmixer_Channel_List[i].own_gain);
+		}
+	}
+}
+
+/* On a channel just claimed: its persisted source gain becomes its own volume, and the gain is rewritten with the group's. */
+static void Bind_Group(ALint channel, ALint group)
+{
+	ALenum error;
+	ALfloat value;
+	if(AL_FALSE == Is_Valid_Group(group))
+	{
+		return;
+	}
+	alGetError();
+	Get_Own_Gain(channel, &value);
+	if((error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("Bind_Group: alGetSourcef(%d): %s", channel, alGetString(error));
+		return;
+	}
+	ALmixer_Channel_List[channel].group = group;
+	s_groups[group].channels++;
+	Set_Own_Gain(channel, value);
+}
+
+/* Puts the own volume back in the source gain, so a later ungrouped play finds it as if no group had been used. */
+static void Unbind_Group(ALint channel)
+{
+	ALint group = ALmixer_Channel_List[channel].group;
+	ALmixer_Channel_List[channel].group = 0;
+	s_groups[group].channels--;
+	Set_Own_Gain(channel, ALmixer_Channel_List[channel].own_gain);
+}
+
 static void Init_Channel(ALint channel)
 {
 	ALmixer_Channel_List[channel].channel_in_use = 0;
@@ -783,11 +877,13 @@ static void Init_Channel(ALint channel)
 	ALmixer_Channel_List[channel].saved_position[1] = 0.0f;
 	ALmixer_Channel_List[channel].saved_position[2] = 0.0f;
 	ALmixer_Channel_List[channel].pan = 0.0f;
+	ALmixer_Channel_List[channel].group = 0;
+	ALmixer_Channel_List[channel].own_gain = 0.0f;
 
 	Reset_Stream_Position(channel);
 }
 
-/* Puts back the source values the opt-in pitch/pan writes saved on this play; a channel with none makes no AL call. */
+/* Puts back the source values the opt-in pitch/pan/group writes changed on this play; a channel with none makes no AL call. */
 static void Restore_Channel_Properties(ALint channel)
 {
 	ALenum error;
@@ -811,6 +907,10 @@ static void Restore_Channel_Properties(ALint channel)
 		}
 		ALmixer_Channel_List[channel].pan_saved = AL_FALSE;
 		ALmixer_Channel_List[channel].pan = 0.0f;
+	}
+	if(0 != ALmixer_Channel_List[channel].group)
+	{
+		Unbind_Group(channel);
 	}
 }
 
@@ -1216,6 +1316,10 @@ static void Apply_Play_Options(ALint channel)
 	if(s_playOptions->has_pan)
 	{
 		Internal_SetPanChannel(channel, s_playOptions->pan);
+	}
+	if(s_playOptions->has_group)
+	{
+		Bind_Group(channel, s_playOptions->group);
 	}
 }
 
@@ -4366,8 +4470,7 @@ static ALint Internal_FadeInChannelTimed(ALint channel, ALmixer_Data* data, ALin
 
 	
 	/* Get the original volume in case of a problem */
-	alGetSourcef(ALmixer_Channel_List[channel].alsource,
-		AL_GAIN, &original_value);
+	Get_Own_Gain(channel, &original_value);
 	
 	if((error = alGetError()) != AL_NO_ERROR)
 	{
@@ -4387,8 +4490,7 @@ static ALint Internal_FadeInChannelTimed(ALint channel, ALmixer_Data* data, ALin
 	ALmixer_Channel_List[channel].fade_start_volume = value;
 	
 	/* Set the actual volume */
-	alSourcef(ALmixer_Channel_List[channel].alsource,
-		AL_GAIN, value);
+	Set_Own_Gain(channel, value);
 	if((error = alGetError()) != AL_NO_ERROR)
 	{
 		fprintf(stderr, "37Testing error: %s\n",
@@ -4407,8 +4509,7 @@ static ALint Internal_FadeInChannelTimed(ALint channel, ALmixer_Data* data, ALin
 		/* Restore the original value to avoid accidental 
 		 * distruption of playback
 		 */
-		alSourcef(ALmixer_Channel_List[channel].alsource,
-			AL_GAIN, original_value);
+		Set_Own_Gain(channel, original_value);
 		if((error = alGetError()) != AL_NO_ERROR)
 		{
 			fprintf(stderr, "38Testing error: %s\n",
@@ -4423,10 +4524,7 @@ static ALint Internal_FadeInChannelTimed(ALint channel, ALmixer_Data* data, ALin
 	 */
 	if(0 == fade_ticks)
 	{
-		alSourcef(ALmixer_Channel_List[channel].alsource,
-			AL_GAIN, 
-			ALmixer_Channel_List[channel].fade_end_volume
-		);
+		Set_Own_Gain(channel, ALmixer_Channel_List[channel].fade_end_volume);
 		if((error = alGetError()) != AL_NO_ERROR)
 		{
 			fprintf(stderr, "39Testing error: %s\n",
@@ -4521,8 +4619,7 @@ static ALint Internal_FadeOutChannel(ALint channel, ALuint ticks)
 		if(ALmixer_Channel_List[channel].channel_in_use)
 		{
 			/* Get the current volume */
-			alGetSourcef(ALmixer_Channel_List[channel].alsource,
-				AL_GAIN, &value);
+			Get_Own_Gain(channel, &value);
 			ALmixer_Channel_List[channel].fade_start_volume = value;
 	if((error = alGetError()) != AL_NO_ERROR)
 	{
@@ -4566,8 +4663,7 @@ static ALint Internal_FadeOutChannel(ALint channel, ALuint ticks)
 			if(ALmixer_Channel_List[i].channel_in_use)
 			{
 				/* Get the current volume */
-				alGetSourcef(ALmixer_Channel_List[i].alsource,
-					AL_GAIN, &value);
+				Get_Own_Gain(i, &value);
 				ALmixer_Channel_List[i].fade_start_volume = value;
 	if((error = alGetError()) != AL_NO_ERROR)
 	{
@@ -4658,8 +4754,7 @@ static ALint Internal_FadeChannel(ALint channel, ALuint ticks, ALfloat volume)
 			if(ticks > 0)
 			{
 				/* Get the current volume */
-				alGetSourcef(ALmixer_Channel_List[channel].alsource,
-					AL_GAIN, &value);
+				Get_Own_Gain(channel, &value);
 	if((error = alGetError()) != AL_NO_ERROR)
 	{
 		fprintf(stderr, "44Testing error: %s\n",
@@ -4682,8 +4777,7 @@ static ALint Internal_FadeChannel(ALint channel, ALuint ticks, ALfloat volume)
 			}
 			else
 			{
-				alSourcef(ALmixer_Channel_List[channel].alsource,
-					AL_GAIN, volume);
+				Set_Own_Gain(channel, volume);
 	if((error = alGetError()) != AL_NO_ERROR)
 	{
 		fprintf(stderr, "45Testing error: %s\n",
@@ -4713,8 +4807,7 @@ static ALint Internal_FadeChannel(ALint channel, ALuint ticks, ALfloat volume)
 				if(ticks > 0)
 				{
 					/* Get the current volume */
-					alGetSourcef(ALmixer_Channel_List[i].alsource,
-						AL_GAIN, &value);
+					Get_Own_Gain(i, &value);
 	if((error = alGetError()) != AL_NO_ERROR)
 	{
 		fprintf(stderr, "46Testing error: %s\n",
@@ -4737,8 +4830,7 @@ static ALint Internal_FadeChannel(ALint channel, ALuint ticks, ALfloat volume)
 				}
 				else
 				{
-					alSourcef(ALmixer_Channel_List[i].alsource,
-						AL_GAIN, volume);
+					Set_Own_Gain(i, volume);
 	if((error = alGetError()) != AL_NO_ERROR)
 	{
 		fprintf(stderr, "47Testing error: %s\n",
@@ -4795,8 +4887,7 @@ static ALboolean Internal_SetVolumeChannel(ALint channel, ALfloat volume)
 		{
 			volume = 1.0f;
 		}
-		alSourcef(ALmixer_Channel_List[channel].alsource,
-				  AL_GAIN, volume);
+		Set_Own_Gain(channel, volume);
 		if((error = alGetError()) != AL_NO_ERROR)
 		{
 			ALmixer_SetError("Internal_SetVolumeChannel: alSourcef(%d): %s", channel, alGetString(error) );
@@ -4816,8 +4907,7 @@ static ALboolean Internal_SetVolumeChannel(ALint channel, ALfloat volume)
 			{
 				volume = 1.0f;
 			}
-			alSourcef(ALmixer_Channel_List[i].alsource,
-					  AL_GAIN, volume);
+			Set_Own_Gain(i, volume);
 			if((error = alGetError()) != AL_NO_ERROR)
 			{
 				ALmixer_SetError("Internal_SetVolumeChannel: alSourcef(all): %s", alGetString(error) );
@@ -4861,8 +4951,7 @@ static ALfloat Internal_GetVolumeChannel(ALint channel)
 	
 	if(channel >= 0)
 	{
-		 alGetSourcef(ALmixer_Channel_List[channel].alsource,
-		 AL_GAIN, &value);
+		 Get_Own_Gain(channel, &value);
 		 if((error = alGetError()) != AL_NO_ERROR)
 		 {
 			 ALmixer_SetError("Internal_GetVolumeChannel: alGetSourcef(%d): %s", channel, alGetString(error) );
@@ -4878,8 +4967,7 @@ static ALfloat Internal_GetVolumeChannel(ALint channel)
 		ALint i;
 		for(i=0; i<Number_of_Channels_global; i++)
 		{
-			 alGetSourcef(ALmixer_Channel_List[i].alsource,
-			 AL_GAIN, &value);
+			 Get_Own_Gain(i, &value);
 			 if((error = alGetError()) != AL_NO_ERROR)
 			 {
 				 ALmixer_SetError("Internal_GetVolumeChannel: alGetSourcef(all): %s", alGetString(error) );
@@ -5880,8 +5968,7 @@ static ALint Update_ALmixer(void* data)
 					fprintf(stderr, "start_vol=%f, end_vol:%f, current_volume: %f\n", ALmixer_Channel_List[i].fade_start_volume, ALmixer_Channel_List[i].fade_end_volume, current_volume);
 					*/
 					/* Set the volume */
-					alSourcef(ALmixer_Channel_List[i].alsource,
-						AL_GAIN, current_volume);
+					Set_Own_Gain(i, current_volume);
 					if((error = alGetError()) != AL_NO_ERROR)
 					{
 						fprintf(stderr, "04Testing errpr before unqueue because getting stuff, for OS X this is expected: %s\n",
@@ -7656,6 +7743,7 @@ ALboolean ALmixer_Init(ALuint frequency, ALuint num_sources, ALuint refresh)
 	
 	
 	ALmixer_Initialized = AL_TRUE;
+	Reset_Groups();
 
 	if(num_sources == 0)
 	{
@@ -8217,6 +8305,7 @@ ALboolean ALmixer_InitMixer(ALuint num_sources)
 
 
 	ALmixer_Initialized = AL_TRUE;
+	Reset_Groups();
 
 
 #ifdef ALMIXER_COMPILE_WITHOUT_SDL
@@ -10396,6 +10485,53 @@ ALfloat ALmixer_GetPanChannel(ALint channel)
 	SDL_LockMutex(s_simpleLock);
 #endif
 	retval = Internal_GetPanChannel(channel);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
+ALboolean ALmixer_SetGroupVolume(ALint group, ALfloat volume)
+{
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return AL_FALSE;
+	}
+	if( (AL_FALSE == Is_Valid_Group(group)) || (volume != volume) )
+	{
+		ALmixer_SetError("ALmixer_SetGroupVolume: invalid group (%d) or volume", group);
+		return AL_FALSE;
+	}
+	if(volume < 0.0f)
+	{
+		volume = 0.0f;
+	}
+	else if(volume > 1.0f)
+	{
+		volume = 1.0f;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	s_groups[group].volume = volume;
+	Apply_Group_Gain(group);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return AL_TRUE;
+}
+
+ALfloat ALmixer_GetGroupVolume(ALint group)
+{
+	ALfloat retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_FALSE == Is_Valid_Group(group)) )
+	{
+		return 1.0f;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	retval = s_groups[group].volume;
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif

@@ -1054,6 +1054,9 @@ extern ALMIXER_DECLSPEC ALint ALMIXER_CALL ALmixer_PlayChannelTimed(ALint which_
 /** The highest pitch the pitch options and ALmixer_SetPitchChannel write; higher values are clamped to it. */
 #define ALMIXER_MAX_PITCH 2.0f
 
+/** The number of volume groups: group ids run from 1 to ALMIXER_MAX_GROUPS, 0 is no group. */
+#define ALMIXER_MAX_GROUPS 16
+
 /**
  * Per-play options for ALmixer_PlayChannelTimedWithOptions and ALmixer_FadeInChannelTimedWithOptions.
  * A field is written only when its has_ flag is AL_TRUE; a value written is undone when the channel's play ends.
@@ -1064,6 +1067,8 @@ typedef struct ALmixer_PlayOptions
 	ALfloat pitch; /**< AL_PITCH, clamped to [ALMIXER_MIN_PITCH, ALMIXER_MAX_PITCH]; NaN writes nothing. */
 	ALboolean has_pan;
 	ALfloat pan; /**< -1 left, 0 centre, 1 right, clamped; mono sounds only, otherwise skipped; NaN writes nothing. */
+	ALboolean has_group;
+	ALint group; /**< The volume group, 1 to ALMIXER_MAX_GROUPS, the channel plays in; any other id plays ungrouped. */
 } ALmixer_PlayOptions;
 
 /**
@@ -1405,6 +1410,23 @@ extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetPanChannel(ALint which
  * @return The pan, or 0 when none was set on the current play.
  */
 extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetPanChannel(ALint which_channel);
+
+/**
+ * Sets a volume group's volume. The source gain of a channel playing in a group (the group play option) is its own
+ * volume (what the volume and fade functions set and ALmixer_GetVolumeChannel returns) times its group's volume.
+ * Applies at once to the group's channels in use and to later plays; when the group's play ends, the channel's
+ * source gain is its own volume again.
+ * @param group The group id, 1 to ALMIXER_MAX_GROUPS.
+ * @param volume Clamped to [0, 1]. NaN changes nothing.
+ * @return AL_TRUE on success, AL_FALSE on an invalid group, NaN or during an interruption.
+ */
+extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetGroupVolume(ALint group, ALfloat volume);
+
+/**
+ * Gets a volume group's volume, also during an interruption.
+ * @return The volume, 1.0 for a group never set, an invalid group or before ALmixer is initialized.
+ */
+extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetGroupVolume(ALint group);
 
 /**
  * Gets the play position of the sound on a channel in milliseconds of sound time (not wall time, so it runs at the
