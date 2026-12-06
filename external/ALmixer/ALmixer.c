@@ -68,6 +68,7 @@
 
 /* Currently used in the output debug functions */
 #include <stdio.h>
+#include <math.h>
 
 /* My own CircularQueue implementation needed
  * to work around the Nvidia problem of the
@@ -619,6 +620,14 @@ static struct ALmixer_Channel
 	ALfloat max_volume;
 	ALfloat min_volume;
 
+	/* Source values the opt-in pitch/pan writes replaced on this play; Clean_Channel restores the saved ones. */
+	ALboolean pitch_saved;
+	ALfloat saved_pitch;
+	ALboolean pan_saved;
+	ALint saved_relative;
+	ALfloat saved_position[3];
+	ALfloat pan;
+
 	/* Do we need other flags?
 	ALbyte *samples;
 	int volume;
@@ -742,7 +751,44 @@ static void Init_Channel(ALint channel)
 	
 	ALmixer_Channel_List[channel].almixer_data = NULL;
 	ALmixer_Channel_List[channel].generation = 0;
+
+	ALmixer_Channel_List[channel].pitch_saved = AL_FALSE;
+	ALmixer_Channel_List[channel].saved_pitch = 1.0f;
+	ALmixer_Channel_List[channel].pan_saved = AL_FALSE;
+	ALmixer_Channel_List[channel].saved_relative = AL_FALSE;
+	ALmixer_Channel_List[channel].saved_position[0] = 0.0f;
+	ALmixer_Channel_List[channel].saved_position[1] = 0.0f;
+	ALmixer_Channel_List[channel].saved_position[2] = 0.0f;
+	ALmixer_Channel_List[channel].pan = 0.0f;
 }
+
+/* Puts back the source values the opt-in pitch/pan writes saved on this play; a channel with none makes no AL call. */
+static void Restore_Channel_Properties(ALint channel)
+{
+	ALenum error;
+	ALuint source = ALmixer_Channel_List[channel].alsource;
+	if(ALmixer_Channel_List[channel].pitch_saved)
+	{
+		alSourcef(source, AL_PITCH, ALmixer_Channel_List[channel].saved_pitch);
+		if((error = alGetError()) != AL_NO_ERROR)
+		{
+			fprintf(stderr, "Restore_Channel_Properties: AL_PITCH: %s\n", alGetString(error));
+		}
+		ALmixer_Channel_List[channel].pitch_saved = AL_FALSE;
+	}
+	if(ALmixer_Channel_List[channel].pan_saved)
+	{
+		alSourcei(source, AL_SOURCE_RELATIVE, ALmixer_Channel_List[channel].saved_relative);
+		alSourcefv(source, AL_POSITION, ALmixer_Channel_List[channel].saved_position);
+		if((error = alGetError()) != AL_NO_ERROR)
+		{
+			fprintf(stderr, "Restore_Channel_Properties: AL_POSITION: %s\n", alGetString(error));
+		}
+		ALmixer_Channel_List[channel].pan_saved = AL_FALSE;
+		ALmixer_Channel_List[channel].pan = 0.0f;
+	}
+}
+
 /* Quick helper function to clean up a channel 
  * after it's done playing */
 static void Clean_Channel(ALint channel)
@@ -782,6 +828,8 @@ static void Clean_Channel(ALint channel)
 		fprintf(stderr, "11Testing errpr before unqueue because getting stuff, for OS X this is expected: %s\n",
 			alGetString(error));				
 	}
+
+	Restore_Channel_Properties(channel);
 	
 	if(ALmixer_Channel_List[channel].almixer_data != NULL)
 	{
@@ -818,6 +866,168 @@ static void Claim_Stream_Sample(ALmixer_Data* data)
 		{
 			ALmixer_Channel_List[i].generation++;
 		}
+	}
+}
+
+/* The play options of the ALmixer_*WithOptions call that holds s_simpleLock, NULL otherwise. */
+static const ALmixer_PlayOptions* s_playOptions = NULL;
+
+static ALboolean Is_Channel_In_Use(ALint channel)
+{
+	if((channel < 0) || (channel >= Number_of_Channels_global))
+	{
+		ALmixer_SetError("Requested channel (%d) is invalid because only %d channels are allocated", channel, Number_of_Channels_global);
+		return AL_FALSE;
+	}
+	return ALmixer_Channel_List[channel].channel_in_use ? AL_TRUE : AL_FALSE;
+}
+
+/* A whole-file sound may have freed its sample, so its buffer holds the count; a stream keeps its sample. */
+static ALboolean Is_Mono_Data(ALmixer_Data* data)
+{
+	ALint channels = 0;
+	if(data->decoded_all)
+	{
+		alGetBufferi(data->buffer[0], AL_CHANNELS, &channels);
+		if(alGetError() != AL_NO_ERROR)
+		{
+			return AL_FALSE;
+		}
+	}
+	else if(NULL != data->sample)
+	{
+		channels = data->sample->actual.channels;
+	}
+	return (1 == channels) ? AL_TRUE : AL_FALSE;
+}
+
+/* Callers hold s_simpleLock (or run without threads); this takes no lock. */
+static ALboolean Internal_SetPitchChannel(ALint channel, ALfloat pitch)
+{
+	ALenum error;
+	ALuint source;
+	if((AL_FALSE == Is_Channel_In_Use(channel)) || (pitch != pitch))
+	{
+		return AL_FALSE;
+	}
+	if(pitch < ALMIXER_MIN_PITCH)
+	{
+		pitch = ALMIXER_MIN_PITCH;
+	}
+	else if(pitch > ALMIXER_MAX_PITCH)
+	{
+		pitch = ALMIXER_MAX_PITCH;
+	}
+	source = ALmixer_Channel_List[channel].alsource;
+	alGetError();
+	if(AL_FALSE == ALmixer_Channel_List[channel].pitch_saved)
+	{
+		alGetSourcef(source, AL_PITCH, &ALmixer_Channel_List[channel].saved_pitch);
+		if((error = alGetError()) != AL_NO_ERROR)
+		{
+			ALmixer_SetError("Internal_SetPitchChannel: alGetSourcef(%d): %s", channel, alGetString(error));
+			return AL_FALSE;
+		}
+		ALmixer_Channel_List[channel].pitch_saved = AL_TRUE;
+	}
+	alSourcef(source, AL_PITCH, pitch);
+	if((error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("Internal_SetPitchChannel: alSourcef(%d): %s", channel, alGetString(error));
+		return AL_FALSE;
+	}
+	return AL_TRUE;
+}
+
+/* Callers hold s_simpleLock (or run without threads); this takes no lock. Mono sounds only: OpenAL does not position stereo. */
+static ALboolean Internal_SetPanChannel(ALint channel, ALfloat pan)
+{
+	ALenum error;
+	ALuint source;
+	ALfloat angle;
+	if((AL_FALSE == Is_Channel_In_Use(channel)) || (pan != pan))
+	{
+		return AL_FALSE;
+	}
+	if(pan < -1.0f)
+	{
+		pan = -1.0f;
+	}
+	else if(pan > 1.0f)
+	{
+		pan = 1.0f;
+	}
+	alGetError();
+	if(AL_FALSE == Is_Mono_Data(ALmixer_Channel_List[channel].almixer_data))
+	{
+		return AL_FALSE;
+	}
+	source = ALmixer_Channel_List[channel].alsource;
+	if(AL_FALSE == ALmixer_Channel_List[channel].pan_saved)
+	{
+		alGetSourcei(source, AL_SOURCE_RELATIVE, &ALmixer_Channel_List[channel].saved_relative);
+		alGetSourcefv(source, AL_POSITION, ALmixer_Channel_List[channel].saved_position);
+		if((error = alGetError()) != AL_NO_ERROR)
+		{
+			ALmixer_SetError("Internal_SetPanChannel: alGetSource(%d): %s", channel, alGetString(error));
+			return AL_FALSE;
+		}
+		ALmixer_Channel_List[channel].pan_saved = AL_TRUE;
+	}
+	/* Relative to the listener on the unit circle in front: -1 is left (-90 degrees), 1 is right. */
+	angle = pan * 1.5707963267948966f;
+	alSourcei(source, AL_SOURCE_RELATIVE, AL_TRUE);
+	alSource3f(source, AL_POSITION, sinf(angle), 0.0f, -cosf(angle));
+	if((error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("Internal_SetPanChannel: alSource(%d): %s", channel, alGetString(error));
+		return AL_FALSE;
+	}
+	ALmixer_Channel_List[channel].pan = pan;
+	return AL_TRUE;
+}
+
+static ALfloat Internal_GetPitchChannel(ALint channel)
+{
+	ALenum error;
+	ALfloat value;
+	if((channel < 0) || (channel >= Number_of_Channels_global))
+	{
+		ALmixer_SetError("Requested channel (%d) is invalid because only %d channels are allocated", channel, Number_of_Channels_global);
+		return -1.0f;
+	}
+	alGetSourcef(ALmixer_Channel_List[channel].alsource, AL_PITCH, &value);
+	if((error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("Internal_GetPitchChannel: alGetSourcef(%d): %s", channel, alGetString(error));
+		return -1.0f;
+	}
+	return value;
+}
+
+static ALfloat Internal_GetPanChannel(ALint channel)
+{
+	if((channel < 0) || (channel >= Number_of_Channels_global) || (AL_FALSE == ALmixer_Channel_List[channel].pan_saved))
+	{
+		return 0.0f;
+	}
+	return ALmixer_Channel_List[channel].pan;
+}
+
+/* Writes the parked play options on a channel just claimed; a pan on a non-mono sound is skipped silently. */
+static void Apply_Play_Options(ALint channel)
+{
+	if(NULL == s_playOptions)
+	{
+		return;
+	}
+	if(s_playOptions->has_pitch)
+	{
+		Internal_SetPitchChannel(channel, s_playOptions->pitch);
+	}
+	if(s_playOptions->has_pan)
+	{
+		Internal_SetPanChannel(channel, s_playOptions->pan);
 	}
 }
 
@@ -2867,6 +3077,7 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 	 */
 	ALmixer_Channel_List[channel].needs_stream = 0;
 	ALmixer_Channel_List[channel].almixer_data = data;
+	Apply_Play_Options(channel);
 	ALmixer_Channel_List[channel].start_time = ALmixer_GetTicks();
 
 	/* If user entered -1 (or less), set to -1 */
@@ -9415,6 +9626,25 @@ ALint ALmixer_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint loops, A
 	return retval;
 }
 
+ALint ALmixer_PlayChannelTimedWithOptions(ALint channel, ALmixer_Data* data, ALint loops, ALint ticks, const ALmixer_PlayOptions* options)
+{
+	ALint retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return -1;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	s_playOptions = options;
+	retval = Internal_PlayChannelTimed(channel, data, loops, ticks);
+	s_playOptions = NULL;
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
 
 /* In case the user wants to specify a source instead of a channel,
  * they may use this function. This function will look up the 
@@ -9681,6 +9911,25 @@ ALint ALmixer_FadeInChannelTimed(ALint channel, ALmixer_Data* data, ALint loops,
 	return retval;
 }
 
+ALint ALmixer_FadeInChannelTimedWithOptions(ALint channel, ALmixer_Data* data, ALint loops, ALuint fade_ticks, ALint expire_ticks, const ALmixer_PlayOptions* options)
+{
+	ALint retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return -1;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	s_playOptions = options;
+	retval = Internal_FadeInChannelTimed(channel, data, loops, fade_ticks, expire_ticks);
+	s_playOptions = NULL;
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
 ALuint ALmixer_FadeInSourceTimed(ALuint source, ALmixer_Data* data, ALint loops, ALuint fade_ticks, ALint expire_ticks)
 {
 	ALuint retval;
@@ -9816,6 +10065,74 @@ ALfloat ALmixer_GetVolumeChannel(ALint channel)
 	SDL_UnlockMutex(s_simpleLock);
 #endif
 	return retval;	
+}
+
+ALboolean ALmixer_SetPitchChannel(ALint channel, ALfloat pitch)
+{
+	ALboolean retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return AL_FALSE;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	retval = Internal_SetPitchChannel(channel, pitch);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
+ALfloat ALmixer_GetPitchChannel(ALint channel)
+{
+	ALfloat retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return -1.0f;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	retval = Internal_GetPitchChannel(channel);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
+ALboolean ALmixer_SetPanChannel(ALint channel, ALfloat pan)
+{
+	ALboolean retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return AL_FALSE;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	retval = Internal_SetPanChannel(channel, pan);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
+ALfloat ALmixer_GetPanChannel(ALint channel)
+{
+	ALfloat retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return 0.0f;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	retval = Internal_GetPanChannel(channel);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
 }
 
 ALfloat ALmixer_GetVolumeSource(ALuint source)
