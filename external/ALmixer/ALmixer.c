@@ -762,17 +762,40 @@ static struct ALmixer_Group
 	ALfloat volume;
 	ALfloat duck;
 	ALuint channels; /* channels bound to the group, from the play's claim to Clean_Channel */
+	/* The duck's ramp, a function of the ticks: from duck_from at duck_start to duck_goal duck_ticks later. */
+	ALboolean duck_ramping;
+	ALfloat duck_from;
+	ALfloat duck_goal;
+	ALuint duck_start;
+	ALuint duck_ticks;
+	ALuint duck_release; /* the release of the rule the duck goal comes from */
 } s_groups[ALMIXER_MAX_GROUPS + 1];
+
+/* Duck rules, under s_simpleLock: while a channel of group by is bound, group target's duck goes to level. */
+static struct ALmixer_DuckRule
+{
+	ALint target; /* 0 for a free entry */
+	ALint by;
+	ALfloat level;
+	ALuint attack;
+	ALuint release;
+} s_duckRules[ALMIXER_MAX_DUCK_RULES];
+
+/* Set while a group's duck ramps; the update pass steps the ramps only then. */
+static ALboolean s_duckRamping = AL_FALSE;
 
 static void Reset_Groups(void)
 {
 	ALint i;
+	memset(s_groups, 0, sizeof(s_groups));
 	for(i=0; i<=ALMIXER_MAX_GROUPS; i++)
 	{
 		s_groups[i].volume = 1.0f;
 		s_groups[i].duck = 1.0f;
-		s_groups[i].channels = 0;
+		s_groups[i].duck_goal = 1.0f;
 	}
+	memset(s_duckRules, 0, sizeof(s_duckRules));
+	s_duckRamping = AL_FALSE;
 }
 
 static ALboolean Is_Valid_Group(ALint group)
@@ -815,6 +838,103 @@ static void Apply_Group_Gain(ALint group)
 	}
 }
 
+static ALfloat Duck_At(ALint group, ALuint now)
+{
+	struct ALmixer_Group* entry = &s_groups[group];
+	ALuint elapsed = now - entry->duck_start;
+	if(AL_FALSE == entry->duck_ramping)
+	{
+		return entry->duck;
+	}
+	if(elapsed >= entry->duck_ticks)
+	{
+		return entry->duck_goal;
+	}
+	return entry->duck_from + (entry->duck_goal - entry->duck_from) * ((ALfloat)elapsed / (ALfloat)entry->duck_ticks);
+}
+
+/* Brings a ramping duck to its value at now, rewriting the group's channels when it changed. */
+static void Step_Duck(ALint group, ALuint now)
+{
+	struct ALmixer_Group* entry = &s_groups[group];
+	ALfloat value = Duck_At(group, now);
+	if((now - entry->duck_start) >= entry->duck_ticks)
+	{
+		entry->duck_ramping = AL_FALSE;
+	}
+	if(value != entry->duck)
+	{
+		entry->duck = value;
+		if(entry->channels > 0)
+		{
+			Apply_Group_Gain(group);
+		}
+	}
+}
+
+static void Step_Duck_Ramps(void)
+{
+	ALuint now = ALmixer_GetTicks();
+	ALint i;
+	s_duckRamping = AL_FALSE;
+	for(i=1; i<=ALMIXER_MAX_GROUPS; i++)
+	{
+		if(AL_TRUE == s_groups[i].duck_ramping)
+		{
+			Step_Duck(i, now);
+			if(AL_TRUE == s_groups[i].duck_ramping)
+			{
+				s_duckRamping = AL_TRUE;
+			}
+		}
+	}
+}
+
+/* The duck goal is the lowest level of the group's rules whose trigger group has a channel bound, else 1; a new goal
+ * starts a ramp from the duck's value now, over the new rule's attack going down or the old rule's release going up. */
+static void Update_Duck_Goal(ALint group, ALuint now)
+{
+	struct ALmixer_Group* entry = &s_groups[group];
+	ALfloat goal = 1.0f;
+	ALuint attack = 0;
+	ALuint release = entry->duck_release;
+	ALint i;
+	for(i=0; i<ALMIXER_MAX_DUCK_RULES; i++)
+	{
+		struct ALmixer_DuckRule* rule = &s_duckRules[i];
+		if( (rule->target == group) && (s_groups[rule->by].channels > 0) && (rule->level < goal) )
+		{
+			goal = rule->level;
+			attack = rule->attack;
+			release = rule->release;
+		}
+	}
+	if(goal != entry->duck_goal)
+	{
+		entry->duck_from = Duck_At(group, now);
+		entry->duck_goal = goal;
+		entry->duck_start = now;
+		entry->duck_ticks = (goal < entry->duck_from) ? attack : entry->duck_release;
+		entry->duck_ramping = AL_TRUE;
+		s_duckRamping = AL_TRUE;
+	}
+	entry->duck_release = release;
+}
+
+/* A trigger group's first channel was bound or its last one ended. */
+static void Update_Duck_Goals_By(ALint by)
+{
+	ALuint now = ALmixer_GetTicks();
+	ALint i;
+	for(i=0; i<ALMIXER_MAX_DUCK_RULES; i++)
+	{
+		if(s_duckRules[i].by == by)
+		{
+			Update_Duck_Goal(s_duckRules[i].target, now);
+		}
+	}
+}
+
 /* On a channel just claimed: its persisted source gain becomes its own volume, and the gain is rewritten with the group's. */
 static void Bind_Group(ALint channel, ALint group)
 {
@@ -831,9 +951,17 @@ static void Bind_Group(ALint channel, ALint group)
 		ALmixer_SetError("Bind_Group: alGetSourcef(%d): %s", channel, alGetString(error));
 		return;
 	}
+	if(AL_TRUE == s_groups[group].duck_ramping)
+	{
+		Step_Duck(group, ALmixer_GetTicks());
+	}
 	ALmixer_Channel_List[channel].group = group;
 	s_groups[group].channels++;
 	Set_Own_Gain(channel, value);
+	if(1 == s_groups[group].channels)
+	{
+		Update_Duck_Goals_By(group);
+	}
 }
 
 /* Puts the own volume back in the source gain, so a later ungrouped play finds it as if no group had been used. */
@@ -843,6 +971,10 @@ static void Unbind_Group(ALint channel)
 	ALmixer_Channel_List[channel].group = 0;
 	s_groups[group].channels--;
 	Set_Own_Gain(channel, ALmixer_Channel_List[channel].own_gain);
+	if(0 == s_groups[group].channels)
+	{
+		Update_Duck_Goals_By(group);
+	}
 }
 
 static void Init_Channel(ALint channel)
@@ -5873,6 +6005,12 @@ static ALint Update_ALmixer(void* data)
 	}
 	alGetError();
 
+	/* Ducks ramp in wall-clock time like fades; a group's channels are rewritten only while its duck moves. */
+	if(AL_TRUE == s_duckRamping)
+	{
+		Step_Duck_Ramps();
+	}
+
 	for(i=0; i<Number_of_Channels_global; i++)
 	{
 		if( ALmixer_Channel_List[i].channel_in_use )
@@ -10515,6 +10653,68 @@ ALboolean ALmixer_SetGroupVolume(ALint group, ALfloat volume)
 #endif
 	s_groups[group].volume = volume;
 	Apply_Group_Gain(group);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return AL_TRUE;
+}
+
+ALboolean ALmixer_SetDucking(ALint target, ALint by, ALfloat level, ALuint attack, ALuint release)
+{
+	ALint i;
+	ALint entry = -1;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return AL_FALSE;
+	}
+	if( (AL_FALSE == Is_Valid_Group(target)) || (AL_FALSE == Is_Valid_Group(by)) || (target == by) || (level != level) )
+	{
+		ALmixer_SetError("ALmixer_SetDucking: invalid groups (%d, %d) or level", target, by);
+		return AL_FALSE;
+	}
+	if(level < 0.0f)
+	{
+		level = 0.0f;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	for(i=0; i<ALMIXER_MAX_DUCK_RULES; i++)
+	{
+		if( (s_duckRules[i].target == target) && (s_duckRules[i].by == by) )
+		{
+			entry = i;
+			break;
+		}
+		if( (-1 == entry) && (0 == s_duckRules[i].target) )
+		{
+			entry = i;
+		}
+	}
+	if( (-1 == entry) && (level < 1.0f) )
+	{
+#ifdef ENABLE_ALMIXER_THREADS
+		SDL_UnlockMutex(s_simpleLock);
+#endif
+		ALmixer_SetError("ALmixer_SetDucking: all %d rules in use", ALMIXER_MAX_DUCK_RULES);
+		return AL_FALSE;
+	}
+	if(level >= 1.0f)
+	{
+		if( (-1 != entry) && (s_duckRules[entry].target == target) )
+		{
+			memset(&s_duckRules[entry], 0, sizeof(s_duckRules[entry]));
+		}
+	}
+	else
+	{
+		s_duckRules[entry].target = target;
+		s_duckRules[entry].by = by;
+		s_duckRules[entry].level = level;
+		s_duckRules[entry].attack = attack;
+		s_duckRules[entry].release = release;
+	}
+	Update_Duck_Goal(target, ALmixer_GetTicks());
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif

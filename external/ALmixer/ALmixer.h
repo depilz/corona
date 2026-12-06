@@ -1057,6 +1057,9 @@ extern ALMIXER_DECLSPEC ALint ALMIXER_CALL ALmixer_PlayChannelTimed(ALint which_
 /** The number of volume groups: group ids run from 1 to ALMIXER_MAX_GROUPS, 0 is no group. */
 #define ALMIXER_MAX_GROUPS 16
 
+/** The number of duck rules ALmixer_SetDucking holds. */
+#define ALMIXER_MAX_DUCK_RULES 8
+
 /**
  * Per-play options for ALmixer_PlayChannelTimedWithOptions and ALmixer_FadeInChannelTimedWithOptions.
  * A field is written only when its has_ flag is AL_TRUE; a value written is undone when the channel's play ends.
@@ -1421,6 +1424,22 @@ extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetPanChannel(ALint which_c
  * @return AL_TRUE on success, AL_FALSE on an invalid group, NaN or during an interruption.
  */
 extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetGroupVolume(ALint group, ALfloat volume);
+
+/**
+ * Adds or replaces the duck rule for the pair (target, by): while a channel of group by is in use (from its play to
+ * its end, paused included), group target's duck, a third factor of its channels' source gain, goes to level.
+ * With several active rules on a target the lowest level wins; with none the duck is 1. The duck moves linearly in
+ * wall-clock time, stepped by the update pass: down over the new rule's attack, back up over the release of the rule
+ * it came from. A play into a ducked group starts at the duck's current value.
+ * @param target The group lowered, 1 to ALMIXER_MAX_GROUPS.
+ * @param by The trigger group, 1 to ALMIXER_MAX_GROUPS, not target.
+ * @param level Clamped to [0, 1]; 1 or more removes the pair's rule. NaN changes nothing.
+ * @param attack Milliseconds to go down.
+ * @param release Milliseconds to come back up.
+ * @return AL_TRUE on success, AL_FALSE on invalid groups, NaN, all ALMIXER_MAX_DUCK_RULES rules in use, before
+ * initialization or during an interruption.
+ */
+extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetDucking(ALint target, ALint by, ALfloat level, ALuint attack, ALuint release);
 
 /**
  * Gets a volume group's volume, also during an interruption.
