@@ -24,7 +24,7 @@ namespace Rtt
 // ----------------------------------------------------------------------------
 
 // Maps audio volume group names to ids 1..kMaxGroups (0 is no group), in the order the names are first used.
-// Names are case-sensitive and never freed, so kMaxGroups is a lifetime cap.
+// Names are case-sensitive and never freed once a call using them succeeds, so kMaxGroups is a lifetime cap.
 class AudioGroups
 {
 	public:
@@ -63,6 +63,22 @@ class AudioGroups
 			Rtt_WARN_SIM( was_warned, ( "WARNING: audio group \"%s\" is past the limit of %d groups and is ignored.\n", name, kMaxGroups ) );
 #endif
 			return 0;
+		}
+
+		// The number of names in use.
+		int Count() const
+		{
+			return (int)fNames.size();
+		}
+
+		// Takes back the names put in use since Count() returned count, so a refused call uses none of them.
+		// Names in use before that stay.
+		void Release( int count )
+		{
+			if ( count >= 0 && (size_t)count < fNames.size() )
+			{
+				fNames.resize( count );
+			}
 		}
 
 	private:

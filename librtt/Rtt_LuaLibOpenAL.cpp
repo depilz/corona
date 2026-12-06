@@ -1030,7 +1030,7 @@ setDucking( lua_State *L )
 	 @details Adds or replaces the rule for the pair (target, by): while a channel of group by plays (paused included),
 	 group target goes to volume, linearly over attack milliseconds, and back over release milliseconds once none
 	 plays. With several active rules on a target the lowest volume wins. A volume of 1 removes the pair's rule.
-	 New names put the groups in use.
+	 New names put the groups in use when the call succeeds.
 	 @tableparam by The name of the trigger group, not target. Required.
 	 @tableparam volume Clamped to 0.0 - 1.0. Default 0.3.
 	 @tableparam attack Milliseconds to go down, 0 or more. Default 200.
@@ -1055,11 +1055,19 @@ setDucking( lua_State *L )
 		if ( level == level )
 		{
 			AudioGroups& groups = openal_player->GetAudioGroups();
+			int count = groups.Count();
 			int target = getGroupFromName( L, 1, groups, true );
 			lua_getfield( L, 2, "by" );
 			int by = getGroupFromName( L, -1, groups, true );
 			lua_pop( L, 1 );
 			ret_flag = ( 0 != target ) && ( 0 != by ) && openal_player->SetDucking( target, by, level, attack_ms, release_ms );
+
+			// Any other refusal (by the same as target, all 8 rules in use, an interruption) takes back the names this
+			// call put in use, so it uses up none of the 16.
+			if ( ! ret_flag )
+			{
+				groups.Release( count );
+			}
 		}
 	}
 
