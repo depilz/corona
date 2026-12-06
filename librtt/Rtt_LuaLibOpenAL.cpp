@@ -345,7 +345,7 @@ playChannelTimed( lua_State *L )
 	 @param optional_parameters A table containing optional named parameters for finer control.
 
 		@tableparam channel You may specify a channel you want to play on. Valid numbers are from 1 to the max
-		number of channels available which is currently 32. If you specify a channel that is already in use,
+		number of channels available, which is 32 unless config.lua maxSources sets it. If you specify a channel that is already in use,
 		play will fail. Specifying 0 will ask the system to automatically provide an available channel which
 		is the default behavior.
 
@@ -1379,7 +1379,7 @@ reserveChannels( lua_State *L )
 	 @brief Blocks off (reserves) the bottom number of channels.
 	 @details Allows you to reserve a certain number of channels so they won't be automatically allocated to play on. This function will effectively block off a certain number of channels so they won't be automatically assigned to be played on when you call various play functions (applies to both play-channel and play-source functions since they are the same under the hood).
 	 The lowest number channels will always be blocked off first.
-	 For example, if there are 32 channels available, and you pass 2 into this function,
+	 For example, with the default 32 channels (config.lua maxSources sets the count), if you pass 2 into this function,
 	 channels 1 and 2 will be reserved so they won't be played on automatically when you specify
 	 you want to play a sound on any available channel/source. You can 
 	 still play on channels 1 and 2 if you explicitly designate you want to play on their channel
