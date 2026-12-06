@@ -23,6 +23,7 @@
  */
 
 static LinkedList* s_listOfLoadedSamples = NULL;
+#define SOUND_DECODER_HINT_UNLISTED 0x80000000u
 
 static signed char s_isInitialized = 0;
 static TErrorPool* s_errorPool = NULL;
@@ -300,36 +301,9 @@ void SoundDecoder_Quit()
 }
 
 
-void SoundDecoder_FreeSample(SoundDecoder_Sample* sound_sample)
+static void Internal_FreeSample(SoundDecoder_Sample* sound_sample)
 {
-	SoundDecoder_SampleInternal* sample_internal;
-	LinkedListNode* the_node;
-
-	/* Quit unloads all samples, so it is not possible to free a sample
-	 * when not initialized.
-	 */
-	if(0 == s_isInitialized)
-	{
-		return;
-	}
-
-	if(sound_sample == NULL)
-	{
-		return;
-	}
-
-	/* SDL_sound keeps a linked list of all the loaded samples.
-	 * We want to remove the current sample from that list.
-	 */
-	the_node = LinkedList_Find(s_listOfLoadedSamples, sound_sample, NULL);
-	if(NULL == the_node)
-	{
-		SoundDecoder_SetError("SoundDecoder_FreeSample: Internal Error, sample does not exist in linked list.");
-		return;
-	}
-	LinkedList_Remove(s_listOfLoadedSamples, the_node);
-
-	sample_internal = (SoundDecoder_SampleInternal*)sound_sample->opaque;
+	SoundDecoder_SampleInternal* sample_internal = (SoundDecoder_SampleInternal*)sound_sample->opaque;
 
 	/* Ugh...SDL_sound has a lot of pointers. 
 	 * I hope I didn't miss any dynamic memory.
@@ -359,6 +333,46 @@ void SoundDecoder_FreeSample(SoundDecoder_Sample* sound_sample)
 		free(sound_sample->buffer);
 	}
 	free(sound_sample);
+}
+
+void SoundDecoder_FreeSample(SoundDecoder_Sample* sound_sample)
+{
+	LinkedListNode* the_node;
+
+	/* Quit unloads all samples, so it is not possible to free a sample
+	 * when not initialized.
+	 */
+	if(0 == s_isInitialized)
+	{
+		return;
+	}
+
+	if(sound_sample == NULL)
+	{
+		return;
+	}
+
+	/* SDL_sound keeps a linked list of all the loaded samples.
+	 * We want to remove the current sample from that list.
+	 */
+	the_node = LinkedList_Find(s_listOfLoadedSamples, sound_sample, NULL);
+	if(NULL == the_node)
+	{
+		SoundDecoder_SetError("SoundDecoder_FreeSample: Internal Error, sample does not exist in linked list.");
+		return;
+	}
+	LinkedList_Remove(s_listOfLoadedSamples, the_node);
+
+	Internal_FreeSample(sound_sample);
+}
+
+void SoundDecoder_FreePrivateSample(SoundDecoder_Sample* sound_sample)
+{
+	if((0 == s_isInitialized) || (NULL == sound_sample))
+	{
+		return;
+	}
+	Internal_FreeSample(sound_sample);
 }
 
 
@@ -411,7 +425,10 @@ static int Internal_LoadSample(const SoundDecoder_DecoderFunctions *funcs,
 	internal_sample->buffer_size = sound_sample->buffer_size;
 
 	/* Insert the new sample into the linked list of samples. */
-	LinkedList_PushBack(s_listOfLoadedSamples, sound_sample);
+	if(0 == (hints & SOUND_DECODER_HINT_UNLISTED))
+	{
+		LinkedList_PushBack(s_listOfLoadedSamples, sound_sample);
+	}
 	
 	return 1;
 }
@@ -579,6 +596,23 @@ SoundDecoder_Sample* SoundDecoder_NewSampleWithHints(ALmixer_RWops* rw_ops, cons
 	
 	rw_ops->close(rw_ops);
 	return NULL;
+}
+
+
+SoundDecoder_Sample* SoundDecoder_NewPrivateSample(ALmixer_RWops* rw_ops, const char* file_extension, SoundDecoder_AudioInfo* desired_format, size_t buffer_size, unsigned int hints)
+{
+	if(NULL == rw_ops)
+	{
+		SoundDecoder_SetError("No file specified");
+		return NULL;
+	}
+	if((0 == s_isInitialized) || (NULL == file_extension))
+	{
+		SoundDecoder_SetError((0 == s_isInitialized) ? ERR_NOT_INITIALIZED : "No file extension specified");
+		rw_ops->close(rw_ops);
+		return NULL;
+	}
+	return SoundDecoder_NewSampleWithHints(rw_ops, file_extension, desired_format, buffer_size, hints | SOUND_DECODER_HINT_UNLISTED);
 }
 
 
