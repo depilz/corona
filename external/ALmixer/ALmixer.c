@@ -551,10 +551,17 @@ static const ALushort SIGN_TYPE_8_BIT_FORMAT = AUDIO_S8;
  */
 typedef struct ALmixer_Buffer_Map ALmixer_Buffer_Map;
 
+typedef enum ALmixer_DataKind
+{
+	ALMIXER_DATA_KIND_PLAIN = 0,
+	ALMIXER_DATA_KIND_COMPRESSED
+} ALmixer_DataKind;
+
 
 struct ALmixer_Data
 {
 	ALboolean decoded_all; /* dictates different behaviors */
+	ALmixer_DataKind kind; /* A compressed parent never holds PCM; each play builds its own child from its bytes. */
 	ALint total_time; /* total playing time of sample (msec), obsolete now that we pushed our changes to SDL_sound */
 	
 	ALuint in_use; /* needed to prevent sharing for streams */
@@ -598,6 +605,14 @@ struct ALmixer_Data
 		
 	
 };
+
+typedef struct ALmixer_CompressedData
+{
+	ALmixer_Data data;
+	struct ALmixer_RWBytes* bytes;
+	Sound_AudioInfo info;
+	char ext[16];
+} ALmixer_CompressedData;
 
 /* A loop seam, seek or rewind starts a segment; the queue holds at most max_queue_buffers (default 12) of them unplayed. */
 #define ALMIXER_POSITION_SEGMENTS 16
@@ -3456,6 +3471,11 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 		ALmixer_SetError("Can't play because data is NULL\n");
 		return -1;
 	}
+	if(ALMIXER_DATA_KIND_COMPRESSED == data->kind)
+	{
+		ALmixer_SetError("Can't play compressed data yet");
+		return -1;
+	}
 
 	/* There isn't a good way to share streamed files because
 	 * the decoded data doesn't stick around. 
@@ -5932,6 +5952,12 @@ static void Internal_FreeData(ALmixer_Data* data)
 		_free(data->buffer);
 		data->buffer = NULL;
 	}
+#ifdef ALMIXER_COMPILE_WITHOUT_SDL
+	if(ALMIXER_DATA_KIND_COMPRESSED == data->kind)
+	{
+		ALmixer_RWBytesRelease(((ALmixer_CompressedData*)data)->bytes);
+	}
+#endif
 
 	LinkedList_Remove(s_listOfALmixerData,
 		LinkedList_Find(s_listOfALmixerData, data, NULL)
@@ -9157,6 +9183,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 
 	/* Flag the data to note that it is not in use */
 	ret_data->in_use = 0;
+	ret_data->kind = ALMIXER_DATA_KIND_PLAIN;
 
 	/* Initialize remaining flags */
 	ret_data->total_time = -1;
@@ -9944,6 +9971,147 @@ ALmixer_Data* ALmixer_LoadSample_RAW(const char* filename, ALmixer_AudioInfo* de
 		return NULL;
 	}
 	return( DoLoad(sample, buffersize, decode_mode_is_predecoded, max_queue_buffers, num_startup_buffers, suggested_number_of_buffers_to_queue_per_update_pass, access_data));
+}
+
+
+#ifdef ALMIXER_COMPILE_WITHOUT_SDL
+static ALmixer_RWBytes* Read_Whole_File(const char* filename)
+{
+	ALmixer_RWops* rwops = ALmixer_RWFromFile(filename, "rb");
+	ALmixer_RWBytes* bytes = NULL;
+	void* buffer = NULL;
+	long size;
+	if(NULL == rwops)
+	{
+		return NULL;
+	}
+	size = ALmixer_RWseek(rwops, 0, SEEK_END);
+	if( (size > 0) && (0 == ALmixer_RWseek(rwops, 0, SEEK_SET)) )
+	{
+		buffer = malloc((size_t)size);
+	}
+	if( (NULL != buffer) && ((size_t)size == ALmixer_RWread(rwops, buffer, 1, (size_t)size)) )
+	{
+		bytes = ALmixer_RWBytesCreate(buffer, (size_t)size);
+	}
+	if(NULL == bytes)
+	{
+		_free(buffer);
+	}
+	rwops->close(rwops);
+	return bytes;
+}
+
+static ALuint Decode_Whole_Sample(Sound_Sample* sample)
+{
+	ALuint bytes_decoded;
+#ifndef ALMIXER_DISABLE_PREDECODED_PRECOMPUTE_BUFFER_SIZE_OPTIMIZATION
+	ALint sound_duration = Sound_GetDuration(sample);
+	if( (sound_duration > 0)
+		&& (0 == Sound_SetBufferSize(sample, Compute_Total_Bytes_With_Frame_Padding(&sample->desired, (ALuint)sound_duration))) )
+	{
+		ALmixer_SetError("Sound_SetBufferSize: %s", Sound_GetError());
+		return 0;
+	}
+#endif
+	bytes_decoded = (ALuint)Sound_DecodeAll(sample);
+	if(sample->flags & SOUND_SAMPLEFLAG_ERROR)
+	{
+		ALmixer_SetError("Sound_DecodeAll: %s", Sound_GetError());
+		return 0;
+	}
+	if(0 == bytes_decoded)
+	{
+		ALmixer_SetError("File has no data");
+	}
+	return bytes_decoded;
+}
+
+static ALboolean Measure_Compressed_Data(ALmixer_CompressedData* compressed)
+{
+	Sound_AudioInfo target;
+	Sound_Sample* sample;
+	ALenum format;
+	ALuint bytes_decoded = 0;
+	ALmixer_RWops* rwops = ALmixer_RWFromBytes(compressed->bytes);
+	if(NULL == rwops)
+	{
+		ALmixer_SetError("Out of memory");
+		return AL_FALSE;
+	}
+	target.channels = 0;
+	target.rate = 0;
+	target.format = AUDIO_S16SYS;
+	sample = SoundDecoder_NewPrivateSample(rwops, compressed->ext, &target, ALMIXER_DEFAULT_PREDECODED_BUFFERSIZE, SOUND_DECODER_HINT_WHOLE_FILE);
+	if(NULL == sample)
+	{
+		ALmixer_SetError("Sound_NewSample: %s", Sound_GetError());
+		return AL_FALSE;
+	}
+	format = TranslateFormat(&sample->desired);
+	if( (0 == format) || ((ALenum)-1 == format) )
+	{
+		ALmixer_SetError("Cannot play given audio format (channels=%d, rate=%d) on this platform", sample->desired.channels, sample->desired.rate);
+	}
+	else
+	{
+		bytes_decoded = Decode_Whole_Sample(sample);
+	}
+	if(bytes_decoded > 0)
+	{
+		compressed->info = sample->desired;
+		compressed->data.total_bytes = bytes_decoded;
+		compressed->data.total_time = Compute_Total_Time(&sample->desired, bytes_decoded);
+	}
+	SoundDecoder_FreePrivateSample(sample);
+	return (bytes_decoded > 0) ? AL_TRUE : AL_FALSE;
+}
+#endif
+
+ALmixer_Data* ALmixer_LoadCompressed(const char* filename)
+{
+#ifdef ALMIXER_COMPILE_WITHOUT_SDL
+	ALmixer_CompressedData* ret_data;
+	const char* ext = (NULL == filename) ? NULL : strrchr(filename, '.');
+
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return NULL;
+	}
+	if( (NULL == ext) || (strlen(ext + 1) >= sizeof(ret_data->ext)) )
+	{
+		ALmixer_SetError("ALmixer_LoadCompressed: no usable file extension");
+		return NULL;
+	}
+	ret_data = (ALmixer_CompressedData*)calloc(1, sizeof(ALmixer_CompressedData));
+	if(NULL == ret_data)
+	{
+		ALmixer_SetError("ALmixer_LoadCompressed: Out of memory");
+		return NULL;
+	}
+	strcpy(ret_data->ext, ext + 1);
+	ret_data->bytes = Read_Whole_File(filename);
+	if(NULL == ret_data->bytes)
+	{
+		ALmixer_SetError("ALmixer_LoadCompressed: cannot read %s", filename);
+		_free(ret_data);
+		return NULL;
+	}
+	if(AL_FALSE == Measure_Compressed_Data(ret_data))
+	{
+		ALmixer_RWBytesRelease(ret_data->bytes);
+		_free(ret_data);
+		return NULL;
+	}
+	ret_data->data.kind = ALMIXER_DATA_KIND_COMPRESSED;
+	ret_data->data.decoded_all = AL_TRUE;
+	LinkedList_PushBack(s_listOfALmixerData, &ret_data->data);
+	return &ret_data->data;
+#else
+	(void)filename;
+	ALmixer_SetError("ALmixer_LoadCompressed: not supported in this build");
+	return NULL;
+#endif
 }
 
 
