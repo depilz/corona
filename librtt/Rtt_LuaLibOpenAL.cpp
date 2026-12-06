@@ -35,6 +35,7 @@
 #include "CoronaLua.h"
 
 // #include <string.h>
+#include <climits>
 
 #if defined(Rtt_WIN_ENV)
 #	include <crtdbg.h> // _CrtIsValidHeapPointer().
@@ -332,6 +333,37 @@ getNumberField( lua_State *L, int index, const char *name, float& value )
 	return is_number;
 }
 
+// The group id of the string at index; 0 for a non-string, an empty string, and a name not in use unless acquire.
+static int
+getGroupFromName( lua_State *L, int index, AudioGroups& groups, bool acquire )
+{
+	if ( LUA_TSTRING != lua_type( L, index ) )
+	{
+		return 0;
+	}
+	const char *name = lua_tostring( L, index );
+	return acquire ? groups.Acquire( name ) : groups.Find( name );
+}
+
+// Reads a millisecond field of the table at index, clamped to [0, UINT_MAX]; absent and non-number values give default_ms.
+static unsigned int
+getMillisecondsField( lua_State *L, int index, const char *name, unsigned int default_ms )
+{
+	lua_getfield( L, index, name );
+	lua_Number number = lua_tonumber( L, -1 );
+	bool is_number = ( LUA_TNUMBER == lua_type( L, -1 ) );
+	lua_pop( L, 1 );
+	if ( ! is_number )
+	{
+		return default_ms;
+	}
+	if ( ! ( number > 0 ) ) // NaN included
+	{
+		return 0;
+	}
+	return ( number < (lua_Number)UINT_MAX ) ? (unsigned int)number : UINT_MAX;
+}
+
 static int
 playChannelTimed( lua_State *L )
 {
@@ -371,6 +403,9 @@ playChannelTimed( lua_State *L )
 
 		@tableparam pan -1 (left) to 1 (right) for a mono sound, clamped; ignored for other sounds. Undone when the play ends.
 
+		@tableparam group The name of the volume group the play joins (see setGroupVolume and setDucking). A non-string,
+		an empty string or a new name past the limit of 16 groups plays ungrouped.
+
 	 @return Returns 2 parameters: the channel number and source the audio is played on or 0 if playback was not possible.
 
 	 @code
@@ -390,7 +425,7 @@ playChannelTimed( lua_State *L )
 	int fade_ticks = 0;
 	int user_function_callback_index = 0;
 	bool found_user_function_callback = false;
-	ALmixer_PlayOptions play_options = { AL_FALSE, 1.0f, AL_FALSE, 0.0f };
+	ALmixer_PlayOptions play_options = { AL_FALSE, 1.0f, AL_FALSE, 0.0f, AL_FALSE, 0 };
 
 	if( lua_islightuserdata( L, 1 ) )
 	{
@@ -452,6 +487,11 @@ playChannelTimed( lua_State *L )
 
 		play_options.has_pitch = getNumberField( L, 2, "pitch", play_options.pitch ) ? AL_TRUE : AL_FALSE;
 		play_options.has_pan = getNumberField( L, 2, "pan", play_options.pan ) ? AL_TRUE : AL_FALSE;
+
+		lua_getfield( L, 2, "group" );
+		play_options.group = getGroupFromName( L, -1, openal_player->GetAudioGroups(), true );
+		lua_pop( L, 1 );
+		play_options.has_group = ( 0 != play_options.group ) ? AL_TRUE : AL_FALSE;
 		
 		// Special handling for the listener callback function
 		lua_getfield( L, 2, "onComplete");
@@ -479,7 +519,7 @@ playChannelTimed( lua_State *L )
 		}
 	}
 
-	bool has_play_options = play_options.has_pitch || play_options.has_pan;
+	bool has_play_options = play_options.has_pitch || play_options.has_pan || play_options.has_group;
 	if(fade_ticks > 0 && has_play_options)
 	{
 		play_channel = openal_player->FadeInChannelTimedWithOptions( which_channel, sound_data, number_of_loops, fade_ticks, expire_ticks, &play_options );
@@ -932,6 +972,94 @@ getVolume( lua_State *L )
 	}
 	
 	lua_pushnumber( L, (lua_Number)current_volume );
+	return 1;
+}
+
+static int
+setGroupVolume( lua_State *L )
+{
+	/**
+	 @fn setGroupVolume(lua_String group_name, lua_Number new_volume)
+	 @brief Changes the volume of a volume group.
+	 @details A channel playing in a group (the group option of play) plays at its own volume (setVolume with a
+	 channel, fades) times its group's volume times its group's duck (setDucking). Applies at once to the group's
+	 playing channels and to later plays. Clamped to 0.0 - 1.0. A new name puts the group in use.
+	 @return True on success; false on a non-string or empty name, a new name past the limit of 16 groups, a non-number
+	 or NaN volume, or during an audio interruption.
+	 @code
+	 audio.setGroupVolume( "music", 0.5 )
+	 @endcode
+	 */
+	PlatformOpenALPlayer* openal_player = PlatformOpenALPlayer::SharedInstance();
+	lua_Number new_volume = lua_tonumber( L, 2 );
+	bool ret_flag = false;
+	if ( ( LUA_TNUMBER == lua_type( L, 2 ) ) && ( new_volume == new_volume ) )
+	{
+		int group = getGroupFromName( L, 1, openal_player->GetAudioGroups(), true );
+		ret_flag = ( 0 != group ) && openal_player->SetGroupVolume( group, (float)new_volume );
+	}
+
+	lua_pushboolean( L, ret_flag );
+	return 1;
+}
+
+static int
+getGroupVolume( lua_State *L )
+{
+	/**
+	 @fn getGroupVolume(lua_String group_name)
+	 @brief Gets the volume of a volume group.
+	 @return The volume; 1.0 for a group never set and for a name not in use.
+	 @code
+	 local music_volume = audio.getGroupVolume( "music" )
+	 @endcode
+	 */
+	PlatformOpenALPlayer* openal_player = PlatformOpenALPlayer::SharedInstance();
+	int group = getGroupFromName( L, 1, openal_player->GetAudioGroups(), false );
+
+	lua_pushnumber( L, ( 0 != group ) ? (lua_Number)openal_player->GetGroupVolume( group ) : 1.0 );
+	return 1;
+}
+
+static int
+setDucking( lua_State *L )
+{
+	/**
+	 @fn setDucking(lua_String target_group, lua_Table params)
+	 @brief Lowers a volume group while a channel of another group plays.
+	 @details Adds or replaces the rule for the pair (target, by): while a channel of group by plays (paused included),
+	 group target goes to volume, linearly over attack milliseconds, and back over release milliseconds once none
+	 plays. With several active rules on a target the lowest volume wins. A volume of 1 removes the pair's rule.
+	 New names put the groups in use.
+	 @tableparam by The name of the trigger group, not target. Required.
+	 @tableparam volume Clamped to 0.0 - 1.0. Default 0.3.
+	 @tableparam attack Milliseconds to go down, 0 or more. Default 200.
+	 @tableparam release Milliseconds to come back up, 0 or more. Default 500.
+	 @return True on success; false on a missing table or by, by the same as target, a name that cannot be put in use,
+	 a NaN volume, all 8 rules in use, or during an audio interruption.
+	 @code
+	 audio.setDucking( "music", { by="voice", volume=0.2, attack=100, release=800 } )
+	 @endcode
+	 */
+	PlatformOpenALPlayer* openal_player = PlatformOpenALPlayer::SharedInstance();
+	bool ret_flag = false;
+	if ( lua_istable( L, 2 ) )
+	{
+		lua_getfield( L, 2, "volume" );
+		float level = ( LUA_TNUMBER == lua_type( L, -1 ) ) ? (float)lua_tonumber( L, -1 ) : 0.3f;
+		lua_pop( L, 1 );
+		unsigned int attack_ms = getMillisecondsField( L, 2, "attack", 200 );
+		unsigned int release_ms = getMillisecondsField( L, 2, "release", 500 );
+
+		AudioGroups& groups = openal_player->GetAudioGroups();
+		int target = getGroupFromName( L, 1, groups, true );
+		lua_getfield( L, 2, "by" );
+		int by = getGroupFromName( L, -1, groups, true );
+		lua_pop( L, 1 );
+		ret_flag = ( 0 != target ) && ( 0 != by ) && openal_player->SetDucking( target, by, level, attack_ms, release_ms );
+	}
+
+	lua_pushboolean( L, ret_flag );
 	return 1;
 }
 
@@ -2327,6 +2455,9 @@ LuaLibOpenAL::Initialize( lua_State *L )
 		{ "stopWithDelay", stopWithDelay },
 		{ "setVolume", setVolume },
 		{ "getVolume", getVolume },
+		{ "setGroupVolume", setGroupVolume },
+		{ "getGroupVolume", getGroupVolume },
+		{ "setDucking", setDucking },
 		{ "setPitch", setPitch },
 		{ "getPitch", getPitch },
 		{ "setPan", setPan },
