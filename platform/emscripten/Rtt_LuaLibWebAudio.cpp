@@ -925,11 +925,15 @@ namespace Rtt
 			unsigned int attack_ms = getMillisecondsField(L, 2, "attack", 200);
 			unsigned int release_ms = getMillisecondsField(L, 2, "release", 500);
 
-			int target = getGroupFromName(L, 1, true);
-			lua_getfield(L, 2, "by");
-			int by = getGroupFromName(L, -1, true);
-			lua_pop(L, 1);
-			ret_flag = (0 != target) && (0 != by) && sdlAudio.SetDucking(target, by, level, attack_ms, release_ms);
+			// A NaN volume is refused before the names are put in use, so it uses up none of the 16.
+			if (level == level)
+			{
+				int target = getGroupFromName(L, 1, true);
+				lua_getfield(L, 2, "by");
+				int by = getGroupFromName(L, -1, true);
+				lua_pop(L, 1);
+				ret_flag = (0 != target) && (0 != by) && sdlAudio.SetDucking(target, by, level, attack_ms, release_ms);
+			}
 		}
 
 		lua_pushboolean(L, ret_flag);

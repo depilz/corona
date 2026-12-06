@@ -1051,12 +1051,16 @@ setDucking( lua_State *L )
 		unsigned int attack_ms = getMillisecondsField( L, 2, "attack", 200 );
 		unsigned int release_ms = getMillisecondsField( L, 2, "release", 500 );
 
-		AudioGroups& groups = openal_player->GetAudioGroups();
-		int target = getGroupFromName( L, 1, groups, true );
-		lua_getfield( L, 2, "by" );
-		int by = getGroupFromName( L, -1, groups, true );
-		lua_pop( L, 1 );
-		ret_flag = ( 0 != target ) && ( 0 != by ) && openal_player->SetDucking( target, by, level, attack_ms, release_ms );
+		// A NaN volume is refused before the names are put in use, so it uses up none of the 16.
+		if ( level == level )
+		{
+			AudioGroups& groups = openal_player->GetAudioGroups();
+			int target = getGroupFromName( L, 1, groups, true );
+			lua_getfield( L, 2, "by" );
+			int by = getGroupFromName( L, -1, groups, true );
+			lua_pop( L, 1 );
+			ret_flag = ( 0 != target ) && ( 0 != by ) && openal_player->SetDucking( target, by, level, attack_ms, release_ms );
+		}
 	}
 
 	lua_pushboolean( L, ret_flag );
