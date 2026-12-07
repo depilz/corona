@@ -9110,6 +9110,9 @@ void ALmixer_Quit()
 		{
 			/* Nothing left to try. I think we're done. */
 			fprintf(stderr, "ALmixer_Quit: Assertion Error. Expecting to find an OpenAL context, but could not find one.\n");
+#ifdef ENABLE_ALMIXER_THREADS
+			SDL_UnlockMutex(s_simpleLock);
+#endif
 			return;
 		}
 		else 
