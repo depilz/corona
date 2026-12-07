@@ -117,6 +117,7 @@ loadSoundAll( lua_State *L )
 		MPlatform::Directory baseDir = MPlatform::kResourceDir;
 		String filePath( & platform.GetAllocator() );
 		int current_stack_argument = 2;
+		bool keep_compressed = false;
 		if ( lua_islightuserdata( L, current_stack_argument ) )
 		{
 			void* p = lua_touserdata( L, current_stack_argument );
@@ -130,7 +131,9 @@ loadSoundAll( lua_State *L )
 		
 		if ( lua_istable( L, current_stack_argument ) )
 		{
-			/* Currently no supported parameters, but we may use this in the future */
+			lua_getfield( L, current_stack_argument, "keepCompressed");
+			keep_compressed = lua_isboolean( L, -1 ) && lua_toboolean( L, -1 );
+			lua_pop( L, 1 );
 /*
 			lua_getfield( L, current_stack_argument, "baseDir");
 			if ( lua_islightuserdata( L, -1 ) )
@@ -150,7 +153,7 @@ loadSoundAll( lua_State *L )
 		platform.PathForFile( filename, baseDir, MPlatform::kOpenedByAudioMixer, filePath );
 
 		if ( filePath.GetString()
-			&& (sound_data = openal_player->LoadAll( filePath.GetString() )) )
+			&& (sound_data = keep_compressed ? openal_player->LoadCompressed( filePath.GetString() ) : openal_player->LoadAll( filePath.GetString() )) )
 		{
 			// Store callback *prior* to pushing result
 			//			soundData->SetListenerRef( nextArg );

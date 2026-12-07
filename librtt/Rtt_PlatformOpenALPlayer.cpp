@@ -23,6 +23,7 @@
 #include "LuaHashMap.h"
 #include "Rtt_PlatformAudioSessionManager.h"
 #include <algorithm>
+#include <string>
 #ifdef Rtt_ANDROID_ENV
 	#include "NativeToJavaBridge.h"
 #endif
@@ -30,6 +31,7 @@
 static unsigned int s_playerFrequency = 0;
 static bool s_idlePauseEnabled = true;
 static unsigned int s_maxSources = 0;
+static const char kCompressedCacheKeyMarker[] = "\x01compressed:";
 
 #ifdef __APPLE__
 #include <unistd.h>
@@ -544,23 +546,63 @@ PlatformOpenALPlayer::LoadAll( const char* file_path )
 		InitializeOpenALPlayer();
 	}
 	// If the user has already loaded the data, don't load it again, but return the cached pointer.
-	LuaHashMapIterator filename_iterator = LuaHashMap_GetIteratorForKeyString(mapOfLoadedFileNamesToData, file_path);
-	if(false == LuaHashMap_IteratorIsNotFound(&filename_iterator))
-	{
-		ALmixer_Data* ret_data = (ALmixer_Data*)LuaHashMap_GetCachedValuePointerAtIterator(&filename_iterator);
-		lua_Integer refcount = LuaHashMap_GetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, ret_data);
-		LuaHashMap_SetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, refcount+1, ret_data);
-		return ret_data;
-	}
-	ALmixer_Data* ret_data = ALmixer_LoadAll(file_path, false);
+	ALmixer_Data* ret_data = RetainCachedData(file_path);
 	if(NULL != ret_data)
 	{
-		LuaHashMap_SetValuePointerForKeyString(mapOfLoadedFileNamesToData, ret_data, file_path);
-		LuaHashMap_SetValueStringForKeyPointer(mapOfLoadedDataToFileNames, file_path, ret_data);
-		lua_Integer refcount = LuaHashMap_GetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, ret_data);
-		LuaHashMap_SetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, refcount+1, ret_data);
+		return ret_data;
+	}
+	ret_data = ALmixer_LoadAll(file_path, false);
+	if(NULL != ret_data)
+	{
+		CacheLoadedData(file_path, ret_data);
 	}
 	return ret_data;
+}
+
+ALmixer_Data* 
+PlatformOpenALPlayer::LoadCompressed( const char* file_path )
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	const std::string cache_key = std::string(kCompressedCacheKeyMarker) + file_path;
+	ALmixer_Data* ret_data = RetainCachedData(cache_key.c_str());
+	if(NULL != ret_data)
+	{
+		return ret_data;
+	}
+	ret_data = ALmixer_LoadCompressed(file_path);
+	if(NULL == ret_data)
+	{
+		Rtt_TRACE_SIM(( "WARNING: audio.loadSound() could not keep \"%s\" compressed (%s); loading it as a plain sound.\n", file_path, ALmixer_GetError() ));
+		return LoadAll(file_path);
+	}
+	CacheLoadedData(cache_key.c_str(), ret_data);
+	return ret_data;
+}
+
+ALmixer_Data* 
+PlatformOpenALPlayer::RetainCachedData( const char* cache_key )
+{
+	LuaHashMapIterator filename_iterator = LuaHashMap_GetIteratorForKeyString(mapOfLoadedFileNamesToData, cache_key);
+	if(LuaHashMap_IteratorIsNotFound(&filename_iterator))
+	{
+		return NULL;
+	}
+	ALmixer_Data* ret_data = (ALmixer_Data*)LuaHashMap_GetCachedValuePointerAtIterator(&filename_iterator);
+	lua_Integer refcount = LuaHashMap_GetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, ret_data);
+	LuaHashMap_SetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, refcount+1, ret_data);
+	return ret_data;
+}
+
+void 
+PlatformOpenALPlayer::CacheLoadedData( const char* cache_key, ALmixer_Data* almixer_data )
+{
+	LuaHashMap_SetValuePointerForKeyString(mapOfLoadedFileNamesToData, almixer_data, cache_key);
+	LuaHashMap_SetValueStringForKeyPointer(mapOfLoadedDataToFileNames, cache_key, almixer_data);
+	lua_Integer refcount = LuaHashMap_GetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, almixer_data);
+	LuaHashMap_SetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, refcount+1, almixer_data);
 }
 
 // Note: Don't cache files in mapOfLoadedFiles for LoadStream because we permit multiple unique instances for streams.
@@ -593,10 +635,7 @@ PlatformOpenALPlayer::LoadStream( const char* file_path, unsigned int buffer_siz
 	if(ALmixer_IsPredecoded(ret_data))
 	{
 		// Put the data in the hash maps so we can do quick look ups and caching
-		LuaHashMap_SetValuePointerForKeyString(mapOfLoadedFileNamesToData, ret_data, file_path);
-		LuaHashMap_SetValueStringForKeyPointer(mapOfLoadedDataToFileNames, file_path, ret_data);
-		lua_Integer refcount = LuaHashMap_GetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, ret_data);
-		LuaHashMap_SetValueIntegerForKeyPointer(mapOfLoadedDataToReferenceCountNumber, refcount+1, ret_data);
+		CacheLoadedData(file_path, ret_data);
 	}
 	return ret_data;
 }
