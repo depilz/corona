@@ -567,7 +567,7 @@ typedef enum ALmixer_DataKind
 struct ALmixer_Data
 {
 	ALboolean decoded_all; /* dictates different behaviors */
-	ALmixer_DataKind kind; /* A compressed parent never holds PCM; each play builds its own child from its bytes. */
+	ALubyte kind; /* A compressed parent never holds PCM; each play builds its own child from its bytes. */
 	ALint total_time; /* total playing time of sample (msec), obsolete now that we pushed our changes to SDL_sound */
 	
 	ALuint in_use; /* needed to prevent sharing for streams */
