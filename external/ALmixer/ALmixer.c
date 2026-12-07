@@ -626,6 +626,8 @@ typedef struct ALmixer_ChildData
 	ALmixer_CompressedData* parent;
 	ALuint buffer_id;
 	ALboolean pending;
+	ALboolean paused;
+	ALuint seek_msec;
 } ALmixer_ChildData;
 
 /* A loop seam, seek or rewind starts a segment; the queue holds at most max_queue_buffers (default 12) of them unplayed. */
@@ -1147,6 +1149,16 @@ static ALboolean Is_Pending_Play(ALint channel)
 {
 	ALmixer_Data* data = ALmixer_Channel_List[channel].almixer_data;
 	return (NULL != data) && (ALMIXER_DATA_KIND_CHILD == data->kind) && ((ALmixer_ChildData*)data)->pending;
+}
+
+static ALmixer_ChildData* Pending_Child(ALint channel)
+{
+	return (ALmixer_ChildData*)ALmixer_Channel_List[channel].almixer_data;
+}
+
+static ALboolean Is_Pending_Paused(ALint channel)
+{
+	return Is_Pending_Play(channel) && Pending_Child(channel)->paused;
 }
 
 static ALmixer_CompressedData* Compressed_Parent(ALmixer_Data* data)
@@ -3366,6 +3378,71 @@ static ALboolean Internal_RewindData(ALmixer_Data* data)
 
 
 
+static ALboolean Play_Child_Source(ALint channel)
+{
+	struct ALmixer_Channel* entry = &ALmixer_Channel_List[channel];
+	ALmixer_ChildData* child = Pending_Child(channel);
+	ALuint now = ALmixer_GetTicks();
+	ALenum error;
+	alGetError();
+	child->pending = AL_FALSE;
+	entry->start_time = now;
+	entry->fade_start_time = now;
+	if(0 != child->seek_msec)
+	{
+		alSourcef(entry->alsource, AL_SEC_OFFSET, child->seek_msec / 1000.0f);
+	}
+	alSourcePlay(entry->alsource);
+	if((error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("Play failed: %s", alGetString(error));
+		return AL_FALSE;
+	}
+	return AL_TRUE;
+}
+
+static void End_Failed_Start(ALint channel)
+{
+	fprintf(stderr, "ALmixer: a compressed sound could not start: %s\n", ALmixer_GetError());
+	Internal_HaltChannel(channel, AL_FALSE);
+}
+
+static ALint Pause_Pending_Play(ALint channel)
+{
+	if(Pending_Child(channel)->paused)
+	{
+		return 0;
+	}
+	Pending_Child(channel)->paused = AL_TRUE;
+	return 1;
+}
+
+static ALint Resume_Pending_Play(ALint channel)
+{
+	ALmixer_ChildData* child = Pending_Child(channel);
+	if(AL_FALSE == child->paused)
+	{
+		return 0;
+	}
+	child->paused = AL_FALSE;
+	if( (0 != child->buffer_id) && (AL_FALSE == Play_Child_Source(channel)) )
+	{
+		End_Failed_Start(channel);
+	}
+	return 1;
+}
+
+static ALboolean Seek_Pending_Play(ALint channel, ALuint msec)
+{
+	if(msec >= (ALuint)Pending_Child(channel)->data.total_time)
+	{
+		ALmixer_SetError("Internal_SeekChannel: %u ms is past the end of channel %d", msec, channel);
+		return AL_FALSE;
+	}
+	Pending_Child(channel)->seek_msec = msec;
+	return AL_TRUE;
+}
+
 static ALint Internal_RewindChannel(ALint channel)
 {
 	ALint retval = 0;
@@ -3390,8 +3467,13 @@ static ALint Internal_RewindChannel(ALint channel)
 	/* If the user specified a specific channel */
 	if(channel >= 0)
 	{
+		if(Is_Pending_Play(channel))
+		{
+			Pending_Child(channel)->seek_msec = 0;
+			running_count = 1;
+		}
 		/* only need to process channel if in use */
-		if(ALmixer_Channel_List[channel].channel_in_use)
+		else if(ALmixer_Channel_List[channel].channel_in_use)
 		{
 			running_count = 1;
 			/* What should I do? Do I just rewind the channel
@@ -3467,8 +3549,13 @@ static ALint Internal_RewindChannel(ALint channel)
 		ALint i;
 		for(i=0; i<Number_of_Channels_global; i++)
 		{
+			if(Is_Pending_Play(i))
+			{
+				Pending_Child(i)->seek_msec = 0;
+				running_count++;
+			}
 			/* only need to process channel if in use */
-			if(ALmixer_Channel_List[i].channel_in_use)
+			else if(ALmixer_Channel_List[i].channel_in_use)
 			{
 				running_count++;
 				/* What should I do? Do I just rewind the channel
@@ -4073,8 +4160,12 @@ static ALint Internal_PauseChannel(ALint channel)
 	/* If the user specified a specific channel */
 	if(channel >= 0)
 	{
+		if(Is_Pending_Play(channel))
+		{
+			counter = Pause_Pending_Play(channel);
+		}
 		/* only need to process channel if in use */
-		if(ALmixer_Channel_List[channel].channel_in_use)
+		else if(ALmixer_Channel_List[channel].channel_in_use)
 		{
 			/* We don't want to repause if already
 			 * paused because the fadeout/expire
@@ -4153,8 +4244,12 @@ static ALint Internal_PauseChannel(ALint channel)
 		ALint i;
 		for(i=0; i<Number_of_Channels_global; i++)
 		{
+			if(Is_Pending_Play(i))
+			{
+				counter += Pause_Pending_Play(i);
+			}
 			/* only need to process channel if in use */
-			if(ALmixer_Channel_List[i].channel_in_use)
+			else if(ALmixer_Channel_List[i].channel_in_use)
 			{
 				/* We don't want to repause if already
 				 * paused because the fadeout/expire
@@ -4279,8 +4374,12 @@ static ALint Internal_ResumeChannel(ALint channel)
 	/* If the user specified a specific channel */
 	if(channel >= 0)
 	{
+		if(Is_Pending_Play(channel))
+		{
+			counter = Resume_Pending_Play(channel);
+		}
 		/* only need to process channel if in use */
-		if(ALmixer_Channel_List[channel].channel_in_use)
+		else if(ALmixer_Channel_List[channel].channel_in_use)
 		{
 			alGetSourcei(
 				ALmixer_Channel_List[channel].alsource,
@@ -4334,8 +4433,12 @@ static ALint Internal_ResumeChannel(ALint channel)
 		ALint i;
 		for(i=0; i<Number_of_Channels_global; i++)
 		{
+			if(Is_Pending_Play(i))
+			{
+				counter += Resume_Pending_Play(i);
+			}
 			/* only need to process channel if in use */
-			if(ALmixer_Channel_List[i].channel_in_use)
+			else if(ALmixer_Channel_List[i].channel_in_use)
 			{
 				alGetSourcei(
 					ALmixer_Channel_List[i].alsource,
@@ -4547,8 +4650,16 @@ static ALint Internal_SeekChannel(ALint channel, ALuint msec)
 	/* If the user specified a specific channel */
 	if(channel >= 0)
 	{
+		if(Is_Pending_Play(channel))
+		{
+			if(AL_FALSE == Seek_Pending_Play(channel, msec))
+			{
+				retval = -1;
+			}
+			running_count = 1;
+		}
 		/* only need to process channel if in use */
-		if(ALmixer_Channel_List[channel].channel_in_use)
+		else if(ALmixer_Channel_List[channel].channel_in_use)
 		{
 			
 			/* What should I do? Do I just rewind the channel
@@ -4622,8 +4733,16 @@ static ALint Internal_SeekChannel(ALint channel, ALuint msec)
 
 		for(i=0; i<Number_of_Channels_global; i++)
 		{
+			if(Is_Pending_Play(i))
+			{
+				if(AL_FALSE == Seek_Pending_Play(i, msec))
+				{
+					retval = -1;
+				}
+				running_count++;
+			}
 			/* only need to process channel if in use */
-			if(ALmixer_Channel_List[i].channel_in_use)
+			else if(ALmixer_Channel_List[i].channel_in_use)
 			{
 				/* What should I do? Do I just rewind the channel
 				 * or also rewind the data? Since the data is
@@ -5910,7 +6029,7 @@ static ALint Internal_PlayingChannel(ALint channel)
 				ALmixer_Channel_List[channel].alsource,
 				AL_SOURCE_STATE, &state
 			);
-			if((AL_PLAYING == state) || Is_Pending_Play(channel))
+			if((AL_PLAYING == state) || (Is_Pending_Play(channel) && !Is_Pending_Paused(channel)))
 			{
 				return 1;
 			}
@@ -5927,7 +6046,7 @@ static ALint Internal_PlayingChannel(ALint channel)
 				ALmixer_Channel_List[i].alsource,
 				AL_SOURCE_STATE, &state
 			);
-			if((AL_PLAYING == state) || Is_Pending_Play(i))
+			if((AL_PLAYING == state) || (Is_Pending_Play(i) && !Is_Pending_Paused(i)))
 			{
 				counter++;
 			}
@@ -5976,7 +6095,7 @@ static ALint Internal_PausedChannel(ALint channel)
 				ALmixer_Channel_List[channel].alsource,
 				AL_SOURCE_STATE, &state
 			);
-			if(AL_PAUSED == state)
+			if((AL_PAUSED == state) || Is_Pending_Paused(channel))
 			{
 				return 1;
 			}
@@ -5993,7 +6112,7 @@ static ALint Internal_PausedChannel(ALint channel)
 				ALmixer_Channel_List[i].alsource,
 				AL_SOURCE_STATE, &state
 			);
-			if(AL_PAUSED == state)
+			if((AL_PAUSED == state) || Is_Pending_Paused(i))
 			{
 				counter++;
 			}
@@ -6194,7 +6313,10 @@ static ALint Update_ALmixer(void* data)
 #ifdef ALMIXER_COMPILE_WITHOUT_SDL
 			if(Is_Pending_Play(i))
 			{
-				Start_Pending_Play(i);
+				if(0 == Pending_Child(i)->buffer_id)
+				{
+					Start_Pending_Play(i);
+				}
 				continue;
 			}
 #endif
@@ -10231,7 +10353,6 @@ static ALboolean Start_Child_Source(ALint channel, Sound_Sample* sample, ALuint 
 {
 	struct ALmixer_Channel* entry = &ALmixer_Channel_List[channel];
 	ALmixer_ChildData* child = (ALmixer_ChildData*)entry->almixer_data;
-	ALuint now = ALmixer_GetTicks();
 	ALenum error;
 	alGetError();
 	child->buffer_id = Take_Released_Buffer_Id();
@@ -10246,24 +10367,14 @@ static ALboolean Start_Child_Source(ALint channel, Sound_Sample* sample, ALuint 
 		ALmixer_SetError("Could not bind data to source: %s", alGetString(error));
 		return AL_FALSE;
 	}
-	child->pending = AL_FALSE;
-	entry->fade_start_time += now - entry->start_time;
-	entry->start_time = now;
-	alSourcePlay(entry->alsource);
-	if((error = alGetError()) != AL_NO_ERROR)
-	{
-		ALmixer_SetError("Play failed: %s", alGetString(error));
-		return AL_FALSE;
-	}
-	return AL_TRUE;
+	return (AL_TRUE == child->paused) || (AL_TRUE == Play_Child_Source(channel));
 }
 
 static void Start_Or_End_Pending_Play(ALint channel, Sound_Sample* sample, ALuint bytes_decoded)
 {
 	if( (0 == bytes_decoded) || (AL_FALSE == Start_Child_Source(channel, sample, bytes_decoded)) )
 	{
-		fprintf(stderr, "ALmixer: a compressed sound could not start: %s\n", ALmixer_GetError());
-		Internal_HaltChannel(channel, AL_FALSE);
+		End_Failed_Start(channel);
 	}
 }
 
