@@ -10280,7 +10280,7 @@ static ALuint Decode_Whole_Sample(Sound_Sample* sample)
 {
 	ALuint bytes_decoded;
 #ifndef ALMIXER_DISABLE_PREDECODED_PRECOMPUTE_BUFFER_SIZE_OPTIMIZATION
-	ALint sound_duration = Sound_GetDuration(sample);
+	ptrdiff_t sound_duration = Sound_GetDuration(sample);
 	if( (sound_duration > 0)
 		&& (0 == Sound_SetBufferSize(sample, Compute_Total_Bytes_With_Frame_Padding(&sample->desired, (ALuint)sound_duration))) )
 	{

@@ -31,7 +31,7 @@
 static unsigned int s_playerFrequency = 0;
 static bool s_idlePauseEnabled = true;
 static unsigned int s_maxSources = 0;
-static const char kCompressedCacheKeyMarker[] = "\x01compressed:";
+static const char kCompressedCacheKeyMarker[] = "\x01" "compressed:";
 
 #ifdef __APPLE__
 #include <unistd.h>
