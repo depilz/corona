@@ -19,11 +19,13 @@ class PresentationTimeSetter {
 	private static final String EXTENSION = "EGL_ANDROID_presentation_time";
 	private static final long MAX_AHEAD_NANOS = 100000000L;
 	private static final int MAX_FAILED_CALLS = 3;
+	// NATIVE_WINDOW_TIMESTAMP_AUTO: the surface timestamps the next buffer itself when it is queued.
+	private static final long AUTO_TIMESTAMP = Long.MIN_VALUE;
 
 	private EGLDisplay myDisplay;
 	private EGLSurface mySurface;
 	private int mySupport = GLSurfaceView.PRESENTATION_TIME_UNKNOWN;
-	private boolean myHasStamped;
+	private boolean myHasExplicitTimestamp;
 	private int myFailedCalls;
 
 	void onSurfaceCreated() {
@@ -33,12 +35,12 @@ class PresentationTimeSetter {
 		myFailedCalls = 0;
 	}
 
-	/** Stamps the next swap with presentationNanos, or with now when it has none; returns the surface's support state. */
+	/** Stamps the next swap with presentationNanos, or puts the surface back on auto when it has none; returns the surface's support state. */
 	int stamp(long presentationNanos) {
 		long nowNanos = System.nanoTime();
 		boolean hasValue = (presentationNanos != 0) && (presentationNanos - nowNanos <= MAX_AHEAD_NANOS);
 		// The timestamp is sticky on the surface, so an unpaced frame after a stamped one must not inherit it.
-		if (!hasValue && !myHasStamped) {
+		if (!hasValue && !myHasExplicitTimestamp) {
 			return mySupport;
 		}
 		if (mySupport == GLSurfaceView.PRESENTATION_TIME_UNKNOWN) {
@@ -47,8 +49,8 @@ class PresentationTimeSetter {
 		if (mySupport != GLSurfaceView.PRESENTATION_TIME_ON) {
 			return mySupport;
 		}
-		if (EGLExt.eglPresentationTimeANDROID(myDisplay, mySurface, hasValue ? presentationNanos : nowNanos)) {
-			myHasStamped = true;
+		if (EGLExt.eglPresentationTimeANDROID(myDisplay, mySurface, hasValue ? presentationNanos : AUTO_TIMESTAMP)) {
+			myHasExplicitTimestamp = hasValue;
 			myFailedCalls = 0;
 		} else if (++myFailedCalls >= MAX_FAILED_CALLS) {
 			mySupport = GLSurfaceView.PRESENTATION_TIME_OFF;
