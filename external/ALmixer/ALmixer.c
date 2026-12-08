@@ -10431,7 +10431,7 @@ ALmixer_Data* ALmixer_LoadCompressed(const char* filename)
 		ALmixer_SetError("ALmixer_LoadCompressed: Out of memory");
 		return NULL;
 	}
-	strcpy(ret_data->ext, ext + 1);
+	memcpy(ret_data->ext, ext + 1, strlen(ext + 1) + 1);
 	ret_data->bytes = Read_Whole_File(filename);
 	if(NULL == ret_data->bytes)
 	{
