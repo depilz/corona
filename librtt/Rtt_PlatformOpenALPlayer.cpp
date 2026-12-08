@@ -1276,7 +1276,7 @@ PlatformOpenALPlayer::DropChannelFromFocusRecord( int which_channel )
 		channelsPausedForFocus.clear();
 		return;
 	}
-	channelsPausedForFocus.erase( std::remove( channelsPausedForFocus.begin(), channelsPausedForFocus.end(), which_channel ), channelsPausedForFocus.end() );
+	channelsPausedForFocus.erase( (std::remove)( channelsPausedForFocus.begin(), channelsPausedForFocus.end(), which_channel ), channelsPausedForFocus.end() );
 }
 
 void
