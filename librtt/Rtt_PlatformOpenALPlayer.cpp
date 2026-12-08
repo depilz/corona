@@ -43,6 +43,8 @@ static unsigned int s_maxSources = 0;
 // Largest channel count config.lua maxSources can set, on every platform.
 // On iOS, Apple's OpenAL plays one sound fewer at once than the channel count, at every count
 // including the default 32: the play on the last free channel fails (31 of 32, 255 of 256).
+// tvOS uses the same Apple OpenAL and the same cap; the one-fewer behaviour is expected there
+// too but was measured on iOS only.
 static const unsigned int kMaxSourcesCap = 256;
 
 static void Internal_WarnMaxSourcesOutOfRange(int requested_sources, unsigned int number_of_channels)

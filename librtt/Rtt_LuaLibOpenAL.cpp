@@ -346,7 +346,8 @@ playChannelTimed( lua_State *L )
 
 		@tableparam channel You may specify a channel you want to play on. Valid numbers are from 1 to the max
 		number of channels available, which is 32 unless config.lua maxSources sets it (up to 256). On iOS, one
-		sound fewer than the channel count can play at once (31 of the default 32). If you specify a channel that is already in use,
+		sound fewer than the channel count can play at once (31 of the default 32); tvOS uses the same Apple
+		audio library, so the same is expected there, though it was not measured. If you specify a channel that is already in use,
 		play will fail. Specifying 0 will ask the system to automatically provide an available channel which
 		is the default behavior.
 
