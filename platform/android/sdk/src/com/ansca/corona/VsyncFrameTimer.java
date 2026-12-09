@@ -9,10 +9,12 @@
 
 package com.ansca.corona;
 
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.Choreographer;
+import android.view.Surface;
 
 import com.ansca.corona.graphics.opengl.GLSurfaceView;
 
@@ -25,7 +27,13 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 
 	private final Handler myMainHandler;
 	private final Runnable myFrameRequest;
+	private final Runnable myPacedFrameRequest;
+	private final Runnable myClearFrameRate;
 	private final RequestLeadEstimator myRequestLead = new RequestLeadEstimator();
+	private final PresentationSlots mySlots = new PresentationSlots();
+	private final VsyncTimelines myTimelines;
+	private final String myPresentationPath;
+	private final boolean myCanStampPresentation = Build.VERSION.SDK_INT >= 18;
 
 	private volatile GLSurfaceView myGLView;
 	private volatile int myGeneration;
@@ -37,6 +45,7 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 	private long myLastFireNanos;
 	private long myDueNanos;
 	private boolean myIsLockedToVsync;
+	private long myLockedVsyncsPerFrame;
 	private final long[] myVsyncDeltas = new long[VSYNC_SAMPLE_COUNT];
 	private final long[] mySortedVsyncDeltas = new long[VSYNC_SAMPLE_COUNT];
 	private int myVsyncDeltaCount;
@@ -44,10 +53,35 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 	private long myOutstandingRequestNanos;
 	private long myLastSwapEndNanos;
 	private boolean myHasLoggedArm;
+	private boolean myHasLoggedPresentationPath;
+	private long myRequestPresentationNanos;
+	private boolean myUsesTimelines;
+	private boolean myHasTriedFrameRate;
+	private boolean myHasLoggedFrameRateFailure;
+	private Surface myFrameRateSurface;
 
 	VsyncFrameTimer(Handler mainHandler, Runnable frameRequest) {
 		myMainHandler = mainHandler;
 		myFrameRequest = frameRequest;
+		myPacedFrameRequest = new Runnable() {
+			@Override
+			public void run() {
+				setPresentationTimeNanos(myRequestPresentationNanos);
+				myFrameRequest.run();
+			}
+		};
+		myClearFrameRate = new Runnable() {
+			@Override
+			public void run() {
+				clearFrameRate();
+			}
+		};
+		myTimelines = (Build.VERSION.SDK_INT >= 33) ? new VsyncTimelines(this) : null;
+		if (Build.VERSION.SDK_INT >= 33) {
+			myPresentationPath = "Presentation timestamps from frame timelines";
+		} else {
+			myPresentationPath = "Presentation timestamps from the vsync grid";
+		}
 	}
 
 	boolean isRunning() {
@@ -80,9 +114,11 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 		myIsRunning = false;
 		myGeneration++;
 		setSwapEndTimestamps(false);
-		myMainHandler.removeCallbacks(myFrameRequest);
+		setPresentationTimeNanos(0);
+		myMainHandler.removeCallbacks(myPacedFrameRequest);
+		myMainHandler.post(myClearFrameRate);
 		if (Looper.myLooper() == Looper.getMainLooper()) {
-			Choreographer.getInstance().removeFrameCallback(this);
+			removeVsyncCallbacks();
 		}
 	}
 
@@ -91,14 +127,20 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 		if (myArmedGeneration != myGeneration) {
 			return;
 		}
-		Choreographer.getInstance().postFrameCallback(this);
+		updateCallbackKind();
+		postVsyncCallback();
 		updateVsyncPeriod(frameTimeNanos);
 		sampleRequestToSwapEnd();
 		long vsyncPeriod = medianVsyncPeriodNanos();
 		if (isFrameDue(frameTimeNanos, vsyncPeriod)) {
 			long requestNanos = frameTimeNanos + vsyncPeriod - myRequestLead.leadNanos(vsyncPeriod);
 			myOutstandingRequestNanos = requestNanos;
-			myMainHandler.postAtTime(myFrameRequest, (requestNanos + 999999) / 1000000);
+			myRequestPresentationNanos = presentationNanos(frameTimeNanos, requestNanos, vsyncPeriod);
+			// Only once the GL thread has stamped a frame, so a phone without the extension never asks for a rate.
+			if (myRequestPresentationNanos != 0 && !myHasTriedFrameRate && presentationTimeSupport() == GLSurfaceView.PRESENTATION_TIME_ON) {
+				requestFrameRate(vsyncPeriod);
+			}
+			myMainHandler.postAtTime(myPacedFrameRequest, (requestNanos + 999999) / 1000000);
 		}
 	}
 
@@ -111,19 +153,142 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 		myLastFireNanos = 0;
 		myDueNanos = 0;
 		myIsLockedToVsync = false;
+		myLockedVsyncsPerFrame = 0;
+		mySlots.reset();
+		myHasLoggedPresentationPath = false;
+		myHasTriedFrameRate = false;
 		myVsyncDeltaCount = 0;
 		myNextVsyncDeltaIndex = 0;
 		myRequestLead.reset();
 		myOutstandingRequestNanos = 0;
 		myLastSwapEndNanos = lastSwapEndNanos();
 		setSwapEndTimestamps(true);
-		myMainHandler.removeCallbacks(myFrameRequest);
-		Choreographer choreographer = Choreographer.getInstance();
-		choreographer.removeFrameCallback(this);
-		choreographer.postFrameCallback(this);
+		myMainHandler.removeCallbacks(myPacedFrameRequest);
+		removeVsyncCallbacks();
+		if (myUsesTimelines) {
+			myUsesTimelines = false;
+			Log.i("Corona", "Presentation timestamps: to FrameCallback, re-armed");
+		}
+		postVsyncCallback();
 		if (!myHasLoggedArm) {
 			myHasLoggedArm = true;
 			Log.i("Corona", "Frames paced by display vsync");
+		}
+	}
+
+	// Only one callback kind is ever posted, so a vsync never runs doFrame twice.
+	private void postVsyncCallback() {
+		if (myUsesTimelines) {
+			myTimelines.post();
+		} else {
+			Choreographer.getInstance().postFrameCallback(this);
+		}
+	}
+
+	private void removeVsyncCallbacks() {
+		Choreographer.getInstance().removeFrameCallback(this);
+		if (myTimelines != null) {
+			myTimelines.remove();
+		}
+	}
+
+	private void updateCallbackKind() {
+		if (myTimelines == null) {
+			return;
+		}
+		String offReason = stampingOffReason();
+		boolean usesTimelines = (offReason == null);
+		if (usesTimelines == myUsesTimelines) {
+			return;
+		}
+		myUsesTimelines = usesTimelines;
+		removeVsyncCallbacks();
+		Log.i("Corona", usesTimelines ? "Presentation timestamps: to VsyncCallback, stamping" : "Presentation timestamps: to FrameCallback, " + offReason);
+	}
+
+	private String stampingOffReason() {
+		if (!myCanStampPresentation) {
+			return "API level below 18";
+		}
+		if (myRequestLead.windowMaxNanos() == 0) {
+			return "warming up";
+		}
+		if (myLockedVsyncsPerFrame < 2) {
+			return "not locked at 2 or more vsyncs per frame";
+		}
+		if (presentationTimeSupport() == GLSurfaceView.PRESENTATION_TIME_OFF) {
+			return "no EGL_ANDROID_presentation_time";
+		}
+		return null;
+	}
+
+	private long presentationNanos(long frameTimeNanos, long requestNanos, long vsyncPeriod) {
+		long coverNanos = myRequestLead.windowMaxNanos();
+		if (coverNanos == 0) {
+			return 0;
+		}
+		String offReason = stampingOffReason();
+		if (offReason != null) {
+			logPresentationPath("Presentation timestamps off: ", offReason);
+			return 0;
+		}
+		if (presentationTimeSupport() == GLSurfaceView.PRESENTATION_TIME_ON) {
+			logPresentationPath(myPresentationPath, "");
+		}
+		long readyNanos = requestNanos + coverNanos;
+		if (myTimelines != null) {
+			myTimelines.loadInto(mySlots);
+		} else {
+			mySlots.addGrid(frameTimeNanos, vsyncPeriod, readyNanos);
+		}
+		return mySlots.stampNanos(readyNanos, myLockedVsyncsPerFrame, vsyncPeriod);
+	}
+
+	private void logPresentationPath(String message, String reason) {
+		if (!myHasLoggedPresentationPath) {
+			myHasLoggedPresentationPath = true;
+			Log.i("Corona", message + reason);
+		}
+	}
+
+	private void requestFrameRate(long vsyncPeriod) {
+		myHasTriedFrameRate = true;
+		GLSurfaceView glView = myGLView;
+		if (Build.VERSION.SDK_INT < 30 || glView == null) {
+			return;
+		}
+		Surface surface = glView.getHolder().getSurface();
+		if (SurfaceFrameRate.set(surface, Math.round(1e9 / vsyncPeriod))) {
+			myFrameRateSurface = surface;
+		} else {
+			logFrameRateFailure();
+		}
+	}
+
+	private void clearFrameRate() {
+		Surface surface = myFrameRateSurface;
+		myFrameRateSurface = null;
+		if (surface != null && !SurfaceFrameRate.set(surface, 0)) {
+			logFrameRateFailure();
+		}
+	}
+
+	private void logFrameRateFailure() {
+		if (!myHasLoggedFrameRateFailure) {
+			myHasLoggedFrameRateFailure = true;
+			Log.i("Corona", "Presentation timestamps frame rate request failed");
+		}
+	}
+
+	private int presentationTimeSupport() {
+		GLSurfaceView glView = myGLView;
+		return (glView != null) ? glView.getPresentationTimeSupport() : GLSurfaceView.PRESENTATION_TIME_UNKNOWN;
+	}
+
+	private void setPresentationTimeNanos(long presentationNanos) {
+		GLSurfaceView glView = myGLView;
+		if (glView != null) {
+			glView.setPresentationTimeNanos(presentationNanos);
 		}
 	}
 
@@ -182,6 +347,10 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 		long vsyncsPerFrame = Math.max(1, Math.round((double)contentPeriod / vsyncPeriod + 0.05));
 		double lockError = Math.abs(vsyncsPerFrame * vsyncPeriod - contentPeriod) / (double)contentPeriod;
 		myIsLockedToVsync = lockError <= (myIsLockedToVsync ? MAX_LOCKED_ERROR : MAX_LOCK_ERROR);
+		myLockedVsyncsPerFrame = myIsLockedToVsync ? vsyncsPerFrame : 0;
+		if (myLockedVsyncsPerFrame < 2) {
+			mySlots.reset();
+		}
 		if (myIsLockedToVsync) {
 			long elapsedVsyncs = Math.round((double)(frameTimeNanos - myLastFireNanos) / vsyncPeriod);
 			if (elapsedVsyncs < vsyncsPerFrame) {
