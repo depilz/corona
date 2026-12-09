@@ -239,7 +239,8 @@ PlatformOpenALPlayer::PlatformOpenALPlayer()
 	focusDuckFactor( 1.0f ),
 	appMasterVolume( 1.0f ),
 	useAudioSessionInitializationFailureToAbortEndInterruption(true), // iOS 4/5 need this on
-	notifier( NULL )
+	notifier( NULL ),
+	pendingFreeDrainQueued( false )
 {
 	if ( 0 != s_maxSources )
 	{
@@ -251,6 +252,7 @@ PlatformOpenALPlayer::PlatformOpenALPlayer()
 	arrayOfChannelToLuaCallbacks.reset( new int[array_length] );
 	arrayOfChannelStatesForInterruption.reset( new int[array_length]() );
 	channelBusy.reset( new std::atomic_flag[array_length] );
+	arrayOfHaltedChannels.reset( new int[array_length] );
 
 	// It's possible that InitializeOpenALPlayer() is never called 
 	// by the time RuntimeWillTerminate() is called in which case we have
@@ -269,6 +271,37 @@ static PlatformOpenALPlayer *sOpenALPlayer = NULL;
 static int sRefCount = 0;
 
 const float PlatformOpenALPlayer::kFocusDuckFactor = 0.2f;
+
+class PendingFreeDrainTask : public Task
+{
+	public:
+		PendingFreeDrainTask( unsigned int drain_token ) : Task(), fDrainToken( drain_token ) {}
+
+	public:
+		virtual void operator()( Scheduler& sender );
+
+	private:
+		unsigned int fDrainToken;
+};
+
+void
+PendingFreeDrainTask::operator()( Scheduler& sender )
+{
+	PlatformOpenALPlayer* player = PlatformOpenALPlayer::SharedInstance();
+	ALuint next_drain_token = 0;
+	player->pendingFreeDrainQueued = false;
+	if ( ALmixer_FreePendingData( fDrainToken, AL_FALSE, &next_drain_token ) )
+	{
+		player->AppendPendingFreeDrain( sender, next_drain_token );
+	}
+}
+
+static void
+Internal_ForceFreePendingData()
+{
+	ALuint next_drain_token = 0;
+	ALmixer_FreePendingData( 0, AL_TRUE, &next_drain_token );
+}
 
 void
 PlatformOpenALPlayer::RuntimeWillTerminate( const Runtime& sender )
@@ -297,6 +330,8 @@ PlatformOpenALPlayer::RuntimeWillTerminate( const Runtime& sender )
 			}
 		}
 	}
+	Internal_ForceFreePendingData();
+	pendingFreeDrainQueued = false;
 	ResetFocusState();
 }
 
@@ -467,6 +502,7 @@ PlatformOpenALPlayer::RetainInstance()
 	{
 #ifdef USE_STATIC_MIXER
 		ALmixer_EndInterruption();
+		Internal_ForceFreePendingData();
 		// The last runtime may have ended ducked while suspended, when the master gain could not be written.
 		sOpenALPlayer->RestoreFromFocusDuck();
 #endif
@@ -685,7 +721,7 @@ PlatformOpenALPlayer::FreeData( ALmixer_Data* almixer_data )
 				LuaHashMap_RemoveKeyString(mapOfLoadedFileNamesToData, file_name);
 				LuaHashMap_RemoveKeyPointer(mapOfLoadedDataToFileNames, almixer_data);
 				LuaHashMap_RemoveKeyPointer(mapOfLoadedDataToReferenceCountNumber, almixer_data);
-				ALmixer_FreeData(almixer_data);
+				StopAndFreeData(almixer_data);
 			}
 			else
 			{
@@ -702,7 +738,46 @@ PlatformOpenALPlayer::FreeData( ALmixer_Data* almixer_data )
 	else
 	{
 		// LoadStream always needs to be freed
-		ALmixer_FreeData(almixer_data);
+		if(ALMIXER_DISPOSE_ALREADY_PENDING == StopAndFreeData(almixer_data))
+		{
+			Rtt_TRACE_SIM(("Error: Over-disposing of the same audio data"));
+		}
+	}
+}
+
+int
+PlatformOpenALPlayer::StopAndFreeData( ALmixer_Data* almixer_data )
+{
+	ALint number_of_halted_channels = 0;
+	ALuint drain_token = 0;
+	ALmixer_DisposeStatus status = ALmixer_StopAndFreeData( almixer_data, arrayOfHaltedChannels.get(), &number_of_halted_channels, &drain_token );
+	if ( ALMIXER_DISPOSE_PENDING == status )
+	{
+		for ( ALint i = 0; i < number_of_halted_channels; i++ )
+		{
+			DropChannelFromFocusRecord( arrayOfHaltedChannels[i] );
+		}
+		AppendPendingFreeDrain( drain_token );
+	}
+	return status;
+}
+
+void
+PlatformOpenALPlayer::AppendPendingFreeDrain( unsigned int drain_token )
+{
+	lua_State* L = ( NULL != notifier ) ? notifier->GetLuaState() : NULL;
+	if ( NULL != L )
+	{
+		AppendPendingFreeDrain( LuaContext::GetRuntime( L )->GetScheduler(), drain_token );
+	}
+}
+
+void
+PlatformOpenALPlayer::AppendPendingFreeDrain( Scheduler& scheduler, unsigned int drain_token )
+{
+	if ( ! pendingFreeDrainQueued.exchange( true ) )
+	{
+		scheduler.Append( Rtt_NEW( scheduler.GetOwner().Allocator(), PendingFreeDrainTask( drain_token ) ) );
 	}
 }
 
@@ -1528,6 +1603,11 @@ PlatformOpenALPlayer::EndInterruption()
 	}
 
 	ALmixer_EndInterruption();
+	ALuint drain_token = 0;
+	if ( ALmixer_GetPendingFreeToken( &drain_token ) )
+	{
+		AppendPendingFreeDrain( drain_token );
+	}
 	ResumeChannelsForInterruption();
 }
 
