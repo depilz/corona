@@ -359,10 +359,10 @@ static int is_frame_header(const unsigned char *b)
 } /* is_frame_header */
 
 
-/* libmpg123 ends a file cut inside a frame with MPG123_DONE, like a clean end, but such a file is
- * an error here. It is cut when a frame header starts within 1024 bytes after the last decoded
- * frame; trailing tags and padding hold none. libmpg123 keeps its own stream position, so the
- * reader's is put back. A reader that cannot seek or read here gives "not cut". */
+/* libmpg123 ends a file cut inside a frame with MPG123_DONE, like a clean end, but such a file
+ * must not end cleanly here. It is cut when a frame header starts within 1024 bytes after the last
+ * decoded frame; trailing tags and padding hold none. libmpg123 keeps its own stream position, so
+ * the reader's is put back. A reader that cannot seek or read here gives "not cut". */
 static int ends_inside_frame(mpg123_handle *mp, SDL_RWops *rw)
 {
     struct mpg123_frameinfo fi;
@@ -405,7 +405,8 @@ static Uint32 MPG123_read(Sound_Sample *sample)
                                internal->buffer_size, &bw);
     if ((rc == MPG123_DONE) && ends_inside_frame(mp, internal->rw))
     {
-        sample->flags |= SOUND_SAMPLEFLAG_ERROR;
+        /* Cut short: an error for a whole-file decode, the end of data for a stream. */
+        sample->flags |= SOUND_SAMPLEFLAG_ERROR | SOUND_SAMPLEFLAG_EOF;
         set_error(mp, MPG123_NEED_MORE);
     } /* if */
     else if (rc == MPG123_DONE)

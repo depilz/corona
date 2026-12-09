@@ -52,6 +52,7 @@ names the C files; a file that moved or was added goes there). Compare the new `
 `USE_NEW_HUFFTABLE` only slows decoding.
 
 The adapter relies on how the library ends a file: after `MPG123_DONE` it looks for a frame header within
-1024 bytes after the last decoded frame. A file cut inside a frame is reported as an error: it fails to
-load whole (`audio.loadSound`) or compressed, and as a stream (`audio.loadStream`) it stops at the cut.
-Recheck both with truncated files after an update.
+1024 bytes after the last decoded frame. A file cut inside a frame fails to load whole (`audio.loadSound`)
+or compressed; as a stream (`audio.loadStream`) it plays up to the cut and ends there, its completion
+callback reports `completed = false` and its channel is freed. Recheck both with truncated files after an
+update.
