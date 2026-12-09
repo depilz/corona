@@ -121,6 +121,14 @@ static MFCreateAsyncResultCallback sMFCreateAsyncResultCallback = nullptr;
 typedef HRESULT(STDAPICALLTYPE *MFCreateSourceReaderFromByteStreamCallback)(_In_ IMFByteStream*, _In_ IMFAttributes*, _Out_ IMFSourceReader**);
 static MFCreateSourceReaderFromByteStreamCallback sMFCreateSourceReaderFromByteStreamCallback = nullptr;
 
+/// <summary>Defines a callback type for DirectX Media Foundation function: MFCreateSourceResolver()</summary>
+typedef HRESULT(STDAPICALLTYPE *MFCreateSourceResolverCallback)(_Out_ IMFSourceResolver**);
+static MFCreateSourceResolverCallback sMFCreateSourceResolverCallback = nullptr;
+
+/// <summary>Defines a callback type for DirectX Media Foundation function: MFCreateSourceReaderFromMediaSource()</summary>
+typedef HRESULT(STDAPICALLTYPE *MFCreateSourceReaderFromMediaSourceCallback)(_In_ IMFMediaSource*, _In_ IMFAttributes*, _Out_ IMFSourceReader**);
+static MFCreateSourceReaderFromMediaSourceCallback sMFCreateSourceReaderFromMediaSourceCallback = nullptr;
+
 /// <summary>Defines a callback type for DirectX Media Foundation function: MFCreateMediaType()</summary>
 typedef HRESULT(STDAPICALLTYPE *MFCreateMediaTypeCallback)(IMFMediaType**);
 static MFCreateMediaTypeCallback sMFCreateMediaTypeCallback = nullptr;
@@ -1643,6 +1651,59 @@ namespace
 namespace
 {
 	/// <summary>
+	///  Creates a source reader for the given byte stream through the source resolver, with a file name hint built
+	///  from the given file extension.
+	/// </summary>
+	/// <returns>Returns a success result if the reader was created. Returns a failure result otherwise.</returns>
+	HRESULT DirectXDecoder_CreateSourceReaderWithHint(
+		IMFByteStream* byteStreamPointer, const char* fileExtension, IMFSourceReader** readerPointer)
+	{
+		if (!sMFCreateSourceResolverCallback || !sMFCreateSourceReaderFromMediaSourceCallback || !fileExtension)
+		{
+			return E_FAIL;
+		}
+		wchar_t hint[32] = L"stream.";
+		size_t length = wcslen(hint);
+		for (size_t index = 0; fileExtension[index] && ((length + 1) < _countof(hint)); index++)
+		{
+			hint[length++] = (wchar_t)(unsigned char)fileExtension[index];
+		}
+		hint[length] = L'\0';
+
+		IMFSourceResolver* resolverPointer = nullptr;
+		HRESULT result = sMFCreateSourceResolverCallback(&resolverPointer);
+		if (FAILED(result))
+		{
+			return result;
+		}
+		MF_OBJECT_TYPE objectType = MF_OBJECT_INVALID;
+		IUnknown* objectPointer = nullptr;
+		result = resolverPointer->CreateObjectFromByteStream(
+				byteStreamPointer, hint, MF_RESOLUTION_MEDIASOURCE | MF_RESOLUTION_READ, nullptr, &objectType, &objectPointer);
+		resolverPointer->Release();
+		if (FAILED(result))
+		{
+			return result;
+		}
+		IMFMediaSource* sourcePointer = nullptr;
+		result = objectPointer->QueryInterface(__uuidof(IMFMediaSource), (void**)&sourcePointer);
+		objectPointer->Release();
+		if (FAILED(result))
+		{
+			return result;
+		}
+
+		// The reader shuts the media source down when it is released.
+		result = sMFCreateSourceReaderFromMediaSourceCallback(sourcePointer, nullptr, readerPointer);
+		if (FAILED(result))
+		{
+			sourcePointer->Shutdown();
+		}
+		sourcePointer->Release();
+		return result;
+	}
+
+	/// <summary>
 	///  <para>Decodes one audio file via Microsoft's DirectX Media Foundation library.</para>
 	///  <para>Supports 3GP, AAC, MP3, WAV, and whatever other codecs that might be installed for this library.</para>
 	/// </summary>
@@ -1651,7 +1712,8 @@ namespace
 		public:
 			/// <summary>Creates a new audio decoder which using Microsoft's DirecgX Media Foundation library.</summary>
 			/// <param name="samplePointer">Provides the audio file to be decoded via the RWops stream.</param>
-			MFDecoder(Sound_Sample* samplePointer);
+			/// <param name="fileExtension">The file's extension, used as a hint to pick the decoder. Can be null.</param>
+			MFDecoder(Sound_Sample* samplePointer, const char* fileExtension);
 
 			/// <summary>Destroys this decoder's allocated resources. Does not close the file it was given.</summary>
 			virtual ~MFDecoder();
@@ -1771,7 +1833,7 @@ namespace
 			size_t fLastDecodedBytesRemaining;
 	};
 
-	MFDecoder::MFDecoder(Sound_Sample* samplePointer)
+	MFDecoder::MFDecoder(Sound_Sample* samplePointer, const char* fileExtension)
 	:	BaseDecoder(),
 		fByteStreamPointer(nullptr),
 		fReaderPointer(nullptr),
@@ -1804,7 +1866,16 @@ namespace
 		{
 			return;
 		}
-		HRESULT result = sMFCreateSourceReaderFromByteStreamCallback(fByteStreamPointer, nullptr, &fReaderPointer);
+		// Open the stream with a file name hint, so that Media Foundation picks its handler by extension.
+		// Without one, it sniffs the content of the stream, and for MP3 that leaves 2 event handles behind per open.
+		QWORD startPosition = 0;
+		fByteStreamPointer->GetCurrentPosition(&startPosition);
+		HRESULT result = DirectXDecoder_CreateSourceReaderWithHint(fByteStreamPointer, fileExtension, &fReaderPointer);
+		if (!fReaderPointer)
+		{
+			fByteStreamPointer->SetCurrentPosition(startPosition);
+			result = sMFCreateSourceReaderFromByteStreamCallback(fByteStreamPointer, nullptr, &fReaderPointer);
+		}
 		if (!fReaderPointer)
 		{
 			return;
@@ -2194,6 +2265,8 @@ static void DirectXDecoder_LoadMediaFoundationLibraries()
 	if (!DirectXDecoder_LoadCallback(mfplatModuleHandle, "MFCreateMediaType", (void**)&sMFCreateMediaTypeCallback)) return;
 	if (!DirectXDecoder_LoadCallback(mfreadwriteModuleHandle, "MFCreateSourceReaderFromByteStream", (void**)&sMFCreateSourceReaderFromByteStreamCallback)) return;
 	if (!DirectXDecoder_LoadCallback(propsysModuleHandle, "PropVariantToInt64", (void**)&sPropVariantToInt64Callback)) return;
+	DirectXDecoder_LoadCallback(mfplatModuleHandle, "MFCreateSourceResolver", (void**)&sMFCreateSourceResolverCallback);
+	DirectXDecoder_LoadCallback(mfreadwriteModuleHandle, "MFCreateSourceReaderFromMediaSource", (void**)&sMFCreateSourceReaderFromMediaSourceCallback);
 
 	// Success! We have everything needed to use the DirectX Media Foundation for audio decoding.
 	sIsMediaFoundationAvailable = true;
@@ -2329,7 +2402,7 @@ extern "C" static int DirectXDecoder_open(Sound_Sample *samplePointer, const cha
 	{
 		// The DirectX Media Foundation is available on the system.
 		// Try it first since it supports the most audio formats.
-		decoderPointer = new MFDecoder(samplePointer);
+		decoderPointer = new MFDecoder(samplePointer, fileExtension);
 		if (decoderPointer->CanDecode() == false)
 		{
 			delete decoderPointer;
