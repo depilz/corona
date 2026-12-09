@@ -3839,7 +3839,8 @@ public class CoronaActivity extends Activity {
 		}
 
 		// Calls the GL view directly because the event queue does not run while in background.
-		if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE
+		// Android 14 and newer send nothing above TRIM_MEMORY_BACKGROUND to an app.
+		if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
 			&& fCoronaRuntime != null && !fCoronaRuntime.isRunning() && myGLView != null)
 		{
 			myGLView.releaseEglContext();
