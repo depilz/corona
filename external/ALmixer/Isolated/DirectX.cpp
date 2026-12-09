@@ -688,7 +688,7 @@ namespace
 					auto streamEndPosition = ALmixer_RWseek(fRWopsPointer, 0, SEEK_END);
 					if (streamEndPosition >= 0)
 					{
-						fByteLength = streamEndPosition + 1;
+						fByteLength = streamEndPosition;
 					}
 
 					// Seek back to the previous position.
