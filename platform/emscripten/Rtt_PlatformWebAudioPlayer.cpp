@@ -43,6 +43,12 @@ extern "C"
 		sdlAudio.NotificationCallback(channel, notifier, finished_naturally);
 	}
 
+	// JS ==> C: deletes a play's notifier, releasing its onComplete listener without calling it
+	void EMSCRIPTEN_KEEPALIVE jsReleaseNotifier(PlatformSDLmixerPlaybackFinishedCallback *notifier)
+	{
+		Rtt_DELETE(notifier);
+	}
+
 	// JS API
 	extern int jsAudioInit();
 	extern int jsAudioDecode(const char* file_path, const void* data, int size);
@@ -123,10 +129,10 @@ extern "C"
 	{
 	}
 
-	// Bug:5724. There seems to be a race condition bug with the callback system.
-	// Our workaround is to take ownership of the platform notifier and delete when the event is destroyed.
+	// The event owns its notifier; it is deleted after the scheduler has dispatched the event
 	SDLmixerSoundCompletionEvent::~SDLmixerSoundCompletionEvent()
 	{
+		Rtt_DELETE(platformALmixerPlaybackFinishedCallback);
 	}
 
 	SDLmixerSoundCompletionEvent::SDLmixerSoundCompletionEvent(int which_channel, unsigned int al_source, int almixer_data, bool finished_naturally, PlatformSDLmixerPlaybackFinishedCallback* callback_notifier) :
@@ -442,20 +448,19 @@ extern "C"
 			// There's always a notifier attached, but we only dispatch if a listener is attached
 			// NOTE: if we need to dispatch, we transfer ownership so that Lua-related data can
 			// be freed on the Lua thread.
-			if (notifier->HasListener())
+			lua_State *L = notifier->HasListener() ? notifier->GetLuaState() : NULL;
+			if (L)
 			{
-				lua_State *L = notifier->GetLuaState();
-				if (L)
-				{
-					// Ensure that the event is dispatched on the main thread
-					// TODO: ensure that ScheduleDispatch() is thread-safe.
-					SDLmixerSoundCompletionEvent *e = Rtt_NEW(LuaContext::GetRuntime(L)->GetAllocator(), SDLmixerSoundCompletionEvent);
+				// Ensure that the event is dispatched on the main thread
+				// TODO: ensure that ScheduleDispatch() is thread-safe.
+				SDLmixerSoundCompletionEvent *e = Rtt_NEW(LuaContext::GetRuntime(L)->GetAllocator(), SDLmixerSoundCompletionEvent);
 
-					// Bug 5724: In addition to setting all the callback properties, we pass the notifier in to transfer ownership.
-					// We expect when the event is fired and deleted, it will also delete the notifier with it.
-					e->SetProperties(which_channel, 0, 0, finished_naturally ? 1 : 0, notifier);
-					notifier->ScheduleDispatch(e);
-				}
+				e->SetProperties(which_channel, 0, 0, finished_naturally ? 1 : 0, notifier);
+				notifier->ScheduleDispatch(e);
+			}
+			else
+			{
+				Rtt_DELETE(notifier);
 			}
 		}
 	}
