@@ -284,6 +284,35 @@ class PendingFreeDrainTask : public Task
 		unsigned int fDrainToken;
 };
 
+#ifdef ALMIXER_MACOS
+static std::atomic<bool> sReleaseDeletedBuffersQueued( false );
+
+class ReleaseDeletedBuffersTask : public Task
+{
+	public:
+		virtual void operator()( Scheduler& sender );
+};
+
+static void
+AppendReleaseDeletedBuffers( Scheduler& scheduler )
+{
+	if ( ! sReleaseDeletedBuffersQueued.exchange( true ) )
+	{
+		scheduler.Append( Rtt_NEW( scheduler.GetOwner().Allocator(), ReleaseDeletedBuffersTask ) );
+	}
+}
+
+void
+ReleaseDeletedBuffersTask::operator()( Scheduler& sender )
+{
+	sReleaseDeletedBuffersQueued = false;
+	if ( ALmixer_ReleaseDeletedBuffers() )
+	{
+		AppendReleaseDeletedBuffers( sender );
+	}
+}
+#endif
+
 void
 PendingFreeDrainTask::operator()( Scheduler& sender )
 {
@@ -294,6 +323,9 @@ PendingFreeDrainTask::operator()( Scheduler& sender )
 	{
 		player->AppendPendingFreeDrain( sender, next_drain_token );
 	}
+#ifdef ALMIXER_MACOS
+	AppendReleaseDeletedBuffers( sender );
+#endif
 }
 
 static void
@@ -332,6 +364,9 @@ PlatformOpenALPlayer::RuntimeWillTerminate( const Runtime& sender )
 	}
 	Internal_ForceFreePendingData();
 	pendingFreeDrainQueued = false;
+#ifdef ALMIXER_MACOS
+	sReleaseDeletedBuffersQueued = false;
+#endif
 	ResetFocusState();
 }
 
@@ -759,6 +794,16 @@ PlatformOpenALPlayer::StopAndFreeData( ALmixer_Data* almixer_data )
 		}
 		AppendPendingFreeDrain( drain_token );
 	}
+#ifdef ALMIXER_MACOS
+	else
+	{
+		lua_State* L = ( NULL != notifier ) ? notifier->GetLuaState() : NULL;
+		if ( NULL != L )
+		{
+			AppendReleaseDeletedBuffers( LuaContext::GetRuntime( L )->GetScheduler() );
+		}
+	}
+#endif
 	return status;
 }
 
