@@ -82,7 +82,12 @@ IPhoneTimer::IsRunning() const
 bool
 IPhoneTimer::SupportsFrameRate( U8 fps ) const
 {
+#ifdef Rtt_MetalANGLE
 	return 120 == fps || Super::SupportsFrameRate( fps );
+#else
+	// GLKit presents at 60 whatever it is asked, and unevenly when asked for 120
+	return Super::SupportsFrameRate( fps );
+#endif
 }
 
 // ----------------------------------------------------------------------------
