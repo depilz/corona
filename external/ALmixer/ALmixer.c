@@ -274,6 +274,11 @@ static ALuint s_stagingSize = 0;
 
 static LinkedList* s_listOfALmixerData = NULL;
 
+static ALuint* s_releasedBufferIds = NULL;
+static ALuint s_releasedBufferIdsCapacity = 0;
+static ALuint s_numReleasedBufferIds = 0;
+static ALuint s_numAgedBufferIds = 0;
+
 /* Special stuff for iOS interruption handling */
 ALboolean g_inInterruption = AL_FALSE;
 static ALCcontext* s_interruptionContext = NULL;
@@ -460,7 +465,7 @@ static ALboolean Internal_IsUpdateThreadIdle(void)
 {
 	ALboolean is_idle;
 	SDL_LockMutex(s_simpleLock);
-	is_idle = (0 == Is_Playing_global) && (AL_TRUE == g_StreamThreadEnabled);
+	is_idle = (0 == Is_Playing_global) && (0 == s_numReleasedBufferIds) && (AL_TRUE == g_StreamThreadEnabled);
 	SDL_UnlockMutex(s_simpleLock);
 	return is_idle;
 }
@@ -551,10 +556,18 @@ static const ALushort SIGN_TYPE_8_BIT_FORMAT = AUDIO_S8;
  */
 typedef struct ALmixer_Buffer_Map ALmixer_Buffer_Map;
 
+typedef enum ALmixer_DataKind
+{
+	ALMIXER_DATA_KIND_PLAIN = 0,
+	ALMIXER_DATA_KIND_COMPRESSED,
+	ALMIXER_DATA_KIND_CHILD
+} ALmixer_DataKind;
+
 
 struct ALmixer_Data
 {
 	ALboolean decoded_all; /* dictates different behaviors */
+	ALubyte kind; /* A compressed parent never holds PCM; each play builds its own child from its bytes. */
 	ALint total_time; /* total playing time of sample (msec), obsolete now that we pushed our changes to SDL_sound */
 	
 	ALuint in_use; /* needed to prevent sharing for streams */
@@ -598,6 +611,24 @@ struct ALmixer_Data
 		
 	
 };
+
+typedef struct ALmixer_CompressedData
+{
+	ALmixer_Data data;
+	struct ALmixer_RWBytes* bytes;
+	Sound_AudioInfo info;
+	char ext[16];
+} ALmixer_CompressedData;
+
+typedef struct ALmixer_ChildData
+{
+	ALmixer_Data data;
+	ALmixer_CompressedData* parent;
+	ALuint buffer_id;
+	ALboolean pending;
+	ALboolean paused;
+	ALuint seek_msec;
+} ALmixer_ChildData;
 
 /* A loop seam, seek or rewind starts a segment; the queue holds at most max_queue_buffers (default 12) of them unplayed. */
 #define ALMIXER_POSITION_SEGMENTS 16
@@ -1046,6 +1077,100 @@ static void Restore_Channel_Properties(ALint channel)
 	}
 }
 
+static void Release_Buffer_Id(ALuint buffer_id)
+{
+	if(s_numReleasedBufferIds == s_releasedBufferIdsCapacity)
+	{
+		ALuint capacity = (0 == s_releasedBufferIdsCapacity) ? 8 : (2 * s_releasedBufferIdsCapacity);
+		ALuint* ids = (ALuint*)realloc(s_releasedBufferIds, capacity * sizeof(ALuint));
+		if(NULL == ids)
+		{
+			_alDeleteBuffers(1, &buffer_id);
+			return;
+		}
+		s_releasedBufferIds = ids;
+		s_releasedBufferIdsCapacity = capacity;
+	}
+	s_releasedBufferIds[s_numReleasedBufferIds] = buffer_id;
+	s_numReleasedBufferIds++;
+}
+
+static ALuint Take_Released_Buffer_Id(void)
+{
+	if(0 == s_numReleasedBufferIds)
+	{
+		return 0;
+	}
+	s_numReleasedBufferIds--;
+	if(s_numAgedBufferIds > s_numReleasedBufferIds)
+	{
+		s_numAgedBufferIds = s_numReleasedBufferIds;
+	}
+	return s_releasedBufferIds[s_numReleasedBufferIds];
+}
+
+static void Delete_Aged_Buffer_Ids(void)
+{
+	ALuint i;
+	if(0 == s_numReleasedBufferIds)
+	{
+		return;
+	}
+	for(i=0; i<s_numAgedBufferIds; i++)
+	{
+		_alDeleteBuffers(1, &s_releasedBufferIds[i]);
+	}
+	alGetError();
+	s_numReleasedBufferIds -= s_numAgedBufferIds;
+	memmove(s_releasedBufferIds, s_releasedBufferIds + s_numAgedBufferIds, s_numReleasedBufferIds * sizeof(ALuint));
+	s_numAgedBufferIds = s_numReleasedBufferIds;
+}
+
+static void Free_Released_Buffer_Ids(void)
+{
+	s_numAgedBufferIds = s_numReleasedBufferIds;
+	Delete_Aged_Buffer_Ids();
+	free(s_releasedBufferIds);
+	s_releasedBufferIds = NULL;
+	s_releasedBufferIdsCapacity = 0;
+}
+
+static void Free_Child_Data(ALmixer_ChildData* child)
+{
+	child->parent->data.in_use--;
+	if(0 != child->buffer_id)
+	{
+		Release_Buffer_Id(child->buffer_id);
+	}
+	free(child);
+}
+
+static ALboolean Is_Pending_Play(ALint channel)
+{
+	ALmixer_Data* data = ALmixer_Channel_List[channel].almixer_data;
+	return (NULL != data) && (ALMIXER_DATA_KIND_CHILD == data->kind) && ((ALmixer_ChildData*)data)->pending;
+}
+
+static ALmixer_ChildData* Pending_Child(ALint channel)
+{
+	return (ALmixer_ChildData*)ALmixer_Channel_List[channel].almixer_data;
+}
+
+static ALboolean Is_Pending_Paused(ALint channel)
+{
+	return Is_Pending_Play(channel) && Pending_Child(channel)->paused;
+}
+
+static ALmixer_CompressedData* Compressed_Parent(ALmixer_Data* data)
+{
+	return (ALMIXER_DATA_KIND_CHILD == data->kind) ? ((ALmixer_ChildData*)data)->parent : (ALmixer_CompressedData*)data;
+}
+
+static ALmixer_Data* Loaded_Data(ALmixer_Data* data)
+{
+	return ((NULL != data) && (ALMIXER_DATA_KIND_CHILD == data->kind)) ? &((ALmixer_ChildData*)data)->parent->data : data;
+}
+
 /* Quick helper function to clean up a channel 
  * after it's done playing */
 static void Clean_Channel(ALint channel)
@@ -1094,6 +1219,10 @@ static void Clean_Channel(ALint channel)
 		if(ALmixer_Channel_List[channel].almixer_data->in_use > 0)
 		{
 			ALmixer_Channel_List[channel].almixer_data->in_use--;
+		}
+		if(ALMIXER_DATA_KIND_CHILD == ALmixer_Channel_List[channel].almixer_data->kind)
+		{
+			Free_Child_Data((ALmixer_ChildData*)ALmixer_Channel_List[channel].almixer_data);
 		}
 	}
 	/* Needed to determine if rewind is needed, can't reset */
@@ -1236,6 +1365,10 @@ static ALint Channel_Position_Msec(ALint channel)
 	ALint offset;
 	ALuint played;
 	ALuint i;
+	if(Is_Pending_Play(channel))
+	{
+		return 0;
+	}
 	if(data->decoded_all)
 	{
 		ALfloat seconds;
@@ -1306,7 +1439,11 @@ static ALboolean Is_Channel_In_Use(ALint channel)
 static ALboolean Is_Mono_Data(ALmixer_Data* data)
 {
 	ALint channels = 0;
-	if(data->decoded_all)
+	if(ALMIXER_DATA_KIND_PLAIN != data->kind)
+	{
+		channels = Compressed_Parent(data)->info.channels;
+	}
+	else if(data->decoded_all)
 	{
 		alGetBufferi(data->buffer[0], AL_CHANNELS, &channels);
 		if(alGetError() != AL_NO_ERROR)
@@ -1876,7 +2013,7 @@ static void Invoke_Channel_Done_Callback(ALint which_channel, ALboolean did_fini
 	{
 		return;
 	}
-	Channel_Done_Callback(which_channel, ALmixer_Channel_List[which_channel].alsource, ALmixer_Channel_List[which_channel].almixer_data, did_finish_naturally, Channel_Done_Callback_Userdata);
+	Channel_Done_Callback(which_channel, ALmixer_Channel_List[which_channel].alsource, Loaded_Data(ALmixer_Channel_List[which_channel].almixer_data), did_finish_naturally, Channel_Done_Callback_Userdata);
 }
 
 static ALint LookUpBuffer(ALuint buffer, ALmixer_Buffer_Map* buffer_map_list, ALuint num_items_in_list)
@@ -3241,6 +3378,71 @@ static ALboolean Internal_RewindData(ALmixer_Data* data)
 
 
 
+static ALboolean Play_Child_Source(ALint channel)
+{
+	struct ALmixer_Channel* entry = &ALmixer_Channel_List[channel];
+	ALmixer_ChildData* child = Pending_Child(channel);
+	ALuint now = ALmixer_GetTicks();
+	ALenum error;
+	alGetError();
+	child->pending = AL_FALSE;
+	entry->start_time = now;
+	entry->fade_start_time = now;
+	if(0 != child->seek_msec)
+	{
+		alSourcef(entry->alsource, AL_SEC_OFFSET, child->seek_msec / 1000.0f);
+	}
+	alSourcePlay(entry->alsource);
+	if((error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("Play failed: %s", alGetString(error));
+		return AL_FALSE;
+	}
+	return AL_TRUE;
+}
+
+static void End_Failed_Start(ALint channel)
+{
+	fprintf(stderr, "ALmixer: a compressed sound could not start: %s\n", ALmixer_GetError());
+	Internal_HaltChannel(channel, AL_FALSE);
+}
+
+static ALint Pause_Pending_Play(ALint channel)
+{
+	if(Pending_Child(channel)->paused)
+	{
+		return 0;
+	}
+	Pending_Child(channel)->paused = AL_TRUE;
+	return 1;
+}
+
+static ALint Resume_Pending_Play(ALint channel)
+{
+	ALmixer_ChildData* child = Pending_Child(channel);
+	if(AL_FALSE == child->paused)
+	{
+		return 0;
+	}
+	child->paused = AL_FALSE;
+	if( (0 != child->buffer_id) && (AL_FALSE == Play_Child_Source(channel)) )
+	{
+		End_Failed_Start(channel);
+	}
+	return 1;
+}
+
+static ALboolean Seek_Pending_Play(ALint channel, ALuint msec)
+{
+	if(msec >= (ALuint)Pending_Child(channel)->data.total_time)
+	{
+		ALmixer_SetError("Internal_SeekChannel: %u ms is past the end of channel %d", msec, channel);
+		return AL_FALSE;
+	}
+	Pending_Child(channel)->seek_msec = msec;
+	return AL_TRUE;
+}
+
 static ALint Internal_RewindChannel(ALint channel)
 {
 	ALint retval = 0;
@@ -3265,8 +3467,13 @@ static ALint Internal_RewindChannel(ALint channel)
 	/* If the user specified a specific channel */
 	if(channel >= 0)
 	{
+		if(Is_Pending_Play(channel))
+		{
+			Pending_Child(channel)->seek_msec = 0;
+			running_count = 1;
+		}
 		/* only need to process channel if in use */
-		if(ALmixer_Channel_List[channel].channel_in_use)
+		else if(ALmixer_Channel_List[channel].channel_in_use)
 		{
 			running_count = 1;
 			/* What should I do? Do I just rewind the channel
@@ -3342,8 +3549,13 @@ static ALint Internal_RewindChannel(ALint channel)
 		ALint i;
 		for(i=0; i<Number_of_Channels_global; i++)
 		{
+			if(Is_Pending_Play(i))
+			{
+				Pending_Child(i)->seek_msec = 0;
+				running_count++;
+			}
 			/* only need to process channel if in use */
-			if(ALmixer_Channel_List[i].channel_in_use)
+			else if(ALmixer_Channel_List[i].channel_in_use)
 			{
 				running_count++;
 				/* What should I do? Do I just rewind the channel
@@ -3446,6 +3658,33 @@ static ALint Internal_RewindSource(ALuint source)
 
 
 
+
+static ALint Claim_Pending_Play(ALint channel)
+{
+	ALmixer_CompressedData* parent = (ALmixer_CompressedData*)ALmixer_Channel_List[channel].almixer_data;
+	ALmixer_ChildData* child = (ALmixer_ChildData*)calloc(1, sizeof(ALmixer_ChildData));
+	if(NULL == child)
+	{
+		ALmixer_SetError("Out of memory");
+		Clean_Channel(channel);
+		return -1;
+	}
+	child->data.kind = ALMIXER_DATA_KIND_CHILD;
+	child->data.decoded_all = AL_TRUE;
+	child->data.in_use = 1;
+	child->data.total_time = parent->data.total_time;
+	child->data.total_bytes = parent->data.total_bytes;
+	child->data.loaded_bytes = parent->data.total_bytes;
+	child->data.buffer = &child->buffer_id;
+	child->parent = parent;
+	child->pending = AL_TRUE;
+	ALmixer_Channel_List[channel].almixer_data = &child->data;
+	Is_Playing_global++;
+#ifdef ENABLE_ALMIXER_THREADS
+	Internal_WakeUpdateThread();
+#endif
+	return channel;
+}
 
 static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint loops, ALint ticks)
 {
@@ -3612,6 +3851,11 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 		alSourcei(ALmixer_Channel_List[channel].alsource, AL_LOOPING, AL_TRUE);
 	}
 #endif
+
+	if(ALMIXER_DATA_KIND_COMPRESSED == data->kind)
+	{
+		return Claim_Pending_Play(channel);
+	}
 
 	/* Should I start playing here or pass the buck to update? */
 	/* Unlike SDL_SoundMixer, I think I'll do it here because
@@ -3916,8 +4160,12 @@ static ALint Internal_PauseChannel(ALint channel)
 	/* If the user specified a specific channel */
 	if(channel >= 0)
 	{
+		if(Is_Pending_Play(channel))
+		{
+			counter = Pause_Pending_Play(channel);
+		}
 		/* only need to process channel if in use */
-		if(ALmixer_Channel_List[channel].channel_in_use)
+		else if(ALmixer_Channel_List[channel].channel_in_use)
 		{
 			/* We don't want to repause if already
 			 * paused because the fadeout/expire
@@ -3996,8 +4244,12 @@ static ALint Internal_PauseChannel(ALint channel)
 		ALint i;
 		for(i=0; i<Number_of_Channels_global; i++)
 		{
+			if(Is_Pending_Play(i))
+			{
+				counter += Pause_Pending_Play(i);
+			}
 			/* only need to process channel if in use */
-			if(ALmixer_Channel_List[i].channel_in_use)
+			else if(ALmixer_Channel_List[i].channel_in_use)
 			{
 				/* We don't want to repause if already
 				 * paused because the fadeout/expire
@@ -4122,8 +4374,12 @@ static ALint Internal_ResumeChannel(ALint channel)
 	/* If the user specified a specific channel */
 	if(channel >= 0)
 	{
+		if(Is_Pending_Play(channel))
+		{
+			counter = Resume_Pending_Play(channel);
+		}
 		/* only need to process channel if in use */
-		if(ALmixer_Channel_List[channel].channel_in_use)
+		else if(ALmixer_Channel_List[channel].channel_in_use)
 		{
 			alGetSourcei(
 				ALmixer_Channel_List[channel].alsource,
@@ -4177,8 +4433,12 @@ static ALint Internal_ResumeChannel(ALint channel)
 		ALint i;
 		for(i=0; i<Number_of_Channels_global; i++)
 		{
+			if(Is_Pending_Play(i))
+			{
+				counter += Resume_Pending_Play(i);
+			}
 			/* only need to process channel if in use */
-			if(ALmixer_Channel_List[i].channel_in_use)
+			else if(ALmixer_Channel_List[i].channel_in_use)
 			{
 				alGetSourcei(
 					ALmixer_Channel_List[i].alsource,
@@ -4390,8 +4650,16 @@ static ALint Internal_SeekChannel(ALint channel, ALuint msec)
 	/* If the user specified a specific channel */
 	if(channel >= 0)
 	{
+		if(Is_Pending_Play(channel))
+		{
+			if(AL_FALSE == Seek_Pending_Play(channel, msec))
+			{
+				retval = -1;
+			}
+			running_count = 1;
+		}
 		/* only need to process channel if in use */
-		if(ALmixer_Channel_List[channel].channel_in_use)
+		else if(ALmixer_Channel_List[channel].channel_in_use)
 		{
 			
 			/* What should I do? Do I just rewind the channel
@@ -4465,8 +4733,16 @@ static ALint Internal_SeekChannel(ALint channel, ALuint msec)
 
 		for(i=0; i<Number_of_Channels_global; i++)
 		{
+			if(Is_Pending_Play(i))
+			{
+				if(AL_FALSE == Seek_Pending_Play(i, msec))
+				{
+					retval = -1;
+				}
+				running_count++;
+			}
 			/* only need to process channel if in use */
-			if(ALmixer_Channel_List[i].channel_in_use)
+			else if(ALmixer_Channel_List[i].channel_in_use)
 			{
 				/* What should I do? Do I just rewind the channel
 				 * or also rewind the data? Since the data is
@@ -5753,7 +6029,7 @@ static ALint Internal_PlayingChannel(ALint channel)
 				ALmixer_Channel_List[channel].alsource,
 				AL_SOURCE_STATE, &state
 			);
-			if(AL_PLAYING == state)
+			if((AL_PLAYING == state) || (Is_Pending_Play(channel) && !Is_Pending_Paused(channel)))
 			{
 				return 1;
 			}
@@ -5770,7 +6046,7 @@ static ALint Internal_PlayingChannel(ALint channel)
 				ALmixer_Channel_List[i].alsource,
 				AL_SOURCE_STATE, &state
 			);
-			if(AL_PLAYING == state)
+			if((AL_PLAYING == state) || (Is_Pending_Play(i) && !Is_Pending_Paused(i)))
 			{
 				counter++;
 			}
@@ -5819,7 +6095,7 @@ static ALint Internal_PausedChannel(ALint channel)
 				ALmixer_Channel_List[channel].alsource,
 				AL_SOURCE_STATE, &state
 			);
-			if(AL_PAUSED == state)
+			if((AL_PAUSED == state) || Is_Pending_Paused(channel))
 			{
 				return 1;
 			}
@@ -5836,7 +6112,7 @@ static ALint Internal_PausedChannel(ALint channel)
 				ALmixer_Channel_List[i].alsource,
 				AL_SOURCE_STATE, &state
 			);
-			if(AL_PAUSED == state)
+			if((AL_PAUSED == state) || Is_Pending_Paused(i))
 			{
 				counter++;
 			}
@@ -5932,6 +6208,12 @@ static void Internal_FreeData(ALmixer_Data* data)
 		_free(data->buffer);
 		data->buffer = NULL;
 	}
+#ifdef ALMIXER_COMPILE_WITHOUT_SDL
+	if(ALMIXER_DATA_KIND_COMPRESSED == data->kind)
+	{
+		ALmixer_RWBytesRelease(((ALmixer_CompressedData*)data)->bytes);
+	}
+#endif
 
 	LinkedList_Remove(s_listOfALmixerData,
 		LinkedList_Find(s_listOfALmixerData, data, NULL)
@@ -5945,6 +6227,10 @@ static void Internal_FreeData(ALmixer_Data* data)
 
 
 				
+#ifdef ALMIXER_COMPILE_WITHOUT_SDL
+static void Start_Pending_Play(ALint channel);
+#endif
+
 /* Private function for Updating ALmixer.
  * This is a very big and ugly function.
  * It should return the number of buffers that were 
@@ -5987,6 +6273,8 @@ static ALint Update_ALmixer(void* data)
 #endif
 		return 0;
 	}
+
+	Delete_Aged_Buffer_Ids();
 	
 	/* Check the quick flag to see if anything needs updating */
 	/* If anything is playing, then we have to do work */
@@ -6021,6 +6309,17 @@ static ALint Update_ALmixer(void* data)
 			 * and do the appropriate things
 			 */
 			ALuint current_time = ALmixer_GetTicks();
+
+#ifdef ALMIXER_COMPILE_WITHOUT_SDL
+			if(Is_Pending_Play(i))
+			{
+				if(0 == Pending_Child(i)->buffer_id)
+				{
+					Start_Pending_Play(i);
+				}
+				continue;
+			}
+#endif
 
 			/* Check to see if we need to halt due to Timed play */
 			if(ALmixer_Channel_List[i].expire_ticks != -1) 
@@ -8850,6 +9149,7 @@ void ALmixer_Quit()
 	{
 		_alDeleteSources(1, &ALmixer_Channel_List[i].alsource);
 	}
+	Free_Released_Buffer_Ids();
 	/* Delete all the channels */
 	_free(ALmixer_Channel_List);
 	_free(Source_Map_List);
@@ -9157,6 +9457,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 
 	/* Flag the data to note that it is not in use */
 	ret_data->in_use = 0;
+	ret_data->kind = ALMIXER_DATA_KIND_PLAIN;
 
 	/* Initialize remaining flags */
 	ret_data->total_time = -1;
@@ -9944,6 +10245,215 @@ ALmixer_Data* ALmixer_LoadSample_RAW(const char* filename, ALmixer_AudioInfo* de
 		return NULL;
 	}
 	return( DoLoad(sample, buffersize, decode_mode_is_predecoded, max_queue_buffers, num_startup_buffers, suggested_number_of_buffers_to_queue_per_update_pass, access_data));
+}
+
+
+#ifdef ALMIXER_COMPILE_WITHOUT_SDL
+static ALmixer_RWBytes* Read_Whole_File(const char* filename)
+{
+	ALmixer_RWops* rwops = ALmixer_RWFromFile(filename, "rb");
+	ALmixer_RWBytes* bytes = NULL;
+	void* buffer = NULL;
+	long size;
+	if(NULL == rwops)
+	{
+		return NULL;
+	}
+	size = ALmixer_RWseek(rwops, 0, SEEK_END);
+	if( (size > 0) && (0 == ALmixer_RWseek(rwops, 0, SEEK_SET)) )
+	{
+		buffer = malloc((size_t)size);
+	}
+	if( (NULL != buffer) && ((size_t)size == ALmixer_RWread(rwops, buffer, 1, (size_t)size)) )
+	{
+		bytes = ALmixer_RWBytesCreate(buffer, (size_t)size);
+	}
+	if(NULL == bytes)
+	{
+		_free(buffer);
+	}
+	rwops->close(rwops);
+	return bytes;
+}
+
+static ALuint Decode_Whole_Sample(Sound_Sample* sample)
+{
+	ALuint bytes_decoded;
+#ifndef ALMIXER_DISABLE_PREDECODED_PRECOMPUTE_BUFFER_SIZE_OPTIMIZATION
+	ptrdiff_t sound_duration = Sound_GetDuration(sample);
+	if( (sound_duration > 0)
+		&& (0 == Sound_SetBufferSize(sample, Compute_Total_Bytes_With_Frame_Padding(&sample->desired, (ALuint)sound_duration))) )
+	{
+		ALmixer_SetError("Sound_SetBufferSize: %s", Sound_GetError());
+		return 0;
+	}
+#endif
+	bytes_decoded = (ALuint)Sound_DecodeAll(sample);
+	if(sample->flags & SOUND_SAMPLEFLAG_ERROR)
+	{
+		ALmixer_SetError("Sound_DecodeAll: %s", Sound_GetError());
+		return 0;
+	}
+	if(0 == bytes_decoded)
+	{
+		ALmixer_SetError("File has no data");
+	}
+	return bytes_decoded;
+}
+
+static Sound_Sample* Open_Compressed_Sample(ALmixer_RWops* rwops, const char* ext)
+{
+	Sound_AudioInfo target;
+	Sound_Sample* sample;
+	if(NULL == rwops)
+	{
+		ALmixer_SetError("Out of memory");
+		return NULL;
+	}
+	target.channels = 0;
+	target.rate = 0;
+	target.format = AUDIO_S16SYS;
+	sample = SoundDecoder_NewPrivateSample(rwops, ext, &target, ALMIXER_DEFAULT_PREDECODED_BUFFERSIZE, SOUND_DECODER_HINT_WHOLE_FILE);
+	if(NULL == sample)
+	{
+		ALmixer_SetError("Sound_NewSample: %s", Sound_GetError());
+	}
+	return sample;
+}
+
+static ALboolean Measure_Compressed_Data(ALmixer_CompressedData* compressed)
+{
+	ALenum format;
+	ALuint bytes_decoded = 0;
+	Sound_Sample* sample = Open_Compressed_Sample(ALmixer_RWFromBytes(compressed->bytes), compressed->ext);
+	if(NULL == sample)
+	{
+		return AL_FALSE;
+	}
+	format = TranslateFormat(&sample->desired);
+	if( (0 == format) || ((ALenum)-1 == format) )
+	{
+		ALmixer_SetError("Cannot play given audio format (channels=%d, rate=%d) on this platform", sample->desired.channels, sample->desired.rate);
+	}
+	else
+	{
+		bytes_decoded = Decode_Whole_Sample(sample);
+	}
+	if(bytes_decoded > 0)
+	{
+		compressed->info = sample->desired;
+		compressed->data.total_bytes = bytes_decoded;
+		compressed->data.total_time = Compute_Total_Time(&sample->desired, bytes_decoded);
+	}
+	SoundDecoder_FreePrivateSample(sample);
+	return (bytes_decoded > 0) ? AL_TRUE : AL_FALSE;
+}
+
+static ALboolean Start_Child_Source(ALint channel, Sound_Sample* sample, ALuint bytes_decoded)
+{
+	struct ALmixer_Channel* entry = &ALmixer_Channel_List[channel];
+	ALmixer_ChildData* child = (ALmixer_ChildData*)entry->almixer_data;
+	ALenum error;
+	alGetError();
+	child->buffer_id = Take_Released_Buffer_Id();
+	if(0 == child->buffer_id)
+	{
+		_alGenBuffers(1, &child->buffer_id);
+	}
+	alBufferData(child->buffer_id, TranslateFormat(&sample->desired), sample->buffer, bytes_decoded, sample->desired.rate);
+	alSourcei(entry->alsource, AL_BUFFER, child->buffer_id);
+	if((error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("Could not bind data to source: %s", alGetString(error));
+		return AL_FALSE;
+	}
+	return (AL_TRUE == child->paused) || (AL_TRUE == Play_Child_Source(channel));
+}
+
+static void Start_Or_End_Pending_Play(ALint channel, Sound_Sample* sample, ALuint bytes_decoded)
+{
+	if( (0 == bytes_decoded) || (AL_FALSE == Start_Child_Source(channel, sample, bytes_decoded)) )
+	{
+		End_Failed_Start(channel);
+	}
+}
+
+static void Start_Pending_Play(ALint channel)
+{
+	ALmixer_Data* data = ALmixer_Channel_List[channel].almixer_data;
+	ALuint generation = ALmixer_Channel_List[channel].generation;
+	ALmixer_CompressedData* parent = ((ALmixer_ChildData*)data)->parent;
+	ALmixer_RWops* rwops = ALmixer_RWFromBytes(parent->bytes);
+	Sound_Sample* sample;
+	ALuint bytes_decoded = 0;
+	char ext[sizeof(parent->ext)];
+	memcpy(ext, parent->ext, sizeof(ext));
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	sample = Open_Compressed_Sample(rwops, ext);
+	if(NULL != sample)
+	{
+		bytes_decoded = Decode_Whole_Sample(sample);
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	if( (AL_FALSE == g_inInterruption)
+		&& (channel < Number_of_Channels_global)
+		&& (ALmixer_Channel_List[channel].almixer_data == data)
+		&& (ALmixer_Channel_List[channel].generation == generation) )
+	{
+		Start_Or_End_Pending_Play(channel, sample, bytes_decoded);
+	}
+	SoundDecoder_FreePrivateSample(sample);
+}
+#endif
+
+ALmixer_Data* ALmixer_LoadCompressed(const char* filename)
+{
+#ifdef ALMIXER_COMPILE_WITHOUT_SDL
+	ALmixer_CompressedData* ret_data;
+	const char* ext = (NULL == filename) ? NULL : strrchr(filename, '.');
+
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return NULL;
+	}
+	if( (NULL == ext) || (strlen(ext + 1) >= sizeof(ret_data->ext)) )
+	{
+		ALmixer_SetError("ALmixer_LoadCompressed: no usable file extension");
+		return NULL;
+	}
+	ret_data = (ALmixer_CompressedData*)calloc(1, sizeof(ALmixer_CompressedData));
+	if(NULL == ret_data)
+	{
+		ALmixer_SetError("ALmixer_LoadCompressed: Out of memory");
+		return NULL;
+	}
+	memcpy(ret_data->ext, ext + 1, strlen(ext + 1) + 1);
+	ret_data->bytes = Read_Whole_File(filename);
+	if(NULL == ret_data->bytes)
+	{
+		ALmixer_SetError("ALmixer_LoadCompressed: cannot read %s", filename);
+		_free(ret_data);
+		return NULL;
+	}
+	if(AL_FALSE == Measure_Compressed_Data(ret_data))
+	{
+		ALmixer_RWBytesRelease(ret_data->bytes);
+		_free(ret_data);
+		return NULL;
+	}
+	ret_data->data.kind = ALMIXER_DATA_KIND_COMPRESSED;
+	ret_data->data.decoded_all = AL_TRUE;
+	LinkedList_PushBack(s_listOfALmixerData, &ret_data->data);
+	return &ret_data->data;
+#else
+	(void)filename;
+	ALmixer_SetError("ALmixer_LoadCompressed: not supported in this build");
+	return NULL;
+#endif
 }
 
 

@@ -843,6 +843,8 @@ ALmixer_Data* ALmixer_LoadAll_RAW(const char* file_name, ALmixer_AudioInfo* desi
 #define ALmixer_LoadAll_RAW(file_name, desired_format, access_data) ALmixer_LoadSample_RAW(file_name, desired_format, ALMIXER_DEFAULT_PREDECODED_BUFFERSIZE, AL_TRUE, 0, 0, 0, access_data)
 #endif
 
+extern ALMIXER_DECLSPEC ALmixer_Data * ALMIXER_CALL ALmixer_LoadCompressed(const char* file_name);
+
 /**
  * Frees an ALmixer_Data.
  * Releases the memory associated with a ALmixer_Data. Use this when you are done playing the audio sample

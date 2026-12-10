@@ -109,6 +109,11 @@ extern "C" {
 	/* Read-mode ALmixer_RWFromFile asks this opener first; NULL (the default) restores plain fopen. */
 	extern ALMIXER_RWOPS_DECLSPEC void ALMIXER_RWOPS_CALL ALmixer_SetRWFileOpener(ALmixer_RWFileOpener opener);
 
+	typedef struct ALmixer_RWBytes ALmixer_RWBytes;
+	extern ALMIXER_RWOPS_DECLSPEC ALmixer_RWBytes* ALMIXER_RWOPS_CALL ALmixer_RWBytesCreate(void* data, size_t size);
+	extern ALMIXER_RWOPS_DECLSPEC void ALMIXER_RWOPS_CALL ALmixer_RWBytesRelease(ALmixer_RWBytes* bytes);
+	extern ALMIXER_RWOPS_DECLSPEC ALmixer_RWops* ALMIXER_RWOPS_CALL ALmixer_RWFromBytes(ALmixer_RWBytes* bytes);
+
 #define ALmixer_RWseek(rwops, offset, whence) (rwops)->seek(rwops, offset, whence)
 #define ALmixer_RWtell(rwops) (rwops)->seek(rwops, 0, SEEK_CUR)
 #define ALmixer_RWread(rwops, ptr, size, nitems) (rwops)->read(rwops, ptr, size, nitems)
