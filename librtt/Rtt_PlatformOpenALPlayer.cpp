@@ -1166,6 +1166,39 @@ PlatformOpenALPlayer::GetMinVolumeChannel(  int which_channel ) const
 	return ALmixer_GetMinVolumeChannel( which_channel );
 }
 
+static_assert( AudioGroups::kMaxGroups == ALMIXER_MAX_GROUPS, "audio group cap differs from ALmixer's" );
+static_assert( AudioGroups::kMaxDuckRules == ALMIXER_MAX_DUCK_RULES, "duck rule cap differs from ALmixer's" );
+
+bool
+PlatformOpenALPlayer::SetGroupVolume( int group, float new_volume )
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	return ALmixer_SetGroupVolume( group, new_volume );
+}
+
+float
+PlatformOpenALPlayer::GetGroupVolume( int group ) const
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	return ALmixer_GetGroupVolume( group );
+}
+
+bool
+PlatformOpenALPlayer::SetDucking( int target, int by, float level, unsigned int attack_ms, unsigned int release_ms )
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	return ALmixer_SetDucking( target, by, level, attack_ms, release_ms );
+}
+
 bool 
 PlatformOpenALPlayer::SetMasterVolume( float new_volume )
 {
