@@ -612,6 +612,24 @@ PlatformOpenALPlayer::PlayChannelTimed( int which_channel, ALmixer_Data* almixer
 	return selected_channel;
 }
 
+int
+PlatformOpenALPlayer::PlayChannelTimedWithOptions( int which_channel, ALmixer_Data* almixer_data, int number_of_loops, int number_of_milliseconds, const ALmixer_PlayOptions* options )
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	int selected_channel = ALmixer_PlayChannelTimedWithOptions(which_channel, almixer_data, number_of_loops, number_of_milliseconds, options);
+#if defined( Rtt_DEBUG ) || defined( Rtt_AUTHORING_SIMULATOR )
+	if ( selected_channel < 0 )
+	{
+		Internal_WarnIfNoFreeChannel(mapOfLoadedDataToFileNames, almixer_data, which_channel);
+	}
+#endif
+
+	return selected_channel;
+}
+
 int 
 PlatformOpenALPlayer::PauseChannel( int which_channel )
 {
@@ -892,6 +910,24 @@ PlatformOpenALPlayer::FadeInChannelTimed( int which_channel, ALmixer_Data* almix
 	return selected_channel;
 }
 	
+int
+PlatformOpenALPlayer::FadeInChannelTimedWithOptions( int which_channel, ALmixer_Data* almixer_data, int number_of_loops, unsigned int fade_ticks, unsigned int expire_ticks, const ALmixer_PlayOptions* options )
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	int selected_channel = ALmixer_FadeInChannelTimedWithOptions(which_channel, almixer_data, number_of_loops, fade_ticks, expire_ticks, options);
+#if defined( Rtt_DEBUG ) || defined( Rtt_AUTHORING_SIMULATOR )
+	if ( selected_channel < 0 )
+	{
+		Internal_WarnIfNoFreeChannel(mapOfLoadedDataToFileNames, almixer_data, which_channel);
+	}
+#endif
+
+	return selected_channel;
+}
+	
 int 
 PlatformOpenALPlayer::FadeOutChannel( int which_channel, unsigned int fade_ticks )
 {
@@ -930,6 +966,56 @@ PlatformOpenALPlayer::GetVolumeChannel(  int which_channel ) const
 		InitializeOpenALPlayer();
 	}
 	return ALmixer_GetVolumeChannel( which_channel );
+}
+
+bool
+PlatformOpenALPlayer::SetPitchChannel( int which_channel, float new_pitch )
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	return ALmixer_SetPitchChannel( which_channel, new_pitch );
+}
+
+float
+PlatformOpenALPlayer::GetPitchChannel( int which_channel ) const
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	return ALmixer_GetPitchChannel( which_channel );
+}
+
+bool
+PlatformOpenALPlayer::SetPanChannel( int which_channel, float new_pan )
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	return ALmixer_SetPanChannel( which_channel, new_pan );
+}
+
+float
+PlatformOpenALPlayer::GetPanChannel( int which_channel ) const
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	return ALmixer_GetPanChannel( which_channel );
+}
+
+int
+PlatformOpenALPlayer::GetPositionChannel( int which_channel ) const
+{
+	if( ! IsInitialized() )
+	{
+		InitializeOpenALPlayer();
+	}
+	return ALmixer_GetPositionChannel( which_channel );
 }
 	
 bool 

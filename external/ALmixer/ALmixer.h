@@ -1049,6 +1049,31 @@ extern ALMIXER_DECLSPEC ALint ALMIXER_CALL ALmixer_FindFreeChannel(ALint start_c
  */
 extern ALMIXER_DECLSPEC ALint ALMIXER_CALL ALmixer_PlayChannelTimed(ALint which_channel, ALmixer_Data* almixer_data, ALint number_of_loops, ALint number_of_milliseconds);
 
+/** The lowest pitch the pitch options and ALmixer_SetPitchChannel write; lower values are clamped to it. */
+#define ALMIXER_MIN_PITCH 0.5f
+/** The highest pitch the pitch options and ALmixer_SetPitchChannel write; higher values are clamped to it. */
+#define ALMIXER_MAX_PITCH 2.0f
+
+/**
+ * Per-play options for ALmixer_PlayChannelTimedWithOptions and ALmixer_FadeInChannelTimedWithOptions.
+ * A field is written only when its has_ flag is AL_TRUE; a value written is undone when the channel's play ends.
+ */
+typedef struct ALmixer_PlayOptions
+{
+	ALboolean has_pitch;
+	ALfloat pitch; /**< AL_PITCH, clamped to [ALMIXER_MIN_PITCH, ALMIXER_MAX_PITCH]; NaN writes nothing. */
+	ALboolean has_pan;
+	ALfloat pan; /**< -1 left, 0 centre, 1 right, clamped; mono sounds only, otherwise skipped; NaN writes nothing. */
+} ALmixer_PlayOptions;
+
+/**
+ * The same as ALmixer_PlayChannelTimed, and writes the given options on the channel before it starts playing.
+ * The source's prior AL_PITCH, or AL_SOURCE_RELATIVE and AL_POSITION, are restored when the channel's play ends.
+ * @param options The options to write, or NULL to play exactly as ALmixer_PlayChannelTimed.
+ * @see ALmixer_PlayChannelTimed, ALmixer_PlayOptions.
+ */
+extern ALMIXER_DECLSPEC ALint ALMIXER_CALL ALmixer_PlayChannelTimedWithOptions(ALint which_channel, ALmixer_Data* almixer_data, ALint number_of_loops, ALint number_of_milliseconds, const ALmixer_PlayOptions* options);
+
 #ifdef DOXYGEN_ONLY
 /**
  * The same as ALmixer_PlayChannelTimed, but the sound is played without time limits.
@@ -1242,6 +1267,13 @@ extern ALMIXER_DECLSPEC ALint ALMIXER_CALL ALmixer_ExpireSource(ALuint al_source
  */
 extern ALMIXER_DECLSPEC ALint ALMIXER_CALL ALmixer_FadeInChannelTimed(ALint which_channel, ALmixer_Data* almixer_data, ALint number_of_loops, ALuint fade_ticks, ALint expire_ticks);
 
+/**
+ * The same as ALmixer_FadeInChannelTimed, and writes the given options on the channel before it starts playing.
+ * @param options The options to write, or NULL to play exactly as ALmixer_FadeInChannelTimed.
+ * @see ALmixer_FadeInChannelTimed, ALmixer_PlayChannelTimedWithOptions.
+ */
+extern ALMIXER_DECLSPEC ALint ALMIXER_CALL ALmixer_FadeInChannelTimedWithOptions(ALint which_channel, ALmixer_Data* almixer_data, ALint number_of_loops, ALuint fade_ticks, ALint expire_ticks, const ALmixer_PlayOptions* options);
+
 #ifdef DOXYGEN_ONLY
 /**
  * The same as ALmixer_FadeInChannelTimed, but the sound is played without time limits.
@@ -1342,6 +1374,49 @@ extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetVolumeSource(ALuint al
  * @return Returns the volume for the specified channel, or the average set volume for all channels, or -1.0 on error.
  */
 extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetVolumeChannel(ALint which_channel);
+
+/**
+ * Sets the playback rate of the sound playing on a channel via AL_PITCH, clamped to [ALMIXER_MIN_PITCH, ALMIXER_MAX_PITCH].
+ * The source's prior AL_PITCH is restored when the channel's play ends.
+ * @param which_channel The channel (no -1 for all channels).
+ * @param pitch The rate: 1.0 is normal, 0.5 half speed, 2.0 double speed. NaN writes nothing.
+ * @return AL_TRUE on success, AL_FALSE on a free or invalid channel, NaN, an error or during an interruption.
+ */
+extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetPitchChannel(ALint which_channel, ALfloat pitch);
+
+/**
+ * Gets a channel's source AL_PITCH (values written straight to the source show too).
+ * @return The pitch, or -1.0 on an invalid channel, an error or during an interruption.
+ */
+extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetPitchChannel(ALint which_channel);
+
+/**
+ * Pans the mono sound playing on a channel: AL_SOURCE_RELATIVE true and AL_POSITION on the unit circle in front
+ * of the listener. The source's prior values are restored when the channel's play ends.
+ * @param which_channel The channel (no -1 for all channels).
+ * @param pan -1 left, 0 centre, 1 right, clamped. NaN writes nothing.
+ * @return AL_TRUE on success, AL_FALSE on a free or invalid channel, a sound that is not mono, NaN, an error or
+ * during an interruption.
+ */
+extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetPanChannel(ALint which_channel, ALfloat pan);
+
+/**
+ * Gets the pan set on the channel's current play through ALmixer_SetPanChannel or the pan play option.
+ * @return The pan, or 0 when none was set on the current play.
+ */
+extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetPanChannel(ALint which_channel);
+
+/**
+ * Gets the play position of the sound on a channel in milliseconds of sound time (not wall time, so it runs at the
+ * channel's pitch) within the current repetition: the unit ALmixer_SeekChannel takes.
+ * A whole-file sound reads AL_SEC_OFFSET. A stream counts the frames it has played since the play started where its
+ * decoder stood (where a halt left it, or the target of a seek while idle), and follows the queued audio: after a seek
+ * or rewind of a playing stream the reading runs on through the audio queued before it, then jumps to the target.
+ * @param which_channel The channel (no -1 for all channels).
+ * @return The position, 0 on a free channel, the position at the pause on a paused channel; -1 on an invalid channel,
+ * an error or during an interruption.
+ */
+extern ALMIXER_DECLSPEC ALint ALMIXER_CALL ALmixer_GetPositionChannel(ALint which_channel);
 
 /**
  * Gets the volume via the AL_GAIN source property.
