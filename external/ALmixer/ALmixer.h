@@ -369,6 +369,8 @@ extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_InitContext(ALuint playba
  */
 extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_InitMixer(ALuint num_sources);
 
+extern ALMIXER_DECLSPEC void ALMIXER_CALL ALmixer_SetIdlePauseDelay(ALuint milliseconds);
+
 /**
  * (EXPERIMENTAL) Call to notify ALmixer that your device needs to handle an interruption.
  * (EXPERIMENTAL) For devices like iOS that need special handling for interruption events like phone calls and alarms,
