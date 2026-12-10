@@ -82,6 +82,7 @@ public class JavaToNativeShim {
     private static native void nativeOrientationChanged( long bridgeAddress, int newOrientation, int oldOrientation );
     private static native void nativeResizeEvent( long bridgeAddress );
     private static native void nativeFoldEvent( long bridgeAddress, int state, int orientation, boolean hasBounds, float x, float y, float width, float height );
+    private static native void nativeAudioFocusChanged( long bridgeAddress, int action );
     private static native void nativeAlertCallback( long bridgeAddress, int buttonIndex, boolean cancelled );
     private static native void nativeSoundEndCallback( long bridgeAddress, long id );
     private static native void nativeVideoEndCallback( long bridgeAddress, long id );
@@ -551,6 +552,14 @@ public class JavaToNativeShim {
 			return;
 		}
 		nativeFoldEvent(runtime.getJavaToNativeBridgeAddress(), state, orientation, hasBounds, x, y, width, height);
+	}
+
+	/** Pauses, ducks or resumes the audio.* sounds for a change of audio focus. The action is an AudioFocusTask ACTION_* value. */
+	public static void audioFocusChanged( CoronaRuntime runtime, int action ) {
+		if (runtime == null || runtime.wasDisposed()) {
+			return;
+		}
+		nativeAudioFocusChanged(runtime.getJavaToNativeBridgeAddress(), action);
 	}
 
 	public static void alertCallback( CoronaRuntime runtime, int buttonIndex, boolean cancelled ) {

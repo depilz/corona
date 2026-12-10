@@ -25,6 +25,7 @@
 #include "librtt/Rtt_Runtime.h"	
 #include "librtt/Rtt_Event.h"
 #include "librtt/Rtt_MPlatformDevice.h"
+#include "librtt/Rtt_PlatformOpenALPlayer.h"
 #include "librtt/Rtt_DeviceOrientation.h"
 #include "librtt/Rtt_LuaContext.h"
 #include "librtt/Rtt_LuaResource.h"
@@ -1150,6 +1151,35 @@ JavaToNativeBridge::FoldEvent(int state, int orientation, bool hasBounds, float 
 		event.SetBounds( x, y, width, height );
 	}
 	fRuntime->DispatchEvent( event );
+}
+
+void
+JavaToNativeBridge::AudioFocusChanged( int action )
+{
+	NativeTrace trace( "JavaToNativeBridge::AudioFocusChanged" );
+
+	Rtt::PlatformOpenALPlayer *player = Rtt::PlatformOpenALPlayer::SharedInstance();
+	if ( NULL == fRuntime || NULL == player )
+	{
+		return;
+	}
+
+	switch ( action )
+	{
+		case 1:
+			player->PauseForFocusLoss();
+			break;
+		case 2:
+			player->DuckForFocusLoss();
+			break;
+		case 3:
+			// Each is a no-op when the loss did not apply it.
+			player->ResumeForFocusGain();
+			player->RestoreFromFocusDuck();
+			break;
+		default:
+			break;
+	}
 }
 
 void

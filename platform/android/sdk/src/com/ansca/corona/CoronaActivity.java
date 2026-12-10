@@ -56,6 +56,7 @@ public class CoronaActivity extends Activity {
 	private android.database.ContentObserver fAutoRotateObserver = null;
 	private DisplayCutout fDisplayCutout = null;
 	private FoldStateMonitor fFoldStateMonitor = null;
+	private AudioFocusMonitor fAudioFocusMonitor = null;
 	private Integer fNavigationBarColor = null;
 
 	private Controller fController;
@@ -210,6 +211,7 @@ public class CoronaActivity extends Activity {
 		// Fetch this activity's meta-data from the manifest.
 		boolean isKeyboardAppPanningEnabled = false, wantsDepthBuffer = false, wantsStencilBuffer = false;
 		boolean edgeToEdge = false;
+		Object audioFocusMode = null;
 		try {
 			android.content.pm.ApplicationInfo applicationInfo;
 			applicationInfo = getPackageManager().getApplicationInfo(
@@ -217,6 +219,7 @@ public class CoronaActivity extends Activity {
 			if (applicationInfo != null && applicationInfo.metaData != null) {
 				wantsDepthBuffer = applicationInfo.metaData.getBoolean( "wantsDepthBuffer" );
 				wantsStencilBuffer = applicationInfo.metaData.getBoolean( "wantsStencilBuffer" );
+				audioFocusMode = applicationInfo.metaData.get( "audioFocus" );
 			}
 			android.content.pm.ActivityInfo activityInfo;
 			activityInfo = getPackageManager().getActivityInfo(
@@ -333,6 +336,9 @@ public class CoronaActivity extends Activity {
 
 		// Watch the posture of foldable devices for the Lua "fold" event and system.getInfo("foldState").
 		fFoldStateMonitor = new FoldStateMonitor(this);
+
+		// Hold audio focus while the runtime runs, only when build.settings sets android.audioFocus.
+		fAudioFocusMonitor = AudioFocusMonitor.create(this, audioFocusMode);
 
 		// Validate the "AndroidManifest.xml" file and display an error if anything is misconfigured.
 		try {
@@ -2092,6 +2098,11 @@ public class CoronaActivity extends Activity {
 		// Start/resume the Corona runtime.
 		fController.start();
 
+		// Request audio focus after the runtime resumes, so a loss learned now is applied to the resumed runtime.
+		if (fAudioFocusMonitor != null) {
+			fAudioFocusMonitor.requestFocus();
+		}
+
 		// Start/resume the GLSurfaceView.
 		if (myGLView != null) {
 			myGLView.onResumeCoronaRuntime();
@@ -2119,6 +2130,11 @@ public class CoronaActivity extends Activity {
 		else {
 			Log.i("Corona", "ERROR: CoronaActivity.requestSuspendCoronaRuntime(): " +
 					"Can't suspend the CoronaRuntime because our Controller died!");
+		}
+
+		// Give up audio focus while suspended.
+		if (fAudioFocusMonitor != null) {
+			fAudioFocusMonitor.abandonFocus();
 		}
 
 		// Suspend the runtime's GLSurfaceView.

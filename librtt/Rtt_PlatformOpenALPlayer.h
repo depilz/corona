@@ -21,6 +21,7 @@
 #include "Rtt_Event.h"
 
 #include <atomic>
+#include <vector>
 
 // ----------------------------------------------------------------------------
 
@@ -198,10 +199,21 @@ class PlatformOpenALPlayer
 		virtual void EndInterruption();
 		virtual bool IsInInterruption() const;
 	
+		// Audio focus (runtime thread only). A focus pause pauses the playing channels and records them;
+		// every audio.* call keeps working meanwhile, and the gain resumes only the recorded channels.
+		virtual void PauseForFocusLoss();
+		virtual void ResumeForFocusGain();
+		virtual void DuckForFocusLoss();
+		virtual void RestoreFromFocusDuck();
+		// Called by every play, pause, resume or stop; a negative channel drops every channel.
+		virtual void DropChannelFromFocusRecord( int which_channel );
+
 	protected:
 		// Helper functions to save/restore playing state for interruptions
 		void PauseChannelsForInterruption();
 		void ResumeChannelsForInterruption();
+		unsigned int CountFocusChannels() const;
+		void ResetFocusState();
 	
 	public:	
 		virtual void NotificationCallback( int which_channel, unsigned int al_source, ALmixer_Data* almixer_data, bool finished_naturally);
@@ -211,6 +223,7 @@ class PlatformOpenALPlayer
 		
 		static const unsigned int kOpenALPlayerMaxNumberOfSources = 32;
 		static const unsigned int kIdlePauseSilenceMilliseconds = 10000;
+		static const float kFocusDuckFactor;
 		int/*PlatformALmixerPlaybackFinishedCallback* */arrayOfChannelToLuaCallbacks[kOpenALPlayerMaxNumberOfSources];
 		//const ResourceHandle<lua_State>& resourceHandle;
 		bool isInitialized;
@@ -220,6 +233,12 @@ class PlatformOpenALPlayer
 		LuaHashMap* mapOfLoadedDataToReferenceCountNumber;
 		// Currently using true/false to denote was playing, but might want to change to hold all OpenAL states
 		int arrayOfChannelStatesForInterruption[kOpenALPlayerMaxNumberOfSources];
+
+		bool isPausedForFocus;
+		std::vector<int> channelsPausedForFocus;
+		// 1.0 unless ducked; while ducked the master gain is appMasterVolume * focusDuckFactor.
+		float focusDuckFactor;
+		float appMasterVolume;
 
 	
 	
