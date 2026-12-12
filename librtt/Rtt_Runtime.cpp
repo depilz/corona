@@ -930,6 +930,7 @@ Runtime::ReadConfig( lua_State *L )
 	
 #ifdef Rtt_USE_ALMIXER
 	lua_getfield( L, -1, "audioPlayFrequency" );
+	PlatformOpenALPlayer::SetFrequencyConfigured( ! lua_isnil( L, -1 ) );
 	int frequency = (int) lua_tointeger( L, -1 );
 	PlatformOpenALPlayer::SetFrequency( frequency );
 	lua_pop( L, 1 );
