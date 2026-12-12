@@ -108,6 +108,7 @@ class PlatformOpenALPlayer
 		static PlatformOpenALPlayer* SharedInstance();
 		static void SetFrequency( unsigned int play_frequency );
 		static void SetIdlePauseEnabled( bool enabled );
+		static void SetFrequencyConfigured( bool configured );
 		static void SetMaxSources( unsigned int max_sources );
 
 		bool IsInitialized() const;
