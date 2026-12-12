@@ -6,16 +6,8 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
     <TargetName>OpenAL32</TargetName>
+    <TargetExt>.dll</TargetExt>
     <OutDir>$(SolutionDir)Bin\Corona\</OutDir>
   </PropertyGroup>
-  <ItemDefinitionGroup>
-    <ClCompile>
-      <PreprocessorDefinitions>AL_BUILD_LIBRARY;WIN32;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir);..\..\..\external\openal-soft-1.12.854\OpenAL32\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
-    <Link>
-      <AdditionalDependencies>Winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
-    </Link>
-  </ItemDefinitionGroup>
   <ItemGroup />
 </Project>
