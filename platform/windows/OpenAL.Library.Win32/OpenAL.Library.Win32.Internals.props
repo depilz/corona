@@ -9,5 +9,10 @@
     <TargetExt>.dll</TargetExt>
     <OutDir>$(SolutionDir)Bin\Corona\</OutDir>
   </PropertyGroup>
+  <ItemDefinitionGroup>
+    <PostBuildEvent>
+      <Command>copy "$(ProjectDir)alsoft.ini" "$(OutDir)" /Y</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
   <ItemGroup />
 </Project>
