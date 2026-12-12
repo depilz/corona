@@ -3,6 +3,10 @@ cmake_minimum_required(VERSION 3.4.1)
 project("CoronaAAR")
 
 add_definitions( -DNDEBUG -DANDROID_NDK -DRtt_ANDROID_ENV )
+# No fused multiply-add contraction in any native target, so floating-point results match the NDK r18 builds.
+add_compile_options(-ffp-contract=off)
+# No _FORTIFY_SOURCE from the NDK toolchain, so native targets compile without fortified libc calls, as with NDK r18.
+add_compile_options(-U_FORTIFY_SOURCE)
 
 get_filename_component(CORONA_ROOT "${CMAKE_SOURCE_DIR}/../../.." ABSOLUTE)
 

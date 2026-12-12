@@ -77,9 +77,9 @@ static int MPG123_init(void);
 static void MPG123_quit(void);
 static int MPG123_open(Sound_Sample *sample, const char *ext);
 static void MPG123_close(Sound_Sample *sample);
-static Uint32 MPG123_read(Sound_Sample *sample);
+static size_t MPG123_read(Sound_Sample *sample);
 static int MPG123_rewind(Sound_Sample *sample);
-static int MPG123_seek(Sound_Sample *sample, Uint32 ms);
+static int MPG123_seek(Sound_Sample *sample, size_t ms);
 
 /* !!! FIXME: MPEG and MPG extensions? */
 static const char *extensions_mpg123[] = { "MP3", NULL };
@@ -396,7 +396,7 @@ static int ends_inside_frame(mpg123_handle *mp, SDL_RWops *rw)
 } /* ends_inside_frame */
 
 
-static Uint32 MPG123_read(Sound_Sample *sample)
+static size_t MPG123_read(Sound_Sample *sample)
 {
     Sound_SampleInternal *internal = (Sound_SampleInternal *) sample->opaque;
     mpg123_t *mp = ((mpg123_t *) internal->decoder_private);
@@ -431,7 +431,7 @@ static int MPG123_rewind(Sound_Sample *sample)
 } /* MPG123_rewind */
 
 
-static int MPG123_seek(Sound_Sample *sample, Uint32 ms)
+static int MPG123_seek(Sound_Sample *sample, size_t ms)
 {
     Sound_SampleInternal *internal = (Sound_SampleInternal *) sample->opaque;
     mpg123_t *mp = ((mpg123_t *) internal->decoder_private);

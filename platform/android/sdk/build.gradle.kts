@@ -6,11 +6,11 @@ val buildDirectory = layout.buildDirectory.asFile.get()
 
 android {
     namespace = "com.ansca.corona"
-    ndkVersion = "18.1.5063045"
+    ndkVersion = "30.0.16248370"
     compileSdk = 36
 
     defaultConfig {
-        minSdk = 15
+        minSdk = 21
         version = 1
     }
     sourceSets["main"].manifest.srcFile(file("AndroidManifest-New.xml"))
