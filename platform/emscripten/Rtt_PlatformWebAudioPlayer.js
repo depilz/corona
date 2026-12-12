@@ -15,6 +15,7 @@ var audioLibrary =
 	$audioCtx: null,
 	$audioReservedChannels: 0,
 	$audioSounds: [],		// loaded sounds
+	$audioSoundEvents: [],
 	$audioChannels: [],
 	$audioContextResumed: false,
 	$audioMaxGroups: 16,  // as Rtt::AudioGroups::kMaxGroups
@@ -234,10 +235,11 @@ var audioLibrary =
 						}
 					}
 
+					var soundID = ch.fSoundID;
 					var notifier = ch.fLuaCallback;
 					ch.fLuaCallback = null;
 					ch.clear();
-					_jsOnSoundEnded(ch.fChannel, notifier, true);
+					ch.notifyEnded(notifier, true, soundID);
 				}
 
 				// Start playback with the same schedule delay
@@ -286,6 +288,23 @@ var audioLibrary =
 				if (--audioGroups[group].channels == 0) {
 					audioUpdateDuckGoalsBy(group);
 				}
+			}
+		}
+
+		this.stopAndNotify = function () {
+			var soundID = this.fSoundID;
+			var notifier = this.fLuaCallback;
+			this.fLuaCallback = null;  // null the notifier before clear() so it is handed off, not released
+			this.stopSound();
+			this.clear();
+			if (notifier) {
+				this.notifyEnded(notifier, false, soundID);
+			}
+		}
+
+		this.notifyEnded = function (notifier, completed, soundID) {
+			if (_jsOnSoundEnded(this.fChannel, notifier, completed, soundID)) {
+				audioSoundEvents[soundID] = (audioSoundEvents[soundID] || 0) + 1;
 			}
 		}
 
@@ -794,13 +813,11 @@ var audioLibrary =
 		if (channel == -1) {
 			// Stop all unreserved channels only
 			for (var i = audioReservedChannels; i < audioChannels.length; i++) {
-				audioChannels[i].stopSound();
-				audioChannels[i].clear();
+				audioChannels[i].stopAndNotify();
 			}
 		} else {
 			if (channel >= 0 && channel < audioChannels.length) {
-				audioChannels[channel].stopSound();
-				audioChannels[channel].clear();
+				audioChannels[channel].stopAndNotify();
 			}
 		}
 		return true;
@@ -944,34 +961,43 @@ var audioLibrary =
 			// Only the last dispose of a sound frees it
 			var snd = audioSounds[soundID];
 			if (snd) {
+				if (snd.refs == 0) {
+					return;
+				}
 				snd.refs = Math.max(0, snd.refs - 1);
 				if (snd.refs > 0) {
 					return;
 				}
+				snd.buffer = null;
+				snd.file_path = null;
+				snd.duration = 0;
 			}
 
-			// Check if any channel is actively playing this sound
-			var activeChannels = [];
-			for (var i = 0; i < audioChannels.length; i++) {
-				if (audioChannels[i].fSoundID == soundID && audioChannels[i].getSource() != null) {
-					activeChannels.push(i);
-				}
-			}
-			
-			// If sound is playing, refuse to dispose
-			if (activeChannels.length > 0) {
-				console.log('WARNING: Cannot dispose soundID', soundID, '- still playing on channels:', activeChannels);
-				return;
-			}
-
-			// Safe to dispose - stop and clear all channels using this sound
 			for (var i = 0; i < audioChannels.length; i++) {
 				if (audioChannels[i].fSoundID == soundID) {
-					audioChannels[i].stopSound();
-					audioChannels[i].clear();
+					if (snd) {
+						audioChannels[i].stopAndNotify();
+					} else {
+						audioChannels[i].stopSound();
+						audioChannels[i].clear();
+					}
 				}
 			}
-			
+
+			// a disposed slot stays non-null until its completion events are destroyed, so no load reuses the number
+			if (!audioSoundEvents[soundID]) {
+				audioSounds[soundID] = null;
+			}
+		}
+	},
+
+	jsAudioSoundEventDone: function (soundID) {
+		if (--audioSoundEvents[soundID] > 0) {
+			return;
+		}
+		audioSoundEvents[soundID] = 0;
+		var snd = audioSounds[soundID];
+		if (snd && snd.refs == 0) {
 			audioSounds[soundID] = null;
 		}
 	},
@@ -1101,6 +1127,7 @@ autoAddDeps(audioLibrary, '$clamp');
 autoAddDeps(audioLibrary, '$audioReservedChannels');
 autoAddDeps(audioLibrary, '$audioCtx');
 autoAddDeps(audioLibrary, '$audioSounds');
+autoAddDeps(audioLibrary, '$audioSoundEvents');
 autoAddDeps(audioLibrary, '$audioChannel');
 autoAddDeps(audioLibrary, '$audioChannels');
 autoAddDeps(audioLibrary, '$audioContextResumed');
