@@ -1769,6 +1769,21 @@ namespace
 			///  <para>Set to zero if there are no decoded bytes remaining or no bytes have been decoded.</para>
 			/// </summary>
 			size_t fLastDecodedBytesRemaining;
+
+			/// <summary>
+			///  <para>Set true when the constructor already read the first sample (AAC sources only).</para>
+			///  <para>
+			///   The next ReadUsing() call then uses that read's result, "fPendingReadResult" and
+			///   "fPendingReadStatusFlags" with the sample held in "fLastDecodedSamplePointer", instead of reading.
+			///  </para>
+			/// </summary>
+			bool fHasPendingRead;
+
+			/// <summary>The HRESULT returned by the constructor's first-sample read.</summary>
+			HRESULT fPendingReadResult;
+
+			/// <summary>The status flags returned by the constructor's first-sample read.</summary>
+			DWORD fPendingReadStatusFlags;
 	};
 
 	MFDecoder::MFDecoder(Sound_Sample* samplePointer)
@@ -1777,7 +1792,10 @@ namespace
 		fReaderPointer(nullptr),
 		fOutputMediaTypePointer(nullptr),
 		fLastDecodedSamplePointer(nullptr),
-		fLastDecodedBytesRemaining(0)
+		fLastDecodedBytesRemaining(0),
+		fHasPendingRead(false),
+		fPendingReadResult(S_OK),
+		fPendingReadStatusFlags(0)
 	{
 		// Validate argument.
 		if (!samplePointer)
@@ -1845,6 +1863,44 @@ namespace
 		// Ensure the first audio stream is still selected.
 		// Microsoft's examples threaten that it can change after doing the above.
 		result = fReaderPointer->SetStreamSelection(MF_SOURCE_READER_FIRST_AUDIO_STREAM, TRUE);
+
+		// Microsoft's AAC decoder can announce a PCM format at first (such as twice the rate in stereo for AAC at
+		// 24 kHz or less, in case of SBR/PS) and correct it with the first decoded sample. The format is reported
+		// to ALmixer only once, so for AAC sources read the first sample now and take the corrected format.
+		// The read's whole result is kept for the first ReadUsing() call, which uses it instead of reading.
+		bool isAacSource = false;
+		IMFMediaType* nativeMediaTypePointer = nullptr;
+		result = fReaderPointer->GetNativeMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, &nativeMediaTypePointer);
+		if (SUCCEEDED(result) && nativeMediaTypePointer)
+		{
+			GUID nativeSubtype = GUID_NULL;
+			if (SUCCEEDED(nativeMediaTypePointer->GetGUID(MF_MT_SUBTYPE, &nativeSubtype)))
+			{
+				isAacSource = (nativeSubtype == MFAudioFormat_AAC);
+			}
+		}
+		if (nativeMediaTypePointer)
+		{
+			nativeMediaTypePointer->Release();
+		}
+		if (isAacSource)
+		{
+			fPendingReadResult = fReaderPointer->ReadSample(
+					MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, nullptr, &fPendingReadStatusFlags,
+					nullptr, &fLastDecodedSamplePointer);
+			fHasPendingRead = true;
+			if (SUCCEEDED(fPendingReadResult) && !(fPendingReadStatusFlags & MF_SOURCE_READERF_ERROR) &&
+			    (fPendingReadStatusFlags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED))
+			{
+				IMFMediaType* currentMediaTypePointer = nullptr;
+				result = fReaderPointer->GetCurrentMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM, &currentMediaTypePointer);
+				if (SUCCEEDED(result) && currentMediaTypePointer)
+				{
+					fOutputMediaTypePointer->Release();
+					fOutputMediaTypePointer = currentMediaTypePointer;
+				}
+			}
+		}
 	}
 
 	MFDecoder::~MFDecoder()
@@ -1855,6 +1911,7 @@ namespace
 			fLastDecodedSamplePointer = nullptr;
 			fLastDecodedBytesRemaining = 0;
 		}
+		fHasPendingRead = false;
 		if (fOutputMediaTypePointer)
 		{
 			fOutputMediaTypePointer->Release();
@@ -1950,11 +2007,22 @@ namespace
 		{
 			// Decode the next batch of audio data if we do not have any remaining from the last call.
 			DWORD statusFlags = 0;
-			if (!fLastDecodedSamplePointer)
+			if (fHasPendingRead || !fLastDecodedSamplePointer)
 			{
-				HRESULT result = fReaderPointer->ReadSample(
+				HRESULT result;
+				if (fHasPendingRead)
+				{
+					// Use the read the constructor already made, as if it was made here.
+					fHasPendingRead = false;
+					result = fPendingReadResult;
+					statusFlags = fPendingReadStatusFlags;
+				}
+				else
+				{
+					result = fReaderPointer->ReadSample(
 							MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, nullptr, &statusFlags,
 							nullptr, &fLastDecodedSamplePointer);
+				}
 				if (FAILED(result) || (statusFlags & MF_SOURCE_READERF_ERROR))
 				{
 					samplePointer->flags |= SOUND_SAMPLEFLAG_ERROR;
@@ -2018,12 +2086,14 @@ namespace
 		}
 
 		// Clear any remaining decoded audio data so that it won't be copied into the next ReadUsing() method call.
+		// This includes the constructor's first-sample read, so a stale end of stream is never replayed.
 		if (fLastDecodedSamplePointer)
 		{
 			fLastDecodedSamplePointer->Release();
 			fLastDecodedSamplePointer = nullptr;
 			fLastDecodedBytesRemaining = 0;
 		}
+		fHasPendingRead = false;
 
 		// Return true to indicate that we've successfully seeked to the given position.
 		return true;
