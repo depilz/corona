@@ -48,6 +48,10 @@
 		#include <OpenAL/MacOSX_OALExtensions.h>
 	#endif
 */
+	/* iOS: halts and volumes asked during an interruption are recorded and applied when it ends. */
+	#if (TARGET_OS_IOS == 1) && !defined(ALMIXER_RECORD_INTERRUPTION_CALLS)
+		#define ALMIXER_RECORD_INTERRUPTION_CALLS
+	#endif
 #endif
 
 /* For malloc, bsearch, qsort */
@@ -301,6 +305,47 @@ static ALuint s_pendingFreeClock = 0;
 /* Special stuff for iOS interruption handling */
 ALboolean g_inInterruption = AL_FALSE;
 static ALCcontext* s_interruptionContext = NULL;
+
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+typedef struct ALmixer_InterruptionChannel
+{
+	ALfloat volume;
+	ALboolean volume_set;
+	ALboolean halt_pending;
+	ALfloat pitch;
+	ALboolean pitch_set;
+	ALfloat pan;
+	ALboolean pan_set;
+	ALboolean mono; /* the channel's sound at the begin is mono, so it can be panned */
+} ALmixer_InterruptionChannel;
+typedef struct ALmixer_InterruptionRecord
+{
+	ALfloat master_volume;
+	ALboolean master_volume_set;
+	ALboolean groups_set; /* a group volume changed; the group table itself is updated at the call */
+	ALmixer_InterruptionChannel channels[];
+} ALmixer_InterruptionRecord;
+/* Halts, volumes, pitches and pans asked during an interruption (values start as the channels' at its begin); applied by
+ * ALmixer_EndInterruption. */
+static ALmixer_InterruptionRecord* s_interruptionRecord = NULL;
+#endif
+
+/* With the record, the guarded calls that record test the flag under the lock; without a record they fail as before. */
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	#define INTERRUPTION_REJECTS_BEFORE_LOCK() AL_FALSE
+	#define INTERRUPTION_REJECTS_UNDER_LOCK() ((AL_TRUE == g_inInterruption) && (NULL == s_interruptionRecord))
+#else
+	#define INTERRUPTION_REJECTS_BEFORE_LOCK() (AL_TRUE == g_inInterruption)
+	#define INTERRUPTION_REJECTS_UNDER_LOCK() AL_FALSE
+#endif
+/* Begin and end change the flag under the lock, and the end halts the held-back frees (and applies the record) under it. */
+#if defined(ENABLE_ALMIXER_THREADS)
+	#define LOCK_INTERRUPTION_WINDOW() SDL_LockMutex(s_simpleLock)
+	#define UNLOCK_INTERRUPTION_WINDOW() SDL_UnlockMutex(s_simpleLock)
+#else
+	#define LOCK_INTERRUPTION_WINDOW()
+	#define UNLOCK_INTERRUPTION_WINDOW()
+#endif
 
 #ifndef ALMIXER_COMPILE_WITHOUT_SDL
 
@@ -6535,12 +6580,10 @@ static ALint Halt_Data_Channels(ALmixer_Data* data, ALint* halted_channels)
 	return count;
 }
 
+/* Runs from ALmixer_EndInterruption, which holds s_simpleLock (in builds with ENABLE_ALMIXER_THREADS). */
 static void Halt_Held_Back_Frees(void)
 {
 	long i;
-#ifdef ENABLE_ALMIXER_THREADS
-	SDL_LockMutex(s_simpleLock);
-#endif
 	for(i=0; i<s_numPendingFrees; i++)
 	{
 		if(s_pendingFrees[i].held_back)
@@ -6550,9 +6593,6 @@ static void Halt_Held_Back_Frees(void)
 			Stamp_Pending_Free(&s_pendingFrees[i]);
 		}
 	}
-#ifdef ENABLE_ALMIXER_THREADS
-	SDL_UnlockMutex(s_simpleLock);
-#endif
 }
 
 
@@ -9264,6 +9304,242 @@ void ALmixer_SetIdlePauseDelay(ALuint milliseconds)
 	s_idlePauseDelayMilliseconds = milliseconds;
 }
 
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+/* Begin_Interruption_Record, Apply_Interruption_Record and the Record_ functions run with s_simpleLock held (in builds
+ * with ENABLE_ALMIXER_THREADS); Free_Interruption_Record also runs from ALmixer_Quit without it, after the mutex is destroyed.
+ */
+
+/* Allocates the record and reads every channel's gain and the listener gain; needs the context current. */
+static void Begin_Interruption_Record(void)
+{
+	ALint i;
+	s_interruptionRecord = (ALmixer_InterruptionRecord*)calloc(1, sizeof(ALmixer_InterruptionRecord) + Number_of_Channels_global * sizeof(ALmixer_InterruptionChannel));
+	if(NULL == s_interruptionRecord)
+	{
+		return;
+	}
+	for(i=0; i<Number_of_Channels_global; i++)
+	{
+		ALmixer_InterruptionChannel* entry = &s_interruptionRecord->channels[i];
+		Get_Own_Gain(i, &entry->volume);
+		alGetSourcef(ALmixer_Channel_List[i].alsource, AL_PITCH, &entry->pitch);
+		entry->pan = Internal_GetPanChannel(i);
+		entry->mono = ALmixer_Channel_List[i].channel_in_use && Is_Mono_Data(ALmixer_Channel_List[i].almixer_data);
+	}
+	alGetListenerf(AL_GAIN, &s_interruptionRecord->master_volume);
+}
+
+static void Free_Interruption_Record(void)
+{
+	free(s_interruptionRecord);
+	s_interruptionRecord = NULL;
+}
+
+/* Applies the recorded volumes, group gains, pitches and pans, then the halts (a halt leaves the source's gain, so a
+ * volume set on a stopped channel stays for its next play, and undoes a play's pitch and pan), and frees the record;
+ * needs the context current.
+ */
+static void Apply_Interruption_Record(void)
+{
+	ALint i;
+	if(NULL == s_interruptionRecord)
+	{
+		return;
+	}
+	for(i=0; i<Number_of_Channels_global; i++)
+	{
+		if(s_interruptionRecord->channels[i].volume_set)
+		{
+			Internal_SetVolumeChannel(i, s_interruptionRecord->channels[i].volume);
+		}
+	}
+	if(s_interruptionRecord->master_volume_set)
+	{
+		Internal_SetMasterVolume(s_interruptionRecord->master_volume);
+	}
+	for(i=0; i<Number_of_Channels_global; i++)
+	{
+		if(s_interruptionRecord->groups_set && (0 != ALmixer_Channel_List[i].group))
+		{
+			Set_Own_Gain(i, ALmixer_Channel_List[i].own_gain);
+		}
+		if(s_interruptionRecord->channels[i].pitch_set)
+		{
+			Internal_SetPitchChannel(i, s_interruptionRecord->channels[i].pitch);
+		}
+		if(s_interruptionRecord->channels[i].pan_set)
+		{
+			Internal_SetPanChannel(i, s_interruptionRecord->channels[i].pan);
+		}
+	}
+	for(i=0; i<Number_of_Channels_global; i++)
+	{
+		if(s_interruptionRecord->channels[i].halt_pending)
+		{
+			Internal_HaltChannel(i, AL_FALSE);
+		}
+	}
+	Free_Interruption_Record();
+}
+
+/* The channels a call names, as the Internal_ functions read it: the channel, or every channel when negative. */
+static void Named_Channels(ALint channel, ALint* first, ALint* end)
+{
+	*first = (channel >= 0) ? channel : 0;
+	*end = (channel >= 0) ? (channel + 1) : Number_of_Channels_global;
+}
+
+/* Marks the named channels in use and not yet marked; returns how many it marked, as a halt returns. */
+static ALint Record_HaltChannel(ALint channel)
+{
+	ALint i;
+	ALint end;
+	ALint counter = 0;
+	if( (NULL == s_interruptionRecord) || (channel >= Number_of_Channels_global) )
+	{
+		return -1;
+	}
+	for(Named_Channels(channel, &i, &end); i<end; i++)
+	{
+		if(ALmixer_Channel_List[i].channel_in_use && !s_interruptionRecord->channels[i].halt_pending)
+		{
+			s_interruptionRecord->channels[i].halt_pending = AL_TRUE;
+			counter++;
+		}
+	}
+	return counter;
+}
+
+/* Same channel check and clamp as Internal_SetVolumeChannel. */
+static ALboolean Record_SetVolumeChannel(ALint channel, ALfloat volume)
+{
+	ALint i;
+	ALint end;
+	if( (NULL == s_interruptionRecord) || (channel >= Number_of_Channels_global) )
+	{
+		return AL_FALSE;
+	}
+	if(volume < 0.0f)
+	{
+		volume = 0.0f;
+	}
+	else if(volume > 1.0f)
+	{
+		volume = 1.0f;
+	}
+	for(Named_Channels(channel, &i, &end); i<end; i++)
+	{
+		s_interruptionRecord->channels[i].volume = volume;
+		s_interruptionRecord->channels[i].volume_set = AL_TRUE;
+	}
+	return AL_TRUE;
+}
+
+/* The recorded volume; for a negative channel the average over every channel, as Internal_GetVolumeChannel. */
+static ALfloat Record_GetVolumeChannel(ALint channel)
+{
+	ALint i;
+	ALfloat running_total = 0.0f;
+	if( (NULL == s_interruptionRecord) || (channel >= Number_of_Channels_global) )
+	{
+		return -1.0f;
+	}
+	if(channel >= 0)
+	{
+		return s_interruptionRecord->channels[channel].volume;
+	}
+	if(0 == Number_of_Channels_global)
+	{
+		return -1.0f;
+	}
+	for(i=0; i<Number_of_Channels_global; i++)
+	{
+		running_total += s_interruptionRecord->channels[i].volume;
+	}
+	return running_total / Number_of_Channels_global;
+}
+
+/* A negative gain is refused, as OpenAL refuses a negative listener gain outside an interruption. */
+static ALboolean Record_SetMasterVolume(ALfloat volume)
+{
+	if( (NULL == s_interruptionRecord) || (volume < 0.0f) )
+	{
+		return AL_FALSE;
+	}
+	s_interruptionRecord->master_volume = volume;
+	s_interruptionRecord->master_volume_set = AL_TRUE;
+	return AL_TRUE;
+}
+
+static ALfloat Record_GetMasterVolume(void)
+{
+	if(NULL == s_interruptionRecord)
+	{
+		return -1.0f;
+	}
+	return s_interruptionRecord->master_volume;
+}
+
+/* Same refusals and clamp as Internal_SetPitchChannel. */
+static ALboolean Record_SetPitchChannel(ALint channel, ALfloat pitch)
+{
+	if( (NULL == s_interruptionRecord) || (AL_FALSE == Is_Channel_In_Use(channel)) || (pitch != pitch) )
+	{
+		return AL_FALSE;
+	}
+	if(pitch < ALMIXER_MIN_PITCH)
+	{
+		pitch = ALMIXER_MIN_PITCH;
+	}
+	else if(pitch > ALMIXER_MAX_PITCH)
+	{
+		pitch = ALMIXER_MAX_PITCH;
+	}
+	s_interruptionRecord->channels[channel].pitch = pitch;
+	s_interruptionRecord->channels[channel].pitch_set = AL_TRUE;
+	return AL_TRUE;
+}
+
+static ALfloat Record_GetPitchChannel(ALint channel)
+{
+	if( (NULL == s_interruptionRecord) || (channel < 0) || (channel >= Number_of_Channels_global) )
+	{
+		return -1.0f;
+	}
+	return s_interruptionRecord->channels[channel].pitch;
+}
+
+/* Same refusals and clamp as Internal_SetPanChannel, the sound's channel count read at the begin. */
+static ALboolean Record_SetPanChannel(ALint channel, ALfloat pan)
+{
+	if( (NULL == s_interruptionRecord) || (AL_FALSE == Is_Channel_In_Use(channel)) || (pan != pan)
+		|| (AL_FALSE == s_interruptionRecord->channels[channel].mono) )
+	{
+		return AL_FALSE;
+	}
+	if(pan < -1.0f)
+	{
+		pan = -1.0f;
+	}
+	else if(pan > 1.0f)
+	{
+		pan = 1.0f;
+	}
+	s_interruptionRecord->channels[channel].pan = pan;
+	s_interruptionRecord->channels[channel].pan_set = AL_TRUE;
+	return AL_TRUE;
+}
+
+static ALfloat Record_GetPanChannel(ALint channel)
+{
+	if( (NULL == s_interruptionRecord) || (channel < 0) || (channel >= Number_of_Channels_global) )
+	{
+		return 0.0f;
+	}
+	return s_interruptionRecord->channels[channel].pan;
+}
+#endif /* ALMIXER_RECORD_INTERRUPTION_CALLS */
+
 void ALmixer_BeginInterruption()
 {
 	if((AL_TRUE == g_inInterruption) || (AL_FALSE == ALmixer_Initialized))
@@ -9279,9 +9555,13 @@ void ALmixer_BeginInterruption()
 #endif
 
 
+	LOCK_INTERRUPTION_WINDOW();
 	s_interruptionContext = alcGetCurrentContext();
 	if(NULL != s_interruptionContext)
 	{
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+		Begin_Interruption_Record();
+#endif
         #if defined(__ANDROID__) && !defined(ALMIXER_USE_APPORTABLE_OPENAL_EXTENSIONS)
             ALCdevice * dev = alcGetContextsDevice(s_interruptionContext);
             if(NULL != dev)
@@ -9295,6 +9575,7 @@ void ALmixer_BeginInterruption()
 	}
 
 	g_inInterruption = AL_TRUE;
+	UNLOCK_INTERRUPTION_WINDOW();
 }
 
 void ALmixer_EndInterruption()
@@ -9340,9 +9621,16 @@ void ALmixer_EndInterruption()
 #endif
 
 
-	Halt_Held_Back_Frees();
 	ALmixer_ResumeUpdates();
+	LOCK_INTERRUPTION_WINDOW();
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	/* The restarted update thread waits on the lock until the recorded calls are applied. */
+	Apply_Interruption_Record();
+#endif
+	/* After the recorded halts: a channel they stopped is idle, so its onComplete runs once. */
+	Halt_Held_Back_Frees();
 	g_inInterruption = AL_FALSE;
+	UNLOCK_INTERRUPTION_WINDOW();
 }
 
 
@@ -9484,6 +9772,9 @@ void ALmixer_Quit()
 	free(s_stagingBuffer);
 	s_stagingBuffer = NULL;
 	s_stagingSize = 0;
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	Free_Interruption_Record();
+#endif
 	
 	/* Delete all the OpenAL sources */
 	for(i=0; i<Number_of_Channels_global; i++)
@@ -11149,14 +11440,23 @@ ALuint ALmixer_PlaySourceTimed(ALuint source, ALmixer_Data* data, ALint loops, A
 ALint ALmixer_HaltChannel(ALint channel)
 {
 	ALint retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return -1;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_HaltChannel(channel, AL_FALSE);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_HaltChannel(channel);
+	}
+	else
+#endif
+	{
+		retval = Internal_HaltChannel(channel, AL_FALSE);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -11486,14 +11786,23 @@ ALint ALmixer_FadeSource(ALuint source, ALuint ticks, ALfloat volume)
 ALboolean ALmixer_SetVolumeChannel(ALint channel, ALfloat volume)
 {
 	ALboolean retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return AL_FALSE;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_SetVolumeChannel(channel, volume);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_SetVolumeChannel(channel, volume);
+	}
+	else
+#endif
+	{
+		retval = Internal_SetVolumeChannel(channel, volume);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -11520,14 +11829,23 @@ ALboolean ALmixer_SetVolumeSource(ALuint source, ALfloat volume)
 ALfloat ALmixer_GetVolumeChannel(ALint channel)
 {
 	ALfloat retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return -1.0f;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_GetVolumeChannel(channel);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_GetVolumeChannel(channel);
+	}
+	else
+#endif
+	{
+		retval = Internal_GetVolumeChannel(channel);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -11537,14 +11855,23 @@ ALfloat ALmixer_GetVolumeChannel(ALint channel)
 ALboolean ALmixer_SetPitchChannel(ALint channel, ALfloat pitch)
 {
 	ALboolean retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return AL_FALSE;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_SetPitchChannel(channel, pitch);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_SetPitchChannel(channel, pitch);
+	}
+	else
+#endif
+	{
+		retval = Internal_SetPitchChannel(channel, pitch);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -11554,14 +11881,23 @@ ALboolean ALmixer_SetPitchChannel(ALint channel, ALfloat pitch)
 ALfloat ALmixer_GetPitchChannel(ALint channel)
 {
 	ALfloat retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return -1.0f;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_GetPitchChannel(channel);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_GetPitchChannel(channel);
+	}
+	else
+#endif
+	{
+		retval = Internal_GetPitchChannel(channel);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -11571,14 +11907,23 @@ ALfloat ALmixer_GetPitchChannel(ALint channel)
 ALboolean ALmixer_SetPanChannel(ALint channel, ALfloat pan)
 {
 	ALboolean retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return AL_FALSE;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_SetPanChannel(channel, pan);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_SetPanChannel(channel, pan);
+	}
+	else
+#endif
+	{
+		retval = Internal_SetPanChannel(channel, pan);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -11588,14 +11933,23 @@ ALboolean ALmixer_SetPanChannel(ALint channel, ALfloat pan)
 ALfloat ALmixer_GetPanChannel(ALint channel)
 {
 	ALfloat retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return 0.0f;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_GetPanChannel(channel);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_GetPanChannel(channel);
+	}
+	else
+#endif
+	{
+		retval = Internal_GetPanChannel(channel);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -11604,7 +11958,7 @@ ALfloat ALmixer_GetPanChannel(ALint channel)
 
 ALboolean ALmixer_SetGroupVolume(ALint group, ALfloat volume)
 {
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return AL_FALSE;
 	}
@@ -11624,8 +11978,25 @@ ALboolean ALmixer_SetGroupVolume(ALint group, ALfloat volume)
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
+	if(INTERRUPTION_REJECTS_UNDER_LOCK())
+	{
+#ifdef ENABLE_ALMIXER_THREADS
+		SDL_UnlockMutex(s_simpleLock);
+#endif
+		return AL_FALSE;
+	}
 	s_groups[group].volume = volume;
-	Apply_Group_Gain(group);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		/* No context: the group's channels get the volume when the interruption ends. */
+		s_interruptionRecord->groups_set = AL_TRUE;
+	}
+	else
+#endif
+	{
+		Apply_Group_Gain(group);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -11636,7 +12007,7 @@ ALboolean ALmixer_SetDucking(ALint target, ALint by, ALfloat level, ALuint attac
 {
 	ALint i;
 	ALint entry = -1;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return AL_FALSE;
 	}
@@ -11652,6 +12023,13 @@ ALboolean ALmixer_SetDucking(ALint target, ALint by, ALfloat level, ALuint attac
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
+	if(INTERRUPTION_REJECTS_UNDER_LOCK())
+	{
+#ifdef ENABLE_ALMIXER_THREADS
+		SDL_UnlockMutex(s_simpleLock);
+#endif
+		return AL_FALSE;
+	}
 	for(i=0; i<ALMIXER_MAX_DUCK_RULES; i++)
 	{
 		if( (s_duckRules[i].target == target) && (s_duckRules[i].by == by) )
@@ -11687,6 +12065,7 @@ ALboolean ALmixer_SetDucking(ALint target, ALint by, ALfloat level, ALuint attac
 		s_duckRules[entry].attack = attack;
 		s_duckRules[entry].release = release;
 	}
+	/* No AL call: the update pass steps the ramp, during an interruption once it has ended. */
 	Update_Duck_Goal(target, ALmixer_GetTicks());
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
@@ -11887,14 +12266,23 @@ ALfloat ALmixer_GetMinVolumeSource(ALuint source)
 ALboolean ALmixer_SetMasterVolume(ALfloat volume)
 {
 	ALboolean retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return AL_FALSE;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_SetMasterVolume(volume);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_SetMasterVolume(volume);
+	}
+	else
+#endif
+	{
+		retval = Internal_SetMasterVolume(volume);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -11904,14 +12292,23 @@ ALboolean ALmixer_SetMasterVolume(ALfloat volume)
 ALfloat ALmixer_GetMasterVolume()
 {
 	ALfloat retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return -1.0f;
 	}		
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_GetMasterVolume();
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_GetMasterVolume();
+	}
+	else
+#endif
+	{
+		retval = Internal_GetMasterVolume();
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif

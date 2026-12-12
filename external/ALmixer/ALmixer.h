@@ -1414,13 +1414,15 @@ extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetVolumeChannel(ALint whic
  * The source's prior AL_PITCH is restored when the channel's play ends.
  * @param which_channel The channel (no -1 for all channels).
  * @param pitch The rate: 1.0 is normal, 0.5 half speed, 2.0 double speed. NaN writes nothing.
- * @return AL_TRUE on success, AL_FALSE on a free or invalid channel, NaN, an error or during an interruption.
+ * @return AL_TRUE on success, AL_FALSE on a free or invalid channel, NaN, an error or during an interruption (with
+ * ALMIXER_RECORD_INTERRUPTION_CALLS, defined for iOS, the pitch is recorded then and applied when it ends).
  */
 extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetPitchChannel(ALint which_channel, ALfloat pitch);
 
 /**
  * Gets a channel's source AL_PITCH (values written straight to the source show too).
- * @return The pitch, or -1.0 on an invalid channel, an error or during an interruption.
+ * @return The pitch, or -1.0 on an invalid channel, an error or during an interruption (with
+ * ALMIXER_RECORD_INTERRUPTION_CALLS, the pitch the channel will have when it ends).
  */
 extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetPitchChannel(ALint which_channel);
 
@@ -1430,7 +1432,7 @@ extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetPitchChannel(ALint which
  * @param which_channel The channel (no -1 for all channels).
  * @param pan -1 left, 0 centre, 1 right, clamped. NaN writes nothing.
  * @return AL_TRUE on success, AL_FALSE on a free or invalid channel, a sound that is not mono, NaN, an error or
- * during an interruption.
+ * during an interruption (with ALMIXER_RECORD_INTERRUPTION_CALLS, the pan is recorded then and applied when it ends).
  */
 extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetPanChannel(ALint which_channel, ALfloat pan);
 
@@ -1447,7 +1449,8 @@ extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetPanChannel(ALint which_c
  * source gain is its own volume again.
  * @param group The group id, 1 to ALMIXER_MAX_GROUPS.
  * @param volume Clamped to [0, 1]. NaN changes nothing.
- * @return AL_TRUE on success, AL_FALSE on an invalid group, NaN or during an interruption.
+ * @return AL_TRUE on success, AL_FALSE on an invalid group, NaN or during an interruption (with
+ * ALMIXER_RECORD_INTERRUPTION_CALLS, the volume is stored then and the channels get it when it ends).
  */
 extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetGroupVolume(ALint group, ALfloat volume);
 
@@ -1463,7 +1466,8 @@ extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetGroupVolume(ALint grou
  * @param attack Milliseconds to go down.
  * @param release Milliseconds to come back up.
  * @return AL_TRUE on success, AL_FALSE on invalid groups, NaN, all ALMIXER_MAX_DUCK_RULES rules in use, before
- * initialization or during an interruption.
+ * initialization or during an interruption (with ALMIXER_RECORD_INTERRUPTION_CALLS, the rule is stored then and the
+ * duck moves once it ends).
  */
 extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetDucking(ALint target, ALint by, ALfloat level, ALuint attack, ALuint release);
 

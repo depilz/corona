@@ -367,6 +367,9 @@ getMillisecondsField( lua_State *L, int index, const char *name, unsigned int de
 	return ( number < (lua_Number)UINT_MAX ) ? (unsigned int)number : UINT_MAX;
 }
 
+// Set once audio.play has warned during the current audio interruption; a play made outside one clears it.
+static bool s_playWarnedInInterruption = false;
+
 static int
 playChannelTimed( lua_State *L )
 {
@@ -554,6 +557,16 @@ playChannelTimed( lua_State *L )
 	else
 	{
 		play_source = openal_player->GetSourceFromChannel(play_channel);
+	}
+
+	if ( ! openal_player->IsInInterruption() )
+	{
+		s_playWarnedInInterruption = false;
+	}
+	else if ( -1 == play_channel && ! s_playWarnedInInterruption )
+	{
+		CoronaLuaWarning(L, "audio.play() ignored: the audio session is interrupted");
+		s_playWarnedInInterruption = true;
 	}
 
 	play_channel += 1; // add 1 to convert from ALmixer/C-array starts at 0 to Lua array starts at 1
@@ -893,6 +906,7 @@ setVolume( lua_State *L )
 
 	if ( (2 == number_of_arguments) && lua_istable( L, 2 ) )
 	{
+		bool is_unresolved_source = false;
 		lua_getfield( L, 2, "channel");
 		if ( ( ! lua_isnil( L, -1 ) ) && ( lua_isnumber( L, -1 ) ) )
 		{
@@ -906,11 +920,20 @@ setVolume( lua_State *L )
 			al_source = (int) lua_tointeger( L, -1 );
 			// Source will override channel if there is an inconsistency
 			which_channel = openal_player->GetChannelFromSource(al_source);
+			is_unresolved_source = ( -1 == which_channel );
 		}
 		lua_pop( L, 1 );
 		
 		
-		ret_flag = openal_player->SetVolumeChannel(which_channel, (float)new_volume);
+		// During an audio interruption a source cannot be resolved to its channel; channel -1 would set every channel.
+		if ( is_unresolved_source && openal_player->IsInInterruption() )
+		{
+			ret_flag = false;
+		}
+		else
+		{
+			ret_flag = openal_player->SetVolumeChannel(which_channel, (float)new_volume);
+		}
 	}
 	else
 	{
@@ -949,6 +972,7 @@ getVolume( lua_State *L )
 	
 	if ( (1 == number_of_arguments) && lua_istable( L, 1 ) )
 	{
+		bool is_unresolved_source = false;
 		lua_getfield( L, 1, "channel");
 		if ( ( ! lua_isnil( L, -1 ) ) && ( lua_isnumber( L, -1 ) ) )
 		{
@@ -962,11 +986,20 @@ getVolume( lua_State *L )
 			al_source = (int) lua_tointeger( L, -1 );
 			// Source will override channel if there is an inconsistency
 			which_channel = openal_player->GetChannelFromSource(al_source);
+			is_unresolved_source = ( -1 == which_channel );
 		}
 		lua_pop( L, 1 );
 		
 		
-		current_volume = openal_player->GetVolumeChannel(which_channel);
+		// During an audio interruption a source cannot be resolved to its channel; channel -1 would read the average.
+		if ( is_unresolved_source && openal_player->IsInInterruption() )
+		{
+			current_volume = -1;
+		}
+		else
+		{
+			current_volume = openal_player->GetVolumeChannel(which_channel);
+		}
 	}
 	else
 	{
@@ -988,7 +1021,7 @@ setGroupVolume( lua_State *L )
 	 channel, fades) times its group's volume times its group's duck (setDucking). Applies at once to the group's
 	 playing channels and to later plays. Clamped to 0.0 - 1.0. A new name puts the group in use.
 	 @return True on success; false on a non-string or empty name, a new name past the limit of 16 groups, a non-number
-	 or NaN volume, or during an audio interruption.
+	 or NaN volume, or during an audio interruption (on iOS the volume is kept and applies when the interruption ends).
 	 @code
 	 audio.setGroupVolume( "music", 0.5 )
 	 @endcode
@@ -1039,7 +1072,8 @@ setDucking( lua_State *L )
 	 @tableparam attack Milliseconds to go down, 0 or more. Default 200.
 	 @tableparam release Milliseconds to come back up, 0 or more. Default 500.
 	 @return True on success; false on a missing table or by, by the same as target, a name that cannot be put in use,
-	 a NaN volume, all 8 rules in use, or during an audio interruption.
+	 a NaN volume, all 8 rules in use, or during an audio interruption (on iOS the rule is kept and applies when the
+	 interruption ends).
 	 @code
 	 audio.setDucking( "music", { by="voice", volume=0.2, attack=100, release=800 } )
 	 @endcode
@@ -1114,7 +1148,8 @@ setPitch( lua_State *L )
 	 @brief Changes the playback rate of the sound playing on a channel.
 	 @details Clamped to 0.5 - 2.0, where 1.0 is normal, 0.5 half speed (an octave lower) and 2.0 double speed.
 	 Undone when the channel's play ends. Timers (duration, fades) stay in wall-clock time.
-	 @return True on success, false on a free or invalid channel, NaN, or during an audio interruption.
+	 @return True on success, false on a free or invalid channel, NaN, or during an audio interruption (on iOS the pitch
+	 is kept and applies when the interruption ends).
 	 @code
 	 audio.setPitch(1.5, { channel=1 } )
 	 @endcode
@@ -1133,7 +1168,8 @@ getPitch( lua_State *L )
 	/**
 	 @fn getPitch(lua_Table channel_source_table)
 	 @brief Gets the playback rate of a channel.
-	 @return The rate (1.0 is normal), or -1 on an invalid channel or during an audio interruption.
+	 @return The rate (1.0 is normal), or -1 on an invalid channel or during an audio interruption (on iOS, the rate the
+	 channel will have when the interruption ends).
 	 @code
 	 local pitch = audio.getPitch( { channel=1 } )
 	 @endcode
@@ -1152,7 +1188,8 @@ setPan( lua_State *L )
 	 @fn setPan(lua_Number new_pan, lua_Table channel_source_table)
 	 @brief Places the mono sound playing on a channel between left and right.
 	 @details Clamped to -1 (left) - 1 (right), 0 is centre. Mono sounds only. Undone when the channel's play ends.
-	 @return True on success, false on a free or invalid channel, a sound that is not mono, NaN, or during an audio interruption.
+	 @return True on success, false on a free or invalid channel, a sound that is not mono, NaN, or during an audio
+	 interruption (on iOS the pan is kept and applies when the interruption ends).
 	 @code
 	 audio.setPan(-0.5, { channel=1 } )
 	 @endcode
