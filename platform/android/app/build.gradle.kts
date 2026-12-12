@@ -130,8 +130,13 @@ val parsedBuildProperties: JsonObject = run {
     return@run JsonObject(mapOf("buildSettings" to parsedBuildSettingsFile, "packageName" to coronaAppPackage, "targetedAppStore" to coronaTargetStore))
 }
 
-extra["minSdkVersion"] = parsedBuildProperties.lookup<Any?>("buildSettings.android.minSdkVersion").firstOrNull()?.toString()?.toIntOrNull()
-        ?: 15
+// The engine's native libraries need API 21, so a lower build.settings android.minSdkVersion is raised to 21.
+val engineMinSdkVersion = 21
+val buildSettingsMinSdkVersion = parsedBuildProperties.lookup<Any?>("buildSettings.android.minSdkVersion").firstOrNull()?.toString()?.toIntOrNull()
+if (buildSettingsMinSdkVersion != null && buildSettingsMinSdkVersion < engineMinSdkVersion) {
+    logger.error("WARNING: build.settings android.minSdkVersion $buildSettingsMinSdkVersion is below the engine minimum; using $engineMinSdkVersion.")
+}
+extra["minSdkVersion"] = maxOf(buildSettingsMinSdkVersion ?: engineMinSdkVersion, engineMinSdkVersion)
 // build.settings android.supportsFoldables = true links Jetpack WindowManager, which backs the Lua "fold"
 // event and system.getInfo("foldState") on foldable devices. The library needs API 23, so the manifest
 // step raises a lower minSdkVersion to 23 (update_manifest.lua).
