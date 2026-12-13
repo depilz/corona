@@ -28,6 +28,7 @@
 #include <string>
 #ifdef Rtt_ANDROID_ENV
 	#include "NativeToJavaBridge.h"
+	#include <android/api-level.h>
 #endif
 
 static unsigned int s_playerFrequency = 0;
@@ -37,6 +38,9 @@ static unsigned int s_maxSources = 0;
 static const char kCompressedCacheKeyMarker[] = "\x01" "compressed:";
 #ifdef Rtt_ANDROID_ENV
 static std::string s_audioConfigDirectory;
+// When true, an app with no audioPlayFrequency key whose native rate is read outputs through Oboe on API 27 and above.
+static const bool kOboeOutputEnabled = false;
+static const int kOboeMinimumApiLevel = 27;
 #endif
 
 #ifdef __APPLE__
@@ -61,18 +65,24 @@ static void Internal_WarnMaxSourcesOutOfRange(int requested_sources, unsigned in
 }
 
 #ifdef Rtt_ANDROID_ENV
-static void Internal_WriteAudioConfig()
+static bool Internal_UsesOboeOutput(bool uses_native_rate, int device_api_level)
+{
+	return kOboeOutputEnabled && uses_native_rate && device_api_level >= kOboeMinimumApiLevel;
+}
+
+static bool Internal_WriteAudioConfig(bool use_oboe)
 {
 	static bool s_attempted = false;
+	static bool s_wroteOboe = false;
 	if ( s_attempted )
 	{
-		return;
+		return s_wroteOboe;
 	}
 	s_attempted = true;
 
+	const char* drivers = use_oboe ? "drivers = oboe\n" : "drivers = opensl\n";
 	// These keys keep the previous OpenAL Soft library's output rate, buffer, resampler, dither and limiter.
 	static const char kConfig[] =
-		"drivers = opensl\n"
 		"frequency = 44100\n"
 		"period_size = 882\n"
 		"periods = 3\n"
@@ -83,7 +93,7 @@ static void Internal_WriteAudioConfig()
 		"output-limiter = true\n";
 	const std::string path = s_audioConfigDirectory + "/alsoft.conf";
 	FILE* file = s_audioConfigDirectory.empty() ? NULL : fopen( path.c_str(), "w" );
-	bool written = ( NULL != file && fputs( kConfig, file ) >= 0 );
+	bool written = ( NULL != file && fputs( drivers, file ) >= 0 && fputs( kConfig, file ) >= 0 );
 	if ( NULL != file )
 	{
 		written = ( 0 == fclose( file ) ) && written;
@@ -91,9 +101,11 @@ static void Internal_WriteAudioConfig()
 	if ( ! written )
 	{
 		Rtt_LogException( "WARNING: could not write the audio configuration; audio uses OpenAL Soft's defaults.\n" );
-		return;
+		return false;
 	}
 	setenv( "ALSOFT_CONF", path.c_str(), 1 );
+	s_wroteOboe = use_oboe;
+	return s_wroteOboe;
 }
 #endif
 
@@ -459,9 +471,9 @@ PlatformOpenALPlayer::InitializeOpenALPlayer()
 	unsigned int frequency = s_playerFrequency;
 #ifdef Rtt_ANDROID_ENV
 	NativeToJavaBridge::OnAudioEnabled();
-	Internal_WriteAudioConfig();
 	ALmixer_SetIdlePauseDelay( s_idlePauseEnabled ? kIdlePauseSilenceMilliseconds : 0 );
 	// With no audioPlayFrequency key in config.lua, open the output at the device's native rate.
+	bool uses_native_rate = false;
 	if ( ! s_playerFrequencyConfigured )
 	{
 		std::vector<int> settings;
@@ -469,8 +481,10 @@ PlatformOpenALPlayer::InitializeOpenALPlayer()
 		if ( ! settings.empty() && settings[0] >= 44100 && settings[0] <= 48000 )
 		{
 			frequency = settings[0];
+			uses_native_rate = true;
 		}
 	}
+	Internal_WriteAudioConfig( Internal_UsesOboeOutput( uses_native_rate, android_get_device_api_level() ) );
 #endif
 	audioSessionMananger->SetAudioSessionActive(true);
 	
