@@ -6470,7 +6470,7 @@ static ALenum Upload_Predecoded(ALmixer_Data* data, Sound_Sample* sample, ALuint
 		return AL_NO_ERROR;
 	}
 	alBufferData(data->buffer[0], format, block, num_bytes, sample->desired.rate);
-	free(block);
+	_free(block);
 	return alGetError();
 }
 
