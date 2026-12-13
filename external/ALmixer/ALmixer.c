@@ -781,7 +781,7 @@ static void Internal_ResumeIdleDevice(ALCdevice* device)
 	}
 #ifdef ALMIXER_USE_DISCONNECT_RECOVERY
 	/* A stopped Oboe stream gets no disconnect, so a route change during the pause shows only as a failed resume.
-	 * The reopen starts the device, as the failed resume cleared its pause, so the second resume returns at once. */
+	 * The reopen gives a working device, so the second resume starts it or returns at once. */
 	if(NULL != s_alcReopenDevice)
 	{
 		SDL_LockMutex(s_simpleLock);
@@ -801,7 +801,7 @@ static void Internal_ResumeIdleDevice(ALCdevice* device)
 #endif /* ALMIXER_USE_IDLE_DEVICE_PAUSE */
 
 #ifdef ALMIXER_USE_DISCONNECT_RECOVERY
-/* Sources then keep playing through a loss and continue from their offsets after the reopen. */
+/* Turns off stop-on-disconnect, so sources keep playing through a loss and continue from their offsets after the reopen. */
 static void Internal_PrepareDisconnectRecovery(ALCdevice* device, const ALint* attributes)
 {
 	s_deviceLost = AL_FALSE;
@@ -811,6 +811,10 @@ static void Internal_PrepareDisconnectRecovery(ALCdevice* device, const ALint* a
 		return;
 	}
 	s_alcReopenDevice = (LPALCREOPENDEVICESOFT)alcGetProcAddress(device, "alcReopenDeviceSOFT");
+	if(NULL == s_alcReopenDevice)
+	{
+		return;
+	}
 	memcpy(s_deviceAttributes, attributes, sizeof(s_deviceAttributes));
 	alDisable(AL_STOP_SOURCES_ON_DISCONNECT_SOFT);
 }
