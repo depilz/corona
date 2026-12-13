@@ -484,7 +484,10 @@ PlatformOpenALPlayer::InitializeOpenALPlayer()
 			uses_native_rate = true;
 		}
 	}
-	Internal_WriteAudioConfig( Internal_UsesOboeOutput( uses_native_rate, android_get_device_api_level() ) );
+	if ( Internal_WriteAudioConfig( Internal_UsesOboeOutput( uses_native_rate, android_get_device_api_level() ) ) )
+	{
+		ALmixer_SetDisconnectRecovery( AL_TRUE );
+	}
 #endif
 	audioSessionMananger->SetAudioSessionActive(true);
 	

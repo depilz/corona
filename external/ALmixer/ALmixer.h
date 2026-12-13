@@ -378,6 +378,9 @@ extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_InitMixer(ALuint num_sour
 
 extern ALMIXER_DECLSPEC void ALMIXER_CALL ALmixer_SetIdlePauseDelay(ALuint milliseconds);
 
+/* Call before Init. On Android, the update thread then reopens a lost OpenAL device and playing sounds continue. */
+extern ALMIXER_DECLSPEC void ALMIXER_CALL ALmixer_SetDisconnectRecovery(ALboolean enabled);
+
 /**
  * (EXPERIMENTAL) Call to notify ALmixer that your device needs to handle an interruption.
  * (EXPERIMENTAL) For devices like iOS that need special handling for interruption events like phone calls and alarms,
