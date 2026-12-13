@@ -766,15 +766,37 @@ static ALCdevice* Internal_WaitWhileIdle(ALCdevice* paused_device)
 	return Internal_PauseDeviceIfIdle();
 }
 
-static void Internal_ResumeIdleDevice(ALCdevice* device)
+static ALboolean Internal_TryResumeDevice(ALCdevice* device)
 {
 	alcGetError(device);
 	alcDeviceResumeSOFT(device);
-	if(ALC_NO_ERROR != alcGetError(device))
+	return (ALC_NO_ERROR == alcGetError(device));
+}
+
+static void Internal_ResumeIdleDevice(ALCdevice* device)
+{
+	if(AL_TRUE == Internal_TryResumeDevice(device))
 	{
-		fprintf(stderr, "ALmixer: the OpenAL device did not resume after an idle pause; idle pauses are now off\n");
-		s_idlePauseDelayMilliseconds = 0;
+		return;
 	}
+#ifdef ALMIXER_USE_DISCONNECT_RECOVERY
+	/* A stopped Oboe stream gets no disconnect, so a route change during the pause shows only as a failed resume.
+	 * The reopen starts the device, as the failed resume cleared its pause, so the second resume returns at once. */
+	if(NULL != s_alcReopenDevice)
+	{
+		SDL_LockMutex(s_simpleLock);
+		if((ALC_TRUE == s_alcReopenDevice(device, NULL, s_deviceAttributes)) && (AL_TRUE == Internal_TryResumeDevice(device)))
+		{
+			fprintf(stderr, "ALmixer: reopened the OpenAL device after a failed idle resume\n");
+			s_deviceLost = AL_FALSE;
+			SDL_UnlockMutex(s_simpleLock);
+			return;
+		}
+		SDL_UnlockMutex(s_simpleLock);
+	}
+#endif
+	fprintf(stderr, "ALmixer: the OpenAL device did not resume after an idle pause; idle pauses are now off\n");
+	s_idlePauseDelayMilliseconds = 0;
 }
 #endif /* ALMIXER_USE_IDLE_DEVICE_PAUSE */
 
