@@ -756,6 +756,35 @@ size_t SoundDecoder_DecodeAll(SoundDecoder_Sample* sound_sample)
 }
 
 
+#ifdef __ANDROID__
+void* SoundDecoder_DetachBuffer(SoundDecoder_Sample* sound_sample)
+{
+    SoundDecoder_SampleInternal* internal_sample = NULL;
+    void* block = NULL;
+    void* shrunk_block = NULL;
+
+    BAIL_IF_MACRO(NULL == sound_sample, ERR_NULL_SAMPLE, NULL);
+
+    internal_sample = (SoundDecoder_SampleInternal*)sound_sample->opaque;
+	block = sound_sample->buffer;
+	/* A failed shrink keeps the original block. */
+	if((NULL != block) && (sound_sample->buffer_size > 0))
+	{
+		shrunk_block = realloc(block, sound_sample->buffer_size);
+		if(NULL != shrunk_block)
+		{
+			block = shrunk_block;
+		}
+	}
+	sound_sample->buffer = NULL;
+	sound_sample->buffer_size = 0;
+	internal_sample->buffer = NULL;
+	internal_sample->buffer_size = 0;
+    return block;
+}
+#endif
+
+
 int SoundDecoder_Rewind(SoundDecoder_Sample* sound_sample)
 {
     SoundDecoder_SampleInternal* internal_sample;
