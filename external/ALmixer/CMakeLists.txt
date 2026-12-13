@@ -17,7 +17,7 @@ add_definitions(
 )
 
 include_directories(
-	../openal-soft/include/AL
+	../openal-soft-1.25.2/include/AL
 	../ALmixer
 	Isolated
 	../tremor/Tremor

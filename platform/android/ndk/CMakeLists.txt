@@ -20,7 +20,7 @@ include_directories (
 	${LuaIncludePath}
 	${CORONA_ROOT}/external/rsa
 	${CORONA_ROOT}/external/LuaHashMap
-	${CORONA_ROOT}/external/openal-soft/include/AL
+	${CORONA_ROOT}/external/openal-soft-1.25.2/include/AL
 	${CORONA_ROOT}/external/ALmixer
 	${CORONA_ROOT}/external/ALmixer/Isolated
 	${CORONA_ROOT}/external/lpng1256
