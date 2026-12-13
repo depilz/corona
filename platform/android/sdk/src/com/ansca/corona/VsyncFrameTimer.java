@@ -44,6 +44,7 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 	private volatile int myGeneration;
 	private volatile boolean myIsRunning;
 	private volatile long myContentPeriodNanos;
+	private volatile boolean myMayStampPresentation;
 
 	private int myArmedGeneration = -1;
 	private long myLastFrameNanos;
@@ -102,8 +103,10 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 		myGLView = glView;
 	}
 
-	synchronized void start(int milliseconds) {
+	/** Frames get presentation timestamps only when mayStampPresentation is set, that is, with android.vsyncPacing on. */
+	synchronized void start(int milliseconds, boolean mayStampPresentation) {
 		myContentPeriodNanos = contentPeriodNanos(milliseconds);
+		myMayStampPresentation = mayStampPresentation;
 		if (myIsRunning) {
 			return;
 		}
@@ -218,6 +221,9 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 	}
 
 	private String stampingOffReason() {
+		if (!myMayStampPresentation) {
+			return "android.vsyncPacing off";
+		}
 		if (!myCanStampPresentation) {
 			return "API level below 18";
 		}
@@ -265,7 +271,8 @@ class VsyncFrameTimer implements Choreographer.FrameCallback {
 	private void requestFrameRate(long vsyncPeriod) {
 		myHasTriedFrameRate = true;
 		GLSurfaceView glView = myGLView;
-		if (Build.VERSION.SDK_INT < 30 || glView == null) {
+		// At fps 120 the GL view already asks for 120 Hz, and clearing a request here would drop that one.
+		if (Build.VERSION.SDK_INT < 30 || glView == null || myContentPeriodNanos == HIGH_RATE_PERIOD_NANOS) {
 			return;
 		}
 		Surface surface = glView.getHolder().getSurface();
