@@ -520,7 +520,7 @@ public class Controller {
     	}
 
     	if ( isHighRate || (myVsyncFrameTimer != null && myIsVsyncPacingEnabled) ) {
-    		myVsyncFrameTimer.start(milliseconds);
+    		myVsyncFrameTimer.start(milliseconds, myIsVsyncPacingEnabled);
     		return;
     	}
 

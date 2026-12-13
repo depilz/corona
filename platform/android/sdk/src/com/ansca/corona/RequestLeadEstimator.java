@@ -44,6 +44,18 @@ class RequestLeadEstimator {
 		return myLeadNanos;
 	}
 
+	/** The largest request-to-swap-end sample in the window, or 0 until the window is full. */
+	long windowMaxNanos() {
+		if (mySampleCount < SAMPLE_COUNT) {
+			return 0;
+		}
+		long max = 0;
+		for (long sample : mySamples) {
+			max = Math.max(max, sample);
+		}
+		return max;
+	}
+
 	private boolean keepsLead(long median, long vsyncPeriod) {
 		if (myLeadNanos < 0 || myLeadNanos >= vsyncPeriod) {
 			return false;
