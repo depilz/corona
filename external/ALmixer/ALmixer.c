@@ -26,9 +26,10 @@
 
 #if defined(__ANDROID__) && !defined(ALMIXER_USE_APPORTABLE_OPENAL_EXTENSIONS)
 	#define ALMIXER_USE_IDLE_DEVICE_PAUSE
+	#define ALMIXER_USE_STATIC_BUFFERS
 #endif
 
-#ifdef ALMIXER_USE_IDLE_DEVICE_PAUSE
+#if defined(ALMIXER_USE_IDLE_DEVICE_PAUSE) || defined(ALMIXER_USE_STATIC_BUFFERS)
 	#define AL_ALEXT_PROTOTYPES
 	#include "alext.h"
 #endif
@@ -258,6 +259,10 @@ static ALint Number_of_Channels_global = 0;
 static ALint Number_of_Reserve_Channels_global = 0;
 static ALuint Is_Playing_global = 0;
 static ALuint s_idlePauseDelayMilliseconds = 0;
+#ifdef ALMIXER_USE_STATIC_BUFFERS
+/* Set by Init when the library offers AL_EXT_STATIC_BUFFER. */
+static PFNALBUFFERDATASTATICPROC s_alBufferDataStatic = NULL;
+#endif
 
 #ifdef ENABLE_ALMIXER_THREADS
 /* This is for a simple lock system. It is not meant to be good,
@@ -833,7 +838,9 @@ struct ALmixer_Data
 	 */
 	void* circular_buffer_queue; 
 		
-	
+#ifdef ALMIXER_USE_STATIC_BUFFERS
+	void* static_pcm; /* predecoded: the decoded block buffer[0] plays from, owned until the buffer is deleted */
+#endif
 };
 
 typedef struct ALmixer_CompressedData
@@ -6435,6 +6442,60 @@ static ALint Internal_PausedSource(ALuint source)
 
 
 
+#ifdef ALMIXER_USE_STATIC_BUFFERS
+static void Load_Static_Buffer_Proc(void)
+{
+	s_alBufferDataStatic = NULL;
+	if(AL_TRUE == alIsExtensionPresent("AL_EXT_STATIC_BUFFER"))
+	{
+		s_alBufferDataStatic = (PFNALBUFFERDATASTATICPROC)alGetProcAddress("alBufferDataStatic");
+	}
+}
+
+/* Uploads the sample's decoded block; with static buffers the block moves to data->static_pcm, which is set only on success. */
+static ALenum Upload_Predecoded(ALmixer_Data* data, Sound_Sample* sample, ALuint num_bytes)
+{
+	ALenum format = TranslateFormat(&sample->desired);
+	void* block;
+	if(NULL == s_alBufferDataStatic)
+	{
+		alBufferData(data->buffer[0], format, sample->buffer, num_bytes, sample->desired.rate);
+		return alGetError();
+	}
+	block = SoundDecoder_DetachBuffer(sample);
+	s_alBufferDataStatic(data->buffer[0], format, block, (ALsizei)num_bytes, sample->desired.rate);
+	if(AL_NO_ERROR == alGetError())
+	{
+		data->static_pcm = block;
+		return AL_NO_ERROR;
+	}
+	alBufferData(data->buffer[0], format, block, num_bytes, sample->desired.rate);
+	_free(block);
+	return alGetError();
+}
+
+/* The wrapper drops the delete's error, and a refused delete keeps the name, so a buffer still present means the delete failed. */
+static void Free_Static_Pcm(ALmixer_Data* data)
+{
+	static ALboolean s_loggedKeptBlock = AL_FALSE;
+	if(NULL == data->static_pcm)
+	{
+		return;
+	}
+	if((NULL == alcGetCurrentContext()) || (AL_TRUE == alIsBuffer(data->buffer[0])))
+	{
+		/* Leaks the block rather than let the mixer read freed memory. */
+		if(AL_FALSE == s_loggedKeptBlock)
+		{
+			fprintf(stderr, "ALmixer: an OpenAL buffer was not deleted, so its sound data is kept\n");
+			s_loggedKeptBlock = AL_TRUE;
+		}
+		return;
+	}
+	_free(data->static_pcm);
+}
+#endif
+
 static void Internal_FreeData(ALmixer_Data* data)
 {
 	if(NULL == data)
@@ -6463,6 +6524,9 @@ static void Internal_FreeData(ALmixer_Data* data)
 		{
 			_alDeleteBuffers(1, data->buffer);
 			Note_Deleted_Buffers(1, data->buffer);
+#ifdef ALMIXER_USE_STATIC_BUFFERS
+			Free_Static_Pcm(data);
+#endif
 		}
 	}
 	else
@@ -8464,6 +8528,9 @@ ALboolean ALmixer_Init(ALuint frequency, ALuint num_sources, ALuint refresh)
 		alcCloseDevice(dev);
 		return AL_FALSE;
 	}
+#ifdef ALMIXER_USE_STATIC_BUFFERS
+	Load_Static_Buffer_Proc();
+#endif
 	
 	/* It looks like OpenAL won't let us ask it what 
 	 * the set frequency is, so we need to save our
@@ -9022,6 +9089,9 @@ ALboolean ALmixer_InitContext(ALuint frequency, ALuint refresh)
 		alcCloseDevice(dev);
 		return AL_FALSE;
 	}
+#ifdef ALMIXER_USE_STATIC_BUFFERS
+	Load_Static_Buffer_Proc();
+#endif
 
 
 #if 0
@@ -10102,6 +10172,9 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 	ret_data->buffer_frames = NULL;
 	ret_data->decode_frame = 0;
 	ret_data->cut_short = AL_FALSE;
+#ifdef ALMIXER_USE_STATIC_BUFFERS
+	ret_data->static_pcm = NULL;
+#endif
 
 	/* Just initialize */
 	ret_data->num_buffers_in_use = 0;
@@ -10247,8 +10320,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 			
 			
 			/* Now copy the data to the OpenAL buffer */
-			/* We can't just set a pointer because the API needs
-			 * its own copy to assist hardware acceleration */
+			/* alBufferData keeps its own copy; this path keeps the sample too, for seek support */
 			alBufferData(ret_data->buffer[0], 
 				TranslateFormat(&sample->desired), 
 				sample->buffer,
@@ -10549,16 +10621,26 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 		/*
 		fprintf(stderr, "Actual rate=%d, desired=%d\n", sample->actual.rate, sample->desired.rate);
 */
-		/* Now copy the data to the OpenAL buffer */
-		/* We can't just set a pointer because the API needs
-		 * its own copy to assist hardware acceleration */
-		alBufferData(ret_data->buffer[0], 
-			TranslateFormat(&sample->desired), 
-			sample->buffer,
-			bytes_decoded,
-			sample->desired.rate
-		);
-		if( (error = alGetError()) != AL_NO_ERROR)
+		/* Now give the data to the OpenAL buffer: alBufferData copies it;
+		 * on Android, a sound with no data access is uploaded with alBufferDataStatic,
+		 * which plays from our block without a copy, and the block is freed when the buffer is deleted */
+#ifdef ALMIXER_USE_STATIC_BUFFERS
+		if(0 == access_data)
+		{
+			error = Upload_Predecoded(ret_data, sample, bytes_decoded);
+		}
+		else
+#endif
+		{
+			alBufferData(ret_data->buffer[0], 
+				TranslateFormat(&sample->desired), 
+				sample->buffer,
+				bytes_decoded,
+				sample->desired.rate
+			);
+			error = alGetError();
+		}
+		if(error != AL_NO_ERROR)
 		{
 			ALmixer_SetError("alBufferData failed: %s\n", alGetString(error));
 			Sound_FreeSample(sample);

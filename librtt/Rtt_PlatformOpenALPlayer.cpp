@@ -23,6 +23,7 @@
 #include "LuaHashMap.h"
 #include "Rtt_PlatformAudioSessionManager.h"
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #ifdef Rtt_ANDROID_ENV
@@ -34,6 +35,9 @@ static bool s_playerFrequencyConfigured = false;
 static bool s_idlePauseEnabled = true;
 static unsigned int s_maxSources = 0;
 static const char kCompressedCacheKeyMarker[] = "\x01" "compressed:";
+#ifdef Rtt_ANDROID_ENV
+static std::string s_audioConfigDirectory;
+#endif
 
 #ifdef __APPLE__
 #include <unistd.h>
@@ -55,6 +59,43 @@ static void Internal_WarnMaxSourcesOutOfRange(int requested_sources, unsigned in
 {
 	Rtt_LogException( "WARNING: config.lua maxSources (%d) is out of range; using %u channels.\n", requested_sources, number_of_channels );
 }
+
+#ifdef Rtt_ANDROID_ENV
+static void Internal_WriteAudioConfig()
+{
+	static bool s_attempted = false;
+	if ( s_attempted )
+	{
+		return;
+	}
+	s_attempted = true;
+
+	// These keys keep the previous OpenAL Soft library's output rate, buffer, resampler, dither and limiter.
+	static const char kConfig[] =
+		"drivers = opensl\n"
+		"frequency = 44100\n"
+		"period_size = 882\n"
+		"periods = 3\n"
+		"sample-type = int16\n"
+		"resampler = linear\n"
+		"stereo-encoding = basic\n"
+		"dither = true\n"
+		"output-limiter = true\n";
+	const std::string path = s_audioConfigDirectory + "/alsoft.conf";
+	FILE* file = s_audioConfigDirectory.empty() ? NULL : fopen( path.c_str(), "w" );
+	bool written = ( NULL != file && fputs( kConfig, file ) >= 0 );
+	if ( NULL != file )
+	{
+		written = ( 0 == fclose( file ) ) && written;
+	}
+	if ( ! written )
+	{
+		Rtt_LogException( "WARNING: could not write the audio configuration; audio uses OpenAL Soft's defaults.\n" );
+		return;
+	}
+	setenv( "ALSOFT_CONF", path.c_str(), 1 );
+}
+#endif
 
 static bool Internal_HasSourceForEveryChannel(unsigned int number_of_channels)
 {
@@ -418,6 +459,7 @@ PlatformOpenALPlayer::InitializeOpenALPlayer()
 	unsigned int frequency = s_playerFrequency;
 #ifdef Rtt_ANDROID_ENV
 	NativeToJavaBridge::OnAudioEnabled();
+	Internal_WriteAudioConfig();
 	ALmixer_SetIdlePauseDelay( s_idlePauseEnabled ? kIdlePauseSilenceMilliseconds : 0 );
 	// With no audioPlayFrequency key in config.lua, open the output at the device's native rate.
 	if ( ! s_playerFrequencyConfigured )
@@ -601,6 +643,14 @@ PlatformOpenALPlayer::SetFrequencyConfigured( bool configured )
 {
 	s_playerFrequencyConfigured = configured;
 }
+
+#ifdef Rtt_ANDROID_ENV
+void
+PlatformOpenALPlayer::SetAudioConfigDirectory( const char* directory )
+{
+	s_audioConfigDirectory = directory ? directory : "";
+}
+#endif
 
 
 void 
