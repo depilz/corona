@@ -1,0 +1,10 @@
+# Example pattern list for the checker's self-test. The real list is not in this repository:
+# the check reads it from the PUBLIC_TEXT_PATTERNS secret.
+# Format: '<category> <regex>' per line; 'allow <regex>' drops a match whose whole text matches.
+bot (?i)co-authored-by:[^\n]*\bexamplebot\b
+bot (?i)generated with \[?examplebot
+path /Users/[A-Za-z0-9._-]+
+company (?i)\bexamplecorp\b
+ticket (?i)\bexample-[0-9]{3,}\b
+id \bX[0-9]{2,3}\b
+allow X99

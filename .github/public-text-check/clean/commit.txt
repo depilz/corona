@@ -1,0 +1,3 @@
+Android: raise the minimum API to 21
+
+Co-authored-by: A Contributor <someone@example.org>
