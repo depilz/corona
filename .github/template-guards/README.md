@@ -21,8 +21,8 @@ Files:
 `check` reads the built files, not the Xcode project. It fails when:
 
 - a Mach-O executable, or a member of a static library (`libtemplate.a`), was built for a minimum OS below the
-  policy's `minimumOS` (today 15.0). The value is the `minos` of each `LC_BUILD_VERSION` load command, for every
-  architecture.
+  policy's `minimumOS` (today 15.0). The value is the `minos` of each `LC_BUILD_VERSION` load command, or the
+  `version` of each `LC_VERSION_MIN_*` load command on older binaries, for every architecture.
 - an app's `Info.plist` has a `MinimumOSVersion` below `minimumOS`. A plist without the key passes.
 
 ## Obsoleted APIs
