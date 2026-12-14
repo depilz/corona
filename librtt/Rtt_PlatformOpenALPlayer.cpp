@@ -101,6 +101,8 @@ static bool Internal_WriteAudioConfig(bool use_oboe)
 	if ( ! written )
 	{
 		Rtt_LogException( "WARNING: could not write the audio configuration; audio uses OpenAL Soft's defaults.\n" );
+		// Without the file, OpenAL Soft's own order would pick Oboe, which has no disconnect recovery here; keep OpenSL.
+		setenv( "ALSOFT_DRIVERS", "opensl", 1 );
 		return false;
 	}
 	setenv( "ALSOFT_CONF", path.c_str(), 1 );
