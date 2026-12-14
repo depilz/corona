@@ -2150,16 +2150,16 @@ static ALint Internal_AllocateChannels(ALint numchans)
 	
 static ALint Internal_ReserveChannels(ALint num)
 {
-	/* Can't reserve more than the max num of channels */
-	/* Actually, I'll allow it for people who just want to
-	 * set the value really high to effectively disable
-	 * auto-assignment
-	 */
+	/* A reservation is capped at the total number of channels */
 
 	/* Return the current number of reserved channels */
 	if(num < 0)
 	{
 		return Number_of_Reserve_Channels_global;
+	}
+	if(num > Number_of_Channels_global)
+	{
+		num = Number_of_Channels_global;
 	}
 	Number_of_Reserve_Channels_global = num;
 	return Number_of_Reserve_Channels_global;
@@ -2537,7 +2537,7 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 			}
 		}
 		/* if we couldn't find a channel, return an error */
-		if(i == Number_of_Channels_global)
+		if(i >= Number_of_Channels_global)
 		{
 			ALmixer_SetError("No channels available for playing");
 			return -1;
