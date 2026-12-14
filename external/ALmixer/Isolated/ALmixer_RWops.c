@@ -88,6 +88,13 @@ ALmixer_RWops* ALmixer_RWFromFP(FILE* file_pointer, char autoclose_flag)
 	return rw_ops;
 }
 
+static ALmixer_RWFileOpener s_fileOpener = NULL;
+
+void ALmixer_SetRWFileOpener(ALmixer_RWFileOpener opener)
+{
+	s_fileOpener = opener;
+}
+
 ALmixer_RWops* ALmixer_RWFromFile(const char* file_name, const char* file_mode)
 {
     ALmixer_RWops* rw_ops = NULL;
@@ -97,6 +104,14 @@ ALmixer_RWops* ALmixer_RWFromFile(const char* file_name, const char* file_mode)
 /*		ALmixer_SetError("ALmixer_RWFromFile: No file or mode specified"); */
         return NULL;
     }
+	if ((NULL != s_fileOpener) && ('r' == file_mode[0]) && (NULL == strchr(file_mode, '+')))
+	{
+		rw_ops = s_fileOpener(file_name);
+		if (NULL != rw_ops)
+		{
+			return rw_ops;
+		}
+	}
 #if defined(NXS_LIB)
 		file_pointer = fopen(file_name, file_mode);
 #elif defined(_WIN32) || defined(WINAPI_FAMILY)

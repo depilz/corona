@@ -237,10 +237,12 @@ add_library( corona SHARED
 		Rtt_AndroidVideoProvider.cpp
 		Rtt_AndroidWebPopup.cpp
 		Rtt_AndroidWebViewObject.cpp
+		AndroidAudioAssets.cpp
 		AndroidBinaryReader.cpp
 		AndroidBinaryReadResult.cpp
 		AndroidDisplayObjectRegistry.cpp
 		AndroidFileReader.cpp
+		AndroidFileWindowReader.c
 		AndroidFontSettings.cpp
 		AndroidGLView.cpp
 		AndroidBaseImageDecoder.cpp
@@ -737,4 +739,4 @@ if(ANDROID AND (ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64
 	# NDK version <= 22
 	target_link_options(corona PRIVATE "-Wl,-z,common-page-size=16384")
 endif()
-target_link_libraries ( corona lua jnlua5.1 mpg123 OpenAL almixer cpufeatures GLESv2 EGL jnigraphics dl log z OpenSLES )
+target_link_libraries ( corona lua jnlua5.1 mpg123 OpenAL almixer cpufeatures GLESv2 EGL jnigraphics dl log z OpenSLES android )
