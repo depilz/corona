@@ -80,8 +80,61 @@
 				simple_mutex->nativeMutex
 			);
 		}
+
+		struct SimpleSignal
+		{
+			HANDLE nativeEvent;
+		};
+
+		SimpleSignal* SimpleMutex_CreateSignal()
+		{
+			SimpleSignal* simple_signal = (SimpleSignal*)malloc(sizeof(SimpleSignal));
+			if(NULL == simple_signal)
+			{
+				MUTEXDBG(("Out of memory.\n"));
+				return NULL;
+			}
+#if defined(WINAPI_FAMILY) && (WINAPI_FAMILY != WINAPI_FAMILY_DESKTOP_APP)
+			simple_signal->nativeEvent = CreateEventExW(NULL, NULL, 0, EVENT_MODIFY_STATE | SYNCHRONIZE);
+#else
+			simple_signal->nativeEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
+#endif
+			if(NULL == simple_signal->nativeEvent)
+			{
+				MUTEXDBG(("Out of memory.\n"));
+				free(simple_signal);
+				return NULL;
+			}
+			return simple_signal;
+		}
+		void SimpleMutex_DestroySignal(SimpleSignal* simple_signal)
+		{
+			if(NULL == simple_signal)
+			{
+				return;
+			}
+			CloseHandle(simple_signal->nativeEvent);
+			free(simple_signal);
+		}
+		void SimpleMutex_PostSignal(SimpleSignal* simple_signal)
+		{
+			SetEvent(simple_signal->nativeEvent);
+		}
+		/* Returns 1 if a post was consumed, 0 on timeout; timeout_ms < 0 waits forever. */
+		int SimpleMutex_WaitSignal(SimpleSignal* simple_signal, int timeout_ms)
+		{
+			DWORD wait_ms = (timeout_ms < 0) ? INFINITE : (DWORD)timeout_ms;
+			return(
+#if defined(WINAPI_FAMILY) && (WINAPI_FAMILY != WINAPI_FAMILY_DESKTOP_APP)
+				WaitForSingleObjectEx(simple_signal->nativeEvent, wait_ms, FALSE) == WAIT_OBJECT_0
+#else
+				WaitForSingleObject(simple_signal->nativeEvent, wait_ms) == WAIT_OBJECT_0
+#endif
+			);
+		}
 #else /* Assuming POSIX...maybe not a good assumption. */
 		#include <pthread.h>
+		#include <sys/time.h>
 
 		struct SimpleMutex
 		{
@@ -154,6 +207,93 @@
 			pthread_mutex_unlock(
 				simple_mutex->nativeMutex
 			);
+		}
+
+		struct SimpleSignal
+		{
+			pthread_mutex_t mutex;
+			pthread_cond_t condition;
+			int isPosted;
+		};
+
+		SimpleSignal* SimpleMutex_CreateSignal()
+		{
+			SimpleSignal* simple_signal = (SimpleSignal*)malloc(sizeof(SimpleSignal));
+			if(NULL == simple_signal)
+			{
+				MUTEXDBG(("Out of memory.\n"));
+				return NULL;
+			}
+			if(0 != pthread_mutex_init(&simple_signal->mutex, NULL))
+			{
+				free(simple_signal);
+				return NULL;
+			}
+			if(0 != pthread_cond_init(&simple_signal->condition, NULL))
+			{
+				pthread_mutex_destroy(&simple_signal->mutex);
+				free(simple_signal);
+				return NULL;
+			}
+			simple_signal->isPosted = 0;
+			return simple_signal;
+		}
+		void SimpleMutex_DestroySignal(SimpleSignal* simple_signal)
+		{
+			if(NULL != simple_signal)
+			{
+				pthread_cond_destroy(&simple_signal->condition);
+				pthread_mutex_destroy(&simple_signal->mutex);
+				free(simple_signal);
+			}
+		}
+		void SimpleMutex_PostSignal(SimpleSignal* simple_signal)
+		{
+			pthread_mutex_lock(&simple_signal->mutex);
+			simple_signal->isPosted = 1;
+			pthread_cond_signal(&simple_signal->condition);
+			pthread_mutex_unlock(&simple_signal->mutex);
+		}
+		static struct timespec Internal_DeadlineAfter(int timeout_ms)
+		{
+			struct timeval now;
+			struct timespec deadline;
+			gettimeofday(&now, NULL);
+			deadline.tv_sec = now.tv_sec + timeout_ms / 1000;
+			deadline.tv_nsec = now.tv_usec * 1000L + (timeout_ms % 1000) * 1000000L;
+			if(deadline.tv_nsec >= 1000000000L)
+			{
+				deadline.tv_sec++;
+				deadline.tv_nsec -= 1000000000L;
+			}
+			return deadline;
+		}
+		/* Returns 1 if a post was consumed, 0 on timeout; timeout_ms < 0 waits forever. */
+		int SimpleMutex_WaitSignal(SimpleSignal* simple_signal, int timeout_ms)
+		{
+			struct timespec deadline = { 0, 0 };
+			int ret_val = 0;
+			int was_posted;
+			if(timeout_ms >= 0)
+			{
+				deadline = Internal_DeadlineAfter(timeout_ms);
+			}
+			pthread_mutex_lock(&simple_signal->mutex);
+			while((0 == simple_signal->isPosted) && (0 == ret_val))
+			{
+				if(timeout_ms < 0)
+				{
+					ret_val = pthread_cond_wait(&simple_signal->condition, &simple_signal->mutex);
+				}
+				else
+				{
+					ret_val = pthread_cond_timedwait(&simple_signal->condition, &simple_signal->mutex, &deadline);
+				}
+			}
+			was_posted = simple_signal->isPosted;
+			simple_signal->isPosted = 0;
+			pthread_mutex_unlock(&simple_signal->mutex);
+			return was_posted;
 		}
 #endif
 
