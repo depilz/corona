@@ -897,6 +897,28 @@ Runtime::PushConfig( lua_State *L, bool shouldRestrictLibs )
 	return result;
 }
 
+#ifdef Rtt_USE_ALMIXER
+// Largest config.lua audioPlayFrequency, in Hz, read without a warning: OpenAL Soft's output rate cap.
+static const int kMaxAudioPlayFrequency = 192000;
+
+// Only warns: the caller reads and uses the value unchanged. Judges the Lua number, not the int
+// cast, so a value the cast would wrap into range still warns.
+static void
+warnIfAudioPlayFrequencyOutOfRange( lua_State *L, int index )
+{
+	if ( ! lua_isnumber( L, index ) )
+	{
+		return;
+	}
+
+	lua_Number frequency = lua_tonumber( L, index );
+	if ( frequency < 0 || frequency > kMaxAudioPlayFrequency )
+	{
+		Rtt_LogException( "WARNING: config.lua audioPlayFrequency (%.0f) is negative or above %d Hz; the audio output may not open at that rate.\n", frequency, kMaxAudioPlayFrequency );
+	}
+}
+#endif
+
 void
 Runtime::ReadConfig( lua_State *L )
 {
@@ -930,6 +952,7 @@ Runtime::ReadConfig( lua_State *L )
 	
 #ifdef Rtt_USE_ALMIXER
 	lua_getfield( L, -1, "audioPlayFrequency" );
+	warnIfAudioPlayFrequencyOutOfRange( L, -1 );
 	PlatformOpenALPlayer::SetFrequencyConfigured( ! lua_isnil( L, -1 ) );
 	int frequency = (int) lua_tointeger( L, -1 );
 	PlatformOpenALPlayer::SetFrequency( frequency );
