@@ -565,6 +565,10 @@ if "table" == type(buildSettings) then
 		-- Fetch custom intent filters.
 		fetchIntentFiltersFrom(buildSettings.android.intentFilters)
 
+		if buildSettings.android.vsyncPacing == true then
+			fetchApplicationChildXmlElementsFrom('<meta-data android:name="vsyncPacing" android:value="true" />')
+		end
+
 		if buildSettings.android.useGLES3 == true or buildSettings.android.useGLES3 == "true" then
 			fetchApplicationChildXmlElementsFrom('<meta-data android:name="useGLES3" android:value="true" />')
 		end
