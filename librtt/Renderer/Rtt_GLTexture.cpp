@@ -17,6 +17,8 @@
 
 #include "Rtt_Profiling.h"
 
+#include <string.h>
+
 // ----------------------------------------------------------------------------
 
 #define ENABLE_DEBUG_PRINT    0
@@ -152,6 +154,19 @@ GLint CalculateOptimalAlignment(U32 width, GLenum format)
     return 1; // No alignment
 }
 
+#if defined( Rtt_MetalANGLE )
+#ifndef GL_TEXTURE_MAX_LEVEL
+#define GL_TEXTURE_MAX_LEVEL 0x813D
+#endif
+
+static bool
+isES3Context()
+{
+    const char* version = (const char *)glGetString( GL_VERSION );
+    return version && strstr( version, "OpenGL ES 3" );
+}
+#endif
+
 void
 GLTexture::Create( CPUResource* resource )
 {
@@ -179,6 +194,17 @@ GLTexture::Create( CPUResource* resource )
     glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapS );
     glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT );
     GL_CHECK_ERROR();
+
+#if defined( Rtt_MetalANGLE )
+    // MetalANGLE allocates a texture's whole mip chain unless its levels are limited, whatever the filter.
+    // Textures here never get mip levels, so each one is limited to its base level. Limiting levels needs an
+    // ES 3 context: GL_TEXTURE_MAX_LEVEL is not an ES 2 parameter. A texture that generates mipmaps must skip this.
+    if ( isES3Context() )
+    {
+        glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0 );
+        GL_CHECK_ERROR();
+    }
+#endif
 
     GLint internalFormat;
     GLenum format;
