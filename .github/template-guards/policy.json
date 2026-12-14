@@ -1,0 +1,24 @@
+{
+  "minimumOS": "15.0",
+  "reviewedSdk": "27.2",
+  "reviewedHeaders": [
+    "AssetsLibrary/ALAssetsLibrary.h",
+    "CloudKit/CKShareMetadata.h",
+    "CloudKit/CKShareParticipant.h",
+    "NetworkExtension/NEVPNProtocolIKEv2.h",
+    "UIKit/UIAccelerometer.h"
+  ],
+  "denylist": {
+    "AssetsLibrary": {
+      "frameworks": ["AssetsLibrary"],
+      "symbols": ["ALAssetsLibrary"]
+    },
+    "UIAccelerometer": {
+      "frameworks": [],
+      "symbols": ["UIAccelerometer"]
+    }
+  },
+  "allowlist": {
+    "AssetsLibrary": "legacy image-picker fallback, only reached when the Photos framework is missing; remove when the image provider moves to PHPicker"
+  }
+}
