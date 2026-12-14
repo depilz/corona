@@ -13,7 +13,6 @@ add_definitions(
 
 # if not Corona Cards
 add_definitions(
-	-DMPG123_NO_CONFIGURE
 	-DSOUND_SUPPORTS_MPG123
 )
 
@@ -22,7 +21,7 @@ include_directories(
 	../ALmixer
 	Isolated
 	../tremor/Tremor
-	../mpg123-1.13.1/src/libmpg123
+	../mpg123-1.33.7/src/include
 	../lua-5.1.3/src
 )
 

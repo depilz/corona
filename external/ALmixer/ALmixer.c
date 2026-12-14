@@ -586,6 +586,7 @@ struct ALmixer_Data
 	ALuint* buffer; /* array of OpenAL buffers (at least 1 for predecoded) */
 	ALuint* buffer_frames; /* streams: the frames each buffer[i] was last filled with (the second half of buffer's allocation) */
 	ALuint decode_frame; /* streams: the file frame the decoder reads next; touched only where the decoder may be */
+	ALboolean cut_short; /* streams: the decoder's data ended early, so the end reports an unnatural finish; a rewind or seek clears it */
 
 	/* Needed for streamed buffers */
 	ALuint max_queue_buffers; /* Max number of queue buffers */
@@ -2273,6 +2274,7 @@ static int Rewind_Stream_Sample(ALmixer_Data* data)
 		return 0;
 	}
 	data->decode_frame = 0;
+	data->cut_short = AL_FALSE;
 	return 1;
 }
 
@@ -2284,15 +2286,19 @@ static int Seek_Stream_Sample(ALmixer_Data* data, ALuint msec)
 		return 0;
 	}
 	data->decode_frame = Stream_Msec_To_Frames(data, msec);
+	data->cut_short = AL_FALSE;
 	return 1;
 }
 
 /* Decodes the next chunk of a stream into data->sample->buffer.
  * A clean 0-byte read sets *hit_eof; a decode error returns 0 without it.
+ * A read that sets EOF together with its error found the data cut short:
+ * that read's bytes are dropped as for an error, and it ends the stream like EOF, marking data->cut_short.
  */
 static ALuint DecodeMoreData(ALmixer_Data* data, ALboolean* hit_eof)
 {
 	ALuint bytes_decoded;
+	ALboolean was_open;
 	*hit_eof = AL_FALSE;
 	if( ! ( data && data->sample ) )
 	{
@@ -2300,10 +2306,17 @@ static ALuint DecodeMoreData(ALmixer_Data* data, ALboolean* hit_eof)
 		return 0;
 	}
 
+	/* Sound_Decode reads only when neither flag is set yet, so both after it come from this read */
+	was_open = (0 == (data->sample->flags & (SOUND_SAMPLEFLAG_ERROR | SOUND_SAMPLEFLAG_EOF)));
 	bytes_decoded = Sound_Decode(data->sample);
 	if(data->sample->flags & SOUND_SAMPLEFLAG_ERROR)
 	{
 		ALmixer_SetError("GetMoreData: Sound_Decode: %s", Sound_GetError());
+		if(was_open && (data->sample->flags & SOUND_SAMPLEFLAG_EOF))
+		{
+			data->cut_short = AL_TRUE;
+			*hit_eof = AL_TRUE;
+		}
 		/* Force cleanup through FreeData
 		Sound_FreeSample(data->sample);
 		*/
@@ -2499,7 +2512,8 @@ static ALboolean Preload_Stream_Startup(ALmixer_Data* data)
 			break;
 		}
 	}
-	if(0 == num_buffers || (num_buffers < data->num_startup_buffers && AL_FALSE == hit_eof))
+	/* Data cut short fails the preload as a decode error does, so the first play decodes it again */
+	if(0 == num_buffers || (num_buffers < data->num_startup_buffers && AL_FALSE == hit_eof) || data->cut_short)
 	{
 		return AL_FALSE;
 	}
@@ -7580,7 +7594,7 @@ static ALint Update_ALmixer(void* data)
 								 */
 
 								/* Launch callback */
-								Invoke_Channel_Done_Callback(i, AL_TRUE);
+								Invoke_Channel_Done_Callback(i, ALmixer_Channel_List[i].almixer_data->cut_short ? AL_FALSE : AL_TRUE);
 
 								Clean_Channel(i);
 								/* Subtract counter */
@@ -9468,6 +9482,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 	Clear_Stream_Preload(ret_data);
 	ret_data->buffer_frames = NULL;
 	ret_data->decode_frame = 0;
+	ret_data->cut_short = AL_FALSE;
 
 	/* Just initialize */
 	ret_data->num_buffers_in_use = 0;

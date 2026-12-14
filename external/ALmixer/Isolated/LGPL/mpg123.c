@@ -109,7 +109,7 @@ static SDL_mutex *mpg123_mutex = NULL;
 static int mpg123_rwops_count = 0;
 static SDL_RWops **mpg123_rwops = NULL;
 
-static void print_decoders(const char *kind, char **decoders)
+static void print_decoders(const char *kind, const char **decoders)
 {
     SNDDBG(("%s:", kind));
     if (*decoders == NULL)
@@ -133,7 +133,7 @@ static int MPG123_init(void)
     assert(mpg123_mutex == NULL);
     if (mpg123_init() == MPG123_OK)
     {
-        char **supported = mpg123_supported_decoders();
+        const char **supported = mpg123_supported_decoders();
         print_decoders("ALL MPG123 DECODERS", mpg123_decoders());
         print_decoders("SUPPORTED MPG123 DECODERS", mpg123_supported_decoders());
         if ((supported != NULL) && (*supported != NULL))
@@ -347,6 +347,55 @@ static void MPG123_close(Sound_Sample *sample)
 } /* MPG123_close */
 
 
+/* A possible MPEG audio frame header: 11 sync bits, and layer, bitrate and sample-rate fields not
+ * invalid. Free-format bitrate and the reserved MPEG version pass on purpose, so that a cut
+ * free-format frame still counts. */
+static int is_frame_header(const unsigned char *b)
+{
+    const unsigned long v = ((unsigned long) b[0] << 24) | ((unsigned long) b[1] << 16) |
+                            ((unsigned long) b[2] << 8) | b[3];
+    return ((v >> 21) == 0x7ff) && (((v >> 17) & 3) != 0) &&
+           (((v >> 12) & 15) != 15) && (((v >> 10) & 3) != 3);
+} /* is_frame_header */
+
+
+/* libmpg123 ends a file cut inside a frame with MPG123_DONE, like a clean end, but such a file
+ * must not end cleanly here. It is cut when a frame header starts within 1024 bytes after the last
+ * decoded frame; trailing tags and padding hold none. libmpg123 keeps its own stream position, so
+ * the reader's is put back. A reader that cannot seek or read here gives "not cut". */
+static int ends_inside_frame(mpg123_handle *mp, SDL_RWops *rw)
+{
+    struct mpg123_frameinfo fi;
+    unsigned char tail[1024 + 3];
+    const long here = SDL_RWseek(rw, 0, SEEK_CUR);
+    const long end = (long) mpg123_tell_stream(mp);
+    long start = (long) mpg123_framepos(mp);
+    size_t want = 0;
+    size_t got = 0;
+    size_t i;
+
+    if ((here < 0) || (end < 0) || (start < 0) || (mpg123_info(mp, &fi) != MPG123_OK))
+        return(0);
+    start += fi.framesize;
+    if (end - start < 4)
+        return(0);
+
+    want = ((end - start) > (long) sizeof (tail)) ? sizeof (tail) : (size_t) (end - start);
+    if (SDL_RWseek(rw, start, SEEK_SET) == start)
+        got = SDL_RWread(rw, tail, 1, want);
+    if (got > want)  /* a failed read returns -1 */
+        got = 0;
+    SDL_RWseek(rw, here, SEEK_SET);
+
+    for (i = 0; (i + 4) <= got; i++)
+    {
+        if (is_frame_header(tail + i))
+            return(1);
+    } /* for */
+    return(0);
+} /* ends_inside_frame */
+
+
 static Uint32 MPG123_read(Sound_Sample *sample)
 {
     Sound_SampleInternal *internal = (Sound_SampleInternal *) sample->opaque;
@@ -354,7 +403,13 @@ static Uint32 MPG123_read(Sound_Sample *sample)
     size_t bw = 0;
     const int rc = mpg123_read(mp, (unsigned char *) internal->buffer,
                                internal->buffer_size, &bw);
-    if (rc == MPG123_DONE)
+    if ((rc == MPG123_DONE) && ends_inside_frame(mp, internal->rw))
+    {
+        /* Cut short: an error for a whole-file decode, the end of data for a stream. */
+        sample->flags |= SOUND_SAMPLEFLAG_ERROR | SOUND_SAMPLEFLAG_EOF;
+        set_error(mp, MPG123_NEED_MORE);
+    } /* if */
+    else if (rc == MPG123_DONE)
         sample->flags |= SOUND_SAMPLEFLAG_EOF;
     else if (rc != MPG123_OK)
     {
