@@ -94,7 +94,7 @@ playEventSound( lua_State *L )
 	bool isUserData = lua_isuserdata( L, 1 );
 	if ( isUserData )
 	{
-		soundID = * (PlatformEventSound **)lua_touserdata( L, 1 );
+		soundID = * (PlatformEventSound **)luaL_checkudata( L, 1, kEventSound );
 		if ( soundID )
 		{
 			soundID->SetListenerRef( 2 );

@@ -2547,7 +2547,12 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 	 * out of bounds or in use */
 	else
 	{
-		if(channel >= Number_of_Channels_global)
+		if(channel < 0)
+		{
+			ALmixer_SetError("Requested channel (%d) is invalid", channel);
+			return -1;
+		}
+		else if(channel >= Number_of_Channels_global)
 		{
 			ALmixer_SetError("Requested channel (%d) exceeds maximum channel (%d) because only %d channels are allocated", channel, Number_of_Channels_global-1, Number_of_Channels_global);
 			return -1;
@@ -3501,7 +3506,7 @@ static ALint Internal_SeekChannel(ALint channel, ALuint msec)
 					}
 
 					/* OpenAL 1.1 spec says if this succeeds on a playing source, it will automatically jump */
-					alSourcef(ALmixer_Channel_List[channel].alsource, AL_SEC_OFFSET, sec_offset);
+					alSourcef(ALmixer_Channel_List[i].alsource, AL_SEC_OFFSET, sec_offset);
 					if((error = alGetError()) != AL_NO_ERROR)
 					{
 						ALmixer_SetError("Internal_SeekChannel: alSourcef(all): %s", alGetString(error) );

@@ -876,35 +876,31 @@ void TError_SetErrorv(TErrorPool* err_pool, int err_num, const char* err_str, va
 		 * Never use vsprintf unless you like 
 		 * buffer overflows and security exploits.
 		 */
-		
-		/* If the string was set to NULL, we must reallocate memory first. */
-		if(NULL == error_message->errorString)
+		size_t new_max_length = (NULL == error_message->errorString) ? TERROR_DEFAULT_STRING_LENGTH : error_message->errorMaxStringLength;
+		char* new_string = (char*)calloc(new_max_length, sizeof(char));
+		if(NULL == new_string)
 		{
-			error_message->errorString = (char*)calloc(TERROR_DEFAULT_STRING_LENGTH, sizeof(char));
-			if(NULL == error_message->errorString)
-			{
-				/* Very bad...what should I do?
-				 */
-				error_message->errorMaxStringLength = 0;
-			}
-			else
-			{
-				error_message->errorMaxStringLength = TERROR_DEFAULT_STRING_LENGTH;
-			}
+			/* Very bad...what should I do?
+			 */
+			new_max_length = 0;
 		}
 		/* Because of the "Very Bad" situation directly above, 
 		 * I need to check again to make sure the string isn't NULL.
 		 * This will let the very bad situation continue on so va_end
 		 * can be called and the error_number still has a chance to be set.
 		 */
-		if(NULL != error_message->errorString)
+		if(NULL != new_string)
 		{
-			ret_num_chars = vsnprintf(error_message->errorString, 
-				error_message->errorMaxStringLength,
+			ret_num_chars = vsnprintf(new_string,
+				new_max_length,
 				err_str,
 				argp
 			);
+			new_string[new_max_length - 1] = '\0';
 		}
+		free(error_message->errorString);
+		error_message->errorString = new_string;
+		error_message->errorMaxStringLength = new_max_length;
 
 #else /* DONT_USE_VASPRINTF */
 		/* You might be wondering why the #ifdef logic assumes 
@@ -936,6 +932,8 @@ void TError_SetErrorv(TErrorPool* err_pool, int err_num, const char* err_str, va
 		 * will always keep the strings at NULL, and don't mess 
 		 * with the asprintf/sprintf code.
 		 */
+		char* new_string = NULL;
+		ret_num_chars = vasprintf(&new_string, err_str, argp);
 		if(NULL != error_message->errorString)
 		{
 			/* Need to free errorString from previous pass otherwise we leak. 
@@ -945,10 +943,8 @@ void TError_SetErrorv(TErrorPool* err_pool, int err_num, const char* err_str, va
 			 * *printf calls which may or may not be better.
 			 */
 			free(error_message->errorString);
-			error_message->errorString = NULL;
 		}
-
-		ret_num_chars = vasprintf(&error_message->errorString, err_str, argp);
+		error_message->errorString = new_string;
 		/* vasprintf returns -1 as an error */
 		if(-1 == ret_num_chars)
 		{
