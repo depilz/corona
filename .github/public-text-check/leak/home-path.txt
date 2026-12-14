@@ -1,0 +1,2 @@
+#expect: path
+Log: /Users/someone/logs/run.log

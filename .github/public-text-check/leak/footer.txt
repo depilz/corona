@@ -1,0 +1,2 @@
+#expect: bot
+Generated with [ExampleBot](https://example.org/bot)

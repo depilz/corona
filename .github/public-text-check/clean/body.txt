@@ -1,0 +1,2 @@
+Ports coronalabs/corona#920. Measured on a Pixel 8; CI paths like /home/runner/work are fine.
+X99 is allowed by the list.

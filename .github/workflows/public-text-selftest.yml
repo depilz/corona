@@ -1,0 +1,28 @@
+name: Public text self-test
+
+# Runs the public-text checker against its example fixtures whenever the checker, its fixtures
+# or its workflows change. The fixtures use an example pattern list, not the real one.
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/public-text-check.py"
+      - ".github/public-text-check/**"
+      - ".github/workflows/public-text*.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    name: Public text self-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Run the fixtures
+        run: python3 .github/scripts/public-text-check.py selftest .github/public-text-check
