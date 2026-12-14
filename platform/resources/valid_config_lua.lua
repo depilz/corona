@@ -33,6 +33,7 @@ application = {
 		fps = 60,
 		antialias = false,
 		audioPlayFrequency = 1,
+		maxSources = 1,
 		audioIdlePause = false,
 		imageSuffix = {
 		},
