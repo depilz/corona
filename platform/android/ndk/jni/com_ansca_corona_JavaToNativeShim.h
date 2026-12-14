@@ -333,6 +333,14 @@ JNIEXPORT void JNICALL Java_com_ansca_corona_JavaToNativeShim_nativeFoldEvent
 
 /*
  * Class:     com_ansca_corona_JavaToNativeShim
+ * Method:    nativeAudioFocusChanged
+ * Signature: (JI)V
+ */
+JNIEXPORT void JNICALL Java_com_ansca_corona_JavaToNativeShim_nativeAudioFocusChanged
+  (JNIEnv *, jclass, jlong, jint);
+
+/*
+ * Class:     com_ansca_corona_JavaToNativeShim
  * Method:    nativeAlertCallback
  * Signature: (I)V
  */

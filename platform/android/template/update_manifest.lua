@@ -98,6 +98,7 @@ local facebookAppId = false
 local coronaWindowMovesWhenKeyboardAppears = false
 local initialSystemUiVisibility = nil
 local edgeToEdge = false
+local audioFocus = nil
 local allowAppsReadOnlyAccessToFiles = true
 local strings = {}
 local apkFiles = { "...NONE..." } -- necessary due to the way ant treats empty filelists
@@ -546,6 +547,17 @@ if "table" == type(buildSettings) then
 			edgeToEdge = buildSettings.android.edgeToEdge
 		end
 
+		-- Fetch the "audioFocus" mode: "pause" or "duck", true meaning "pause". Off unless set,
+		-- so existing apps never touch Android audio focus.
+		local audioFocusSetting = buildSettings.android.audioFocus
+		if audioFocusSetting == true then
+			audioFocus = "pause"
+		elseif audioFocusSetting == "pause" or audioFocusSetting == "duck" then
+			audioFocus = audioFocusSetting
+		elseif type(audioFocusSetting) == "string" then
+			print('WARNING: android.audioFocus must be "pause", "duck" or true. Ignoring "' .. audioFocusSetting .. '".')
+		end
+
 		-- Fetch a flag indicating if Corona's FileContentProvider should provide public read-only access to files.
 		if type(buildSettings.android.allowAppsReadOnlyAccessToFiles) == "boolean" then
 			allowAppsReadOnlyAccessToFiles = buildSettings.android.allowAppsReadOnlyAccessToFiles
@@ -738,6 +750,14 @@ if edgeToEdge then
 	stringBuffer = '<meta-data android:name="edgeToEdge" android:value="true" />'
 end
 manifestKeys.USER_EDGE_TO_EDGE = stringBuffer
+
+-- Create an application meta-data tag for the audio-focus mode, only when opted in.
+-- The template's placeholder line has no indent, so the manifest of an app without it is unchanged.
+stringBuffer = ""
+if audioFocus then
+	stringBuffer = '        <meta-data android:name="audioFocus" android:value="' .. audioFocus .. '" />'
+end
+manifestKeys.USER_AUDIO_FOCUS = stringBuffer
 
 -- Create a "largeHeap" application tag attribute if set.
 stringBuffer = ""

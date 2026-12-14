@@ -22,6 +22,7 @@
 #include "ALmixer.h"
 #include "LuaHashMap.h"
 #include "Rtt_PlatformAudioSessionManager.h"
+#include <algorithm>
 #ifdef Rtt_ANDROID_ENV
 	#include "NativeToJavaBridge.h"
 #endif
@@ -188,6 +189,9 @@ PlatformOpenALPlayer::PlatformOpenALPlayer()
 	mapOfLoadedFileNamesToData(NULL),
 	mapOfLoadedDataToFileNames(NULL),
 	mapOfLoadedDataToReferenceCountNumber(NULL),
+	isPausedForFocus( false ),
+	focusDuckFactor( 1.0f ),
+	appMasterVolume( 1.0f ),
 	useAudioSessionInitializationFailureToAbortEndInterruption(true), // iOS 4/5 need this on
 	notifier( NULL )
 {
@@ -206,6 +210,8 @@ PlatformOpenALPlayer::~PlatformOpenALPlayer()
 
 static PlatformOpenALPlayer *sOpenALPlayer = NULL;
 static int sRefCount = 0;
+
+const float PlatformOpenALPlayer::kFocusDuckFactor = 0.2f;
 
 void
 PlatformOpenALPlayer::RuntimeWillTerminate( const Runtime& sender )
@@ -234,6 +240,7 @@ PlatformOpenALPlayer::RuntimeWillTerminate( const Runtime& sender )
 			}
 		}
 	}
+	ResetFocusState();
 }
 
 bool
@@ -365,6 +372,8 @@ PlatformOpenALPlayer::RetainInstance()
 	{
 #ifdef USE_STATIC_MIXER
 		ALmixer_EndInterruption();
+		// The last runtime may have ended ducked while suspended, when the master gain could not be written.
+		sOpenALPlayer->RestoreFromFocusDuck();
 #endif
 	}
 	++sRefCount;
@@ -586,7 +595,11 @@ PlatformOpenALPlayer::PlayChannelTimed( int which_channel, ALmixer_Data* almixer
 	{
 		InitializeOpenALPlayer();
 	}
-	int selected_channel = ALmixer_PlayChannelTimed(which_channel, almixer_data, number_of_loops, number_of_milliseconds);/*
+	int selected_channel = ALmixer_PlayChannelTimed(which_channel, almixer_data, number_of_loops, number_of_milliseconds);
+	if ( selected_channel >= 0 )
+	{
+		DropChannelFromFocusRecord( selected_channel );
+	}/*
 	if(selected_channel >= 0)
 	{
 		// Cleanup any old callback
@@ -620,6 +633,10 @@ PlatformOpenALPlayer::PlayChannelTimedWithOptions( int which_channel, ALmixer_Da
 		InitializeOpenALPlayer();
 	}
 	int selected_channel = ALmixer_PlayChannelTimedWithOptions(which_channel, almixer_data, number_of_loops, number_of_milliseconds, options);
+	if ( selected_channel >= 0 )
+	{
+		DropChannelFromFocusRecord( selected_channel );
+	}
 #if defined( Rtt_DEBUG ) || defined( Rtt_AUTHORING_SIMULATOR )
 	if ( selected_channel < 0 )
 	{
@@ -637,6 +654,7 @@ PlatformOpenALPlayer::PauseChannel( int which_channel )
 	{
 		InitializeOpenALPlayer();
 	}
+	DropChannelFromFocusRecord( which_channel );
 	return ALmixer_PauseChannel(which_channel);
 }
 
@@ -647,6 +665,7 @@ PlatformOpenALPlayer::ResumeChannel( int which_channel )
 	{
 		InitializeOpenALPlayer();
 	}
+	DropChannelFromFocusRecord( which_channel );
 	return ALmixer_ResumeChannel(which_channel);
 }
 
@@ -657,6 +676,7 @@ PlatformOpenALPlayer::StopChannel( int which_channel )
 	{
 		InitializeOpenALPlayer();
 	}
+	DropChannelFromFocusRecord( which_channel );
 	return ALmixer_HaltChannel(which_channel);
 }
 	
@@ -884,6 +904,10 @@ PlatformOpenALPlayer::FadeInChannelTimed( int which_channel, ALmixer_Data* almix
 		InitializeOpenALPlayer();
 	}
 	int selected_channel = ALmixer_FadeInChannelTimed(which_channel, almixer_data, number_of_loops, fade_ticks, expire_ticks);
+	if ( selected_channel >= 0 )
+	{
+		DropChannelFromFocusRecord( selected_channel );
+	}
 /*
 	if(selected_channel >= 0)
 	{
@@ -918,6 +942,10 @@ PlatformOpenALPlayer::FadeInChannelTimedWithOptions( int which_channel, ALmixer_
 		InitializeOpenALPlayer();
 	}
 	int selected_channel = ALmixer_FadeInChannelTimedWithOptions(which_channel, almixer_data, number_of_loops, fade_ticks, expire_ticks, options);
+	if ( selected_channel >= 0 )
+	{
+		DropChannelFromFocusRecord( selected_channel );
+	}
 #if defined( Rtt_DEBUG ) || defined( Rtt_AUTHORING_SIMULATOR )
 	if ( selected_channel < 0 )
 	{
@@ -1065,6 +1093,11 @@ PlatformOpenALPlayer::SetMasterVolume( float new_volume )
 	{
 		InitializeOpenALPlayer();
 	}
+	if( 1.0f != focusDuckFactor )
+	{
+		appMasterVolume = new_volume;
+		new_volume *= focusDuckFactor;
+	}
 #ifdef __APPLE__ // Ugly hack due to Apple's OpenAL bug. Setting 0 gain on listener is ignored
 	if(new_volume == 0) new_volume = __FLT_MIN__;
 #endif
@@ -1077,6 +1110,10 @@ PlatformOpenALPlayer::GetMasterVolume() const
 	if( ! IsInitialized() )
 	{
 		InitializeOpenALPlayer();
+	}
+	if( 1.0f != focusDuckFactor )
+	{
+		return appMasterVolume;
 	}
 #ifdef __APPLE__ // Ugly hack due to Apple's OpenAL bug. Setting 0 gain on listener is ignored
 	float ret = ALmixer_GetMasterVolume();
@@ -1141,12 +1178,113 @@ PlatformOpenALPlayer::ResumeChannelsForInterruption()
 	
 	for( unsigned int i=0; i<kOpenALPlayerMaxNumberOfSources; i++ )
 	{
-		// Resume only those channels we marked as playing.
-		if( 1 == arrayOfChannelStatesForInterruption[i] )
+		// Resume only those channels we marked as playing; while focus is lost the gain resumes them instead.
+		if( 1 != arrayOfChannelStatesForInterruption[i] )
+		{
+			continue;
+		}
+		if( isPausedForFocus )
+		{
+			channelsPausedForFocus.push_back( (int)i );
+		}
+		else
 		{
 			ALmixer_ResumeChannel(i);
 		}
 	}
+}
+
+unsigned int
+PlatformOpenALPlayer::CountFocusChannels() const
+{
+	return kOpenALPlayerMaxNumberOfSources;
+}
+
+void
+PlatformOpenALPlayer::PauseForFocusLoss()
+{
+	// A second loss keeps the channels of the first.
+	if( isPausedForFocus )
+	{
+		return;
+	}
+	isPausedForFocus = true;
+	if( ! IsInitialized() )
+	{
+		return;
+	}
+	for( unsigned int i=0, count=CountFocusChannels(); i<count; i++ )
+	{
+		if( 1 == ALmixer_IsPlayingChannel(i) )
+		{
+			ALmixer_PauseChannel(i);
+			channelsPausedForFocus.push_back( (int)i );
+		}
+	}
+}
+
+void
+PlatformOpenALPlayer::ResumeForFocusGain()
+{
+	if( ! isPausedForFocus )
+	{
+		return;
+	}
+	isPausedForFocus = false;
+	for( size_t i=0; i<channelsPausedForFocus.size(); i++ )
+	{
+		ALmixer_ResumeChannel( channelsPausedForFocus[i] );
+	}
+	channelsPausedForFocus.clear();
+}
+
+void
+PlatformOpenALPlayer::DuckForFocusLoss()
+{
+	// The master gain can be neither read nor written while suspended.
+	if( 1.0f != focusDuckFactor || IsInInterruption() )
+	{
+		return;
+	}
+	appMasterVolume = GetMasterVolume();
+	focusDuckFactor = kFocusDuckFactor;
+	SetMasterVolume( appMasterVolume );
+}
+
+void
+PlatformOpenALPlayer::RestoreFromFocusDuck()
+{
+	if( 1.0f == focusDuckFactor )
+	{
+		return;
+	}
+	const float duckFactor = focusDuckFactor;
+	focusDuckFactor = 1.0f;
+	// Stays ducked when the gain cannot be written (suspended), so a later call can restore it.
+	if( ! SetMasterVolume( appMasterVolume ) )
+	{
+		focusDuckFactor = duckFactor;
+	}
+}
+
+void
+PlatformOpenALPlayer::DropChannelFromFocusRecord( int which_channel )
+{
+	// ALmixer treats every negative channel as all channels.
+	if( which_channel < 0 )
+	{
+		channelsPausedForFocus.clear();
+		return;
+	}
+	channelsPausedForFocus.erase( (std::remove)( channelsPausedForFocus.begin(), channelsPausedForFocus.end(), which_channel ), channelsPausedForFocus.end() );
+}
+
+void
+PlatformOpenALPlayer::ResetFocusState()
+{
+	isPausedForFocus = false;
+	channelsPausedForFocus.clear();
+	RestoreFromFocusDuck();
 }
 void
 PlatformOpenALPlayer::BeginInterruption()
