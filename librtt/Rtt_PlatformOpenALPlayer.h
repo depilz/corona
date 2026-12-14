@@ -102,6 +102,7 @@ class PlatformOpenALPlayer
 		static void ReleaseInstance();
 		static PlatformOpenALPlayer* SharedInstance();
 		static void SetFrequency( unsigned int play_frequency );
+		static void SetIdlePauseEnabled( bool enabled );
 		// Currently not implemented or supported. Reserved for future use.
 		static void SetMaxSources( unsigned int max_sources );
 
@@ -201,6 +202,7 @@ class PlatformOpenALPlayer
 		friend class PlatformOpenALPlayerCallListenerTask;
 		
 		static const unsigned int kOpenALPlayerMaxNumberOfSources = 32;
+		static const unsigned int kIdlePauseSilenceMilliseconds = 10000;
 		int/*PlatformALmixerPlaybackFinishedCallback* */arrayOfChannelToLuaCallbacks[kOpenALPlayerMaxNumberOfSources];
 		//const ResourceHandle<lua_State>& resourceHandle;
 		bool isInitialized;

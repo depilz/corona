@@ -27,6 +27,7 @@
 #endif
 
 static unsigned int s_playerFrequency = 0;
+static bool s_idlePauseEnabled = true;
 
 // Not supported yet because I need to change the callback array to be dynamic
 // static unsigned int s_maxSources = kOpenALPlayerMaxNumberOfSources;
@@ -271,6 +272,7 @@ PlatformOpenALPlayer::InitializeOpenALPlayer()
 #endif
 #ifdef Rtt_ANDROID_ENV
 	NativeToJavaBridge::OnAudioEnabled();
+	ALmixer_SetIdlePauseDelay( s_idlePauseEnabled ? kIdlePauseSilenceMilliseconds : 0 );
 #endif
 	audioSessionMananger->SetAudioSessionActive(true);
 	
@@ -399,6 +401,12 @@ PlatformOpenALPlayer::SetFrequency( unsigned int play_frequency )
 	// Instead, the assumption is ALmixer is not already init because the user specifies it in a config file.
 	// That means setting will have no effect until the next time ALmixer is reinitialized.
 	s_playerFrequency = play_frequency;
+}
+
+void 
+PlatformOpenALPlayer::SetIdlePauseEnabled( bool enabled )
+{
+	s_idlePauseEnabled = enabled;
 }
 
 
