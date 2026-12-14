@@ -19,6 +19,7 @@
 #include "Rtt_Scheduler.h"
 #include "Rtt_PlatformNotifier.h"
 #include "Rtt_Event.h"
+#include "Rtt_AudioGroups.h"
 
 #include <atomic>
 #include <memory>
@@ -184,6 +185,12 @@ class PlatformOpenALPlayer
 		virtual bool SetMinVolumeChannel( int which_channel, float new_volume );
 		virtual float GetMinVolumeChannel( int which_channel ) const;
 
+		// Volume groups, by AudioGroups id.
+		AudioGroups& GetAudioGroups() { return audioGroups; }
+		virtual bool SetGroupVolume( int group, float new_volume );
+		virtual float GetGroupVolume( int group ) const;
+		virtual bool SetDucking( int target, int by, float level, unsigned int attack_ms, unsigned int release_ms );
+
 		virtual bool SetMasterVolume( float new_volume );
 		virtual float GetMasterVolume() const;
 
@@ -229,6 +236,7 @@ class PlatformOpenALPlayer
 		std::unique_ptr<int[]> arrayOfChannelToLuaCallbacks;
 		//const ResourceHandle<lua_State>& resourceHandle;
 		bool isInitialized;
+		AudioGroups audioGroups;
 		bool isSuspended;
 		LuaHashMap* mapOfLoadedFileNamesToData;
 		LuaHashMap* mapOfLoadedDataToFileNames;

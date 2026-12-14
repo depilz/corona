@@ -54,6 +54,10 @@ extern "C"
 	extern int jsAudioDecode(const char* file_path, const void* data, int size);
 	extern int jsAudioGet(const char* file_path);
 	extern int jsAudioPlay(int channel, int soundID, int loops, int ticks, const void* callback, int fade_ticks, float pitch, float pan);
+	extern void jsAudioSetGroupChannel(int channel, int group);
+	extern bool jsAudioSetGroupVolume(int group, float vol);
+	extern float jsAudioGetGroupVolume(int group);
+	extern bool jsAudioSetDucking(int target, int by, float level, unsigned int attack_ms, unsigned int release_ms);
 	extern int jsAudioPause(int channel);
 	extern int jsAudioResume(int channel);
 	extern int jsAudioStop(int channel);
@@ -93,6 +97,10 @@ extern "C"
 	int jsAudioDecode(const char* file_path, const void* data, int size) { return 0; };
 	int jsAudioGet(const char* file_path) { return 0; };
 	int jsAudioPlay(int channel, int soundID, int loops, int ticks, const void* callback, int fade_ticks, float pitch, float pan) { return 0; };
+	void jsAudioSetGroupChannel(int channel, int group) {}
+	bool jsAudioSetGroupVolume(int group, float vol) { return 0; }
+	float jsAudioGetGroupVolume(int group) { return 1; }
+	bool jsAudioSetDucking(int target, int by, float level, unsigned int attack_ms, unsigned int release_ms) { return 0; }
 	int jsAudioPause(int channel) { return 0; };
 	int jsAudioResume(int channel) { return 0; };
 	int jsAudioStop(int channel) { return 0; };
@@ -266,9 +274,15 @@ extern "C"
 		jsFreeData(id);
 	}
 
-	int PlatformWebAudioPlayer::PlayChannelTimed(int channel, int soundID, int loops, int ticks, PlatformSDLmixerPlaybackFinishedCallback *callback, int fade_ticks, float pitch, float pan)
+	int PlatformWebAudioPlayer::PlayChannelTimed(int channel, int soundID, int loops, int ticks, PlatformSDLmixerPlaybackFinishedCallback *callback, int fade_ticks, float pitch, float pan, int group)
 	{
-		return jsAudioPlay(channel, soundID, loops, ticks, callback, fade_ticks, pitch, pan);
+		int played = jsAudioPlay(channel, soundID, loops, ticks, callback, fade_ticks, pitch, pan);
+		if (0 != group && played >= 0)
+		{
+			// Before the play's scheduled start, so the group applies from its first sample
+			jsAudioSetGroupChannel(played, group);
+		}
+		return played;
 	}
 
 	int PlatformWebAudioPlayer::PauseChannel(int channel)
@@ -464,6 +478,21 @@ extern "C"
 		return jsAudioGetMinVolumeChannel(which_channel);
 	}
 
+
+	bool PlatformWebAudioPlayer::SetGroupVolume(int group, float new_volume)
+	{
+		return jsAudioSetGroupVolume(group, new_volume);
+	}
+
+	float PlatformWebAudioPlayer::GetGroupVolume(int group) const
+	{
+		return jsAudioGetGroupVolume(group);
+	}
+
+	bool PlatformWebAudioPlayer::SetDucking(int target, int by, float level, unsigned int attack_ms, unsigned int release_ms)
+	{
+		return jsAudioSetDucking(target, by, level, attack_ms, release_ms);
+	}
 
 	bool PlatformWebAudioPlayer::SetMasterVolume(float vol)
 	{

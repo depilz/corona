@@ -17,10 +17,81 @@ var audioLibrary =
 	$audioSounds: [],		// loaded sounds
 	$audioChannels: [],
 	$audioContextResumed: false,
+	$audioMaxGroups: 16,  // as Rtt::AudioGroups::kMaxGroups
+	$audioMaxDuckRules: 8,  // as Rtt::AudioGroups::kMaxDuckRules
+	$audioGroups: [],  // by group id: volume and duck GainNodes to the master, bound channel count and the duck's ramp
+	$audioDuckRules: [],  // while a channel of group by is bound, group target's duck goes to level; target 0 is a free entry
 
 	$clamp: function(a,b,c)
 	{
 		return Math.max(b,Math.min(c,a));
+	},
+
+	$isAudioGroup: function (id) {
+		return !!audioCtx && id >= 1 && id <= audioMaxGroups;
+	},
+
+	// The group's volume -> duck node pair, created on first use
+	$audioGroup: function (id) {
+		var group = audioGroups[id];
+		if (!group) {
+			group = { volume: audioCtx.createGain(), duck: audioCtx.createGain(), channels: 0, duckFrom: 1, duckGoal: 1, duckStart: 0, duckTicks: 0, duckRelease: 0 };
+			group.volume.connect(group.duck);
+			group.duck.connect(audioCtx.gainNode);
+			audioGroups[id] = group;
+		}
+		return group;
+	},
+
+	// The duck's value at now on its ramp from duckFrom at duckStart to duckGoal duckTicks seconds later
+	$audioDuckAt: function (group, now) {
+		var elapsed = now - group.duckStart;
+		if (elapsed >= group.duckTicks) {
+			return group.duckGoal;
+		}
+		return group.duckFrom + (group.duckGoal - group.duckFrom) * (elapsed / group.duckTicks);
+	},
+
+	// The duck goal is the lowest level of the group's rules whose trigger group has a channel bound, else 1; a new goal
+	// ramps from the duck's value now, over the new rule's attack going down or the old rule's release going up
+	$audioUpdateDuckGoal: function (id) {
+		var group = audioGroup(id);
+		var goal = 1;
+		var attack = 0;
+		var release = group.duckRelease;
+		for (var i = 0; i < audioDuckRules.length; i++) {
+			var rule = audioDuckRules[i];
+			if (rule.target == id && audioGroups[rule.by] && audioGroups[rule.by].channels > 0 && rule.level < goal) {
+				goal = rule.level;
+				attack = rule.attack;
+				release = rule.release;
+			}
+		}
+		if (goal != group.duckGoal) {
+			var now = audioCtx.currentTime;
+			var param = group.duck.gain;
+			group.duckFrom = audioDuckAt(group, now);
+			group.duckGoal = goal;
+			group.duckStart = now;
+			group.duckTicks = (goal < group.duckFrom ? attack : group.duckRelease) / 1000;
+			param.cancelScheduledValues(now);
+			if (group.duckTicks > 0) {
+				param.setValueAtTime(group.duckFrom, now);
+				param.linearRampToValueAtTime(goal, now + group.duckTicks);
+			} else {
+				param.setValueAtTime(goal, now);
+			}
+		}
+		group.duckRelease = release;
+	},
+
+	// A trigger group's first channel was bound or its last one ended
+	$audioUpdateDuckGoalsBy: function (by) {
+		for (var i = 0; i < audioDuckRules.length; i++) {
+			if (audioDuckRules[i].by == by) {
+				audioUpdateDuckGoal(audioDuckRules[i].target);
+			}
+		}
 	},
 
 	// Ensure audio context is running (fixes Firefox/Chrome/Safari autoplay issues)
@@ -62,6 +133,7 @@ var audioLibrary =
 		this.fAnchorPos = 0;
 		this.fPaused = false;
 		this.fStopRequested = false;  // NEW: Track if stop was requested
+		this.fGroup = 0;  // volume group of this play, 0 when none; kept across stopSound so restarts reconnect to it
 
 		this.getSource = function () { return this.fSource; }
 
@@ -105,7 +177,7 @@ var audioLibrary =
 				}
 				
 				this.fSource.connect(gain);
-				gain.connect(audioCtx.gainNode);
+				gain.connect(this.fGroup ? audioGroups[this.fGroup].volume : audioCtx.gainNode);
 				this.fSource.gainNode = gain;
 				this.applyPan();
 				this.fSource.loop = this.fLoops == -1;
@@ -208,6 +280,30 @@ var audioLibrary =
 			this.fPan = null;
 			this.fAnchorTime = 0;
 			this.fAnchorPos = 0;
+			if (this.fGroup) {
+				var group = this.fGroup;
+				this.fGroup = 0;
+				if (--audioGroups[group].channels == 0) {
+					audioUpdateDuckGoalsBy(group);
+				}
+			}
+		}
+
+		// Binds this play to a group, moving its gain from the master to the group's nodes
+		this.setGroup = function (id) {
+			if (!this.isUsed() || this.fGroup || !isAudioGroup(id)) {
+				return;
+			}
+			var group = audioGroup(id);
+			this.fGroup = id;
+			var source = this.getSource();
+			if (source && source.gainNode) {
+				source.gainNode.disconnect();
+				source.gainNode.connect(group.volume);
+			}
+			if (++group.channels == 1) {
+				audioUpdateDuckGoalsBy(id);
+			}
 		}
 		 
 		this.stopSound = function () {
@@ -617,6 +713,55 @@ var audioLibrary =
 		return ch;
 	},
 
+	jsAudioSetGroupChannel: function (channel, group) {
+		if (channel >= 0 && channel < audioChannels.length) {
+			audioChannels[channel].setGroup(group);
+		}
+	},
+
+	jsAudioSetGroupVolume: function (group, vol) {
+		if (!isAudioGroup(group) || vol !== vol) {
+			return false;
+		}
+		audioGroup(group).volume.gain.value = clamp(vol, 0, 1);
+		return true;
+	},
+
+	jsAudioGetGroupVolume: function (group) {
+		return isAudioGroup(group) && audioGroups[group] ? audioGroups[group].volume.gain.value : 1;
+	},
+
+	// Adds or replaces the rule for the pair; a level of 1 or more removes it
+	jsAudioSetDucking: function (target, by, level, attack, release) {
+		if (!isAudioGroup(target) || !isAudioGroup(by) || target == by || level !== level) {
+			return false;
+		}
+		level = Math.max(0, level);
+		var entry = -1;
+		for (var i = 0; i < audioMaxDuckRules; i++) {
+			var rule = audioDuckRules[i] || (audioDuckRules[i] = { target: 0 });
+			if (rule.target == target && rule.by == by) {
+				entry = i;
+				break;
+			}
+			if (entry < 0 && rule.target == 0) {
+				entry = i;
+			}
+		}
+		if (entry < 0 && level < 1) {
+			return false;
+		}
+		if (level >= 1) {
+			if (entry >= 0 && audioDuckRules[entry].target == target) {
+				audioDuckRules[entry] = { target: 0 };
+			}
+		} else {
+			audioDuckRules[entry] = { target: target, by: by, level: level, attack: attack >>> 0, release: release >>> 0 };  // unsigned ms
+		}
+		audioUpdateDuckGoal(target);
+		return true;
+	},
+
 	jsAudioPause: function (channel) {
 		if (channel == -1) {
 			for (var i = 0; i < audioChannels.length; i++) {
@@ -960,4 +1105,13 @@ autoAddDeps(audioLibrary, '$audioChannel');
 autoAddDeps(audioLibrary, '$audioChannels');
 autoAddDeps(audioLibrary, '$audioContextResumed');
 autoAddDeps(audioLibrary, '$ensureAudioContext');
+autoAddDeps(audioLibrary, '$audioMaxGroups');
+autoAddDeps(audioLibrary, '$audioMaxDuckRules');
+autoAddDeps(audioLibrary, '$audioGroups');
+autoAddDeps(audioLibrary, '$audioDuckRules');
+autoAddDeps(audioLibrary, '$isAudioGroup');
+autoAddDeps(audioLibrary, '$audioGroup');
+autoAddDeps(audioLibrary, '$audioDuckAt');
+autoAddDeps(audioLibrary, '$audioUpdateDuckGoal');
+autoAddDeps(audioLibrary, '$audioUpdateDuckGoalsBy');
 mergeInto(LibraryManager.library, audioLibrary);

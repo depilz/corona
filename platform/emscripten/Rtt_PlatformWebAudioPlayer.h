@@ -16,6 +16,7 @@
 
 #include "Rtt_PlatformNotifier.h"
 #include "Rtt_EmscriptenContainer.h"
+#include "Rtt_AudioGroups.h"
 
 struct Mix_Chunk;
 
@@ -96,8 +97,8 @@ namespace Rtt
 		int LoadStream(const char* file_path, unsigned int buffer_size, unsigned int max_queue_buffers, unsigned int number_of_startup_buffers, unsigned int number_of_buffers_to_queue_per_update_pass);
 		void FreeData(int SDLmixer_Data);
 
-		// pitch and pan are this play's options, NaN when absent
-		int PlayChannelTimed(int channel, int SDLmixer_Data, int loops, int ticks, PlatformSDLmixerPlaybackFinishedCallback *callback, int fade_ticks, float pitch, float pan);
+		// pitch and pan are this play's options, NaN when absent; group is its AudioGroups id, 0 when none
+		int PlayChannelTimed(int channel, int SDLmixer_Data, int loops, int ticks, PlatformSDLmixerPlaybackFinishedCallback *callback, int fade_ticks, float pitch, float pan, int group);
 		int PauseChannel(int channel);
 		int ResumeChannel(int channel);
 		int StopChannel(int channel);
@@ -144,6 +145,12 @@ namespace Rtt
 		bool SetMinVolumeChannel(int which_channel, float new_volume);
 		float GetMinVolumeChannel(int which_channel) const;
 
+		// Volume groups, by AudioGroups id.
+		AudioGroups& GetAudioGroups() { return fAudioGroups; }
+		bool SetGroupVolume(int group, float new_volume);
+		float GetGroupVolume(int group) const;
+		bool SetDucking(int target, int by, float level, unsigned int attack_ms, unsigned int release_ms);
+
 		bool SetMasterVolume(float new_volume);
 		float GetMasterVolume() const;
 
@@ -169,6 +176,7 @@ namespace Rtt
 	private:
 
 		bool fIsSuspended;
+		AudioGroups fAudioGroups;
 	};
 
 	PlatformWebAudioPlayer* getSDLAudio();
