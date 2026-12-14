@@ -133,6 +133,7 @@ class PlatformOpenALPlayer
 
 	public:
 		virtual ALmixer_Data* LoadAll( const char* file_path );
+		virtual ALmixer_Data* LoadCompressed( const char* file_path );
 		virtual ALmixer_Data* LoadStream( const char* file_path,  unsigned int buffer_size, unsigned int max_queue_buffers, unsigned int number_of_startup_buffers, unsigned int number_of_buffers_to_queue_per_update_pass );
 		virtual void FreeData( ALmixer_Data* almixer_data );
 
@@ -222,6 +223,9 @@ class PlatformOpenALPlayer
 		unsigned int CountFocusChannels() const;
 		void ResetFocusState();
 	
+		ALmixer_Data* RetainCachedData( const char* cache_key );
+		void CacheLoadedData( const char* cache_key, ALmixer_Data* almixer_data );
+
 	public:	
 		virtual void NotificationCallback( int which_channel, unsigned int al_source, ALmixer_Data* almixer_data, bool finished_naturally);
 

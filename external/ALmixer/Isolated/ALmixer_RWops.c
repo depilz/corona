@@ -5,6 +5,7 @@
 #include <stdio.h> /* fopen, fseek, fread, fclose */
 #include <string.h> /* strerror */
 #include <errno.h> /* errno */
+#include <limits.h> /* LONG_MAX */
 #if defined(_WIN32) || defined(WINAPI_FAMILY)
 #	include <Windows.h>
 #endif
@@ -157,6 +158,132 @@ ALmixer_RWops* ALmixer_RWFromFile(const char* file_name, const char* file_mode)
 
 	rw_ops = ALmixer_RWFromFP(file_pointer, 1);
     return rw_ops;
+}
+
+#if defined(_WIN32) || defined(WINAPI_FAMILY)
+#	define RWBYTES_ADD_REFERENCES(count, delta) (InterlockedExchangeAdd((count), (delta)) + (delta))
+#else
+#	define RWBYTES_ADD_REFERENCES(count, delta) __atomic_add_fetch((count), (delta), __ATOMIC_ACQ_REL)
+#endif
+
+struct ALmixer_RWBytes
+{
+	unsigned char* data;
+	size_t size;
+	volatile long references;
+};
+
+ALmixer_RWBytes* ALmixer_RWBytesCreate(void* data, size_t size)
+{
+	ALmixer_RWBytes* bytes = (ALmixer_RWBytes*)malloc(sizeof(ALmixer_RWBytes));
+	if(NULL == bytes)
+	{
+		return NULL;
+	}
+	bytes->data = (unsigned char*)data;
+	bytes->size = size;
+	bytes->references = 1;
+	return bytes;
+}
+
+void ALmixer_RWBytesRelease(ALmixer_RWBytes* bytes)
+{
+	if(NULL == bytes)
+	{
+		return;
+	}
+	if(0 == RWBYTES_ADD_REFERENCES(&bytes->references, -1))
+	{
+		free(bytes->data);
+		free(bytes);
+	}
+}
+
+/* The reader's state must stay out of hidden.stdio.fp (left zeroed): Windows' DirectX.cpp reads that field as a FILE*. */
+typedef struct
+{
+	ALmixer_RWops rw_ops;
+	ALmixer_RWBytes* bytes;
+	long position;
+} MemoryReader;
+
+static long memory_seek(ALmixer_RWops* the_context, long offset, int whence)
+{
+	MemoryReader* reader = (MemoryReader*)the_context;
+	long base;
+	switch(whence)
+	{
+		case SEEK_SET: base = 0; break;
+		case SEEK_CUR: base = reader->position; break;
+		case SEEK_END: base = (long)reader->bytes->size; break;
+		default: return -1;
+	}
+	if((offset < -base) || (offset > LONG_MAX - base))
+	{
+		return -1;
+	}
+	reader->position = base + offset;
+	return reader->position;
+}
+
+static size_t memory_read(ALmixer_RWops* the_context, void* ptr, size_t size, size_t nitems)
+{
+	MemoryReader* reader = (MemoryReader*)the_context;
+	size_t position = (size_t)reader->position;
+	size_t available = (position < reader->bytes->size) ? (reader->bytes->size - position) : 0;
+	size_t bytes_read;
+	if(0 == size)
+	{
+		return 0;
+	}
+	bytes_read = (nitems > available / size) ? available : (size * nitems);
+	if(0 == bytes_read)
+	{
+		return 0;
+	}
+	memcpy(ptr, reader->bytes->data + position, bytes_read);
+	reader->position += (long)bytes_read;
+	return bytes_read / size;
+}
+
+static size_t memory_write(ALmixer_RWops* the_context, const void* ptr, size_t size, size_t nitems)
+{
+	(void)the_context;
+	(void)ptr;
+	(void)size;
+	(void)nitems;
+	return 0;
+}
+
+static int memory_close(ALmixer_RWops* the_context)
+{
+	if(NULL != the_context)
+	{
+		ALmixer_RWBytesRelease(((MemoryReader*)the_context)->bytes);
+		free(the_context);
+	}
+	return 0;
+}
+
+ALmixer_RWops* ALmixer_RWFromBytes(ALmixer_RWBytes* bytes)
+{
+	MemoryReader* reader;
+	if(NULL == bytes)
+	{
+		return NULL;
+	}
+	reader = (MemoryReader*)calloc(1, sizeof(MemoryReader));
+	if(NULL == reader)
+	{
+		return NULL;
+	}
+	reader->rw_ops.seek = memory_seek;
+	reader->rw_ops.read = memory_read;
+	reader->rw_ops.write = memory_write;
+	reader->rw_ops.close = memory_close;
+	reader->bytes = bytes;
+	RWBYTES_ADD_REFERENCES(&bytes->references, 1);
+	return &reader->rw_ops;
 }
 
 

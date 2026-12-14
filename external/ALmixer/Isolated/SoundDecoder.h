@@ -226,6 +226,15 @@ extern SOUND_DECODER_DECLSPEC SoundDecoder_Sample* SOUND_DECODER_CALL SoundDecod
 extern SOUND_DECODER_DECLSPEC void SOUND_DECODER_CALL SoundDecoder_FreeSample(SoundDecoder_Sample* sound_sample);
 #define Sound_FreeSample SoundDecoder_FreeSample
 
+extern SOUND_DECODER_DECLSPEC SoundDecoder_Sample* SOUND_DECODER_CALL SoundDecoder_NewPrivateSample(
+	struct ALmixer_RWops* rw_ops,
+	const char* ext,
+	SoundDecoder_AudioInfo* desired,
+	size_t buffer_size,
+	unsigned int hints);
+
+extern SOUND_DECODER_DECLSPEC void SOUND_DECODER_CALL SoundDecoder_FreePrivateSample(SoundDecoder_Sample* sound_sample);
+
 
 extern SOUND_DECODER_DECLSPEC ptrdiff_t SOUND_DECODER_CALL SoundDecoder_GetDuration(SoundDecoder_Sample* sound_sample);
 #define Sound_GetDuration SoundDecoder_GetDuration
