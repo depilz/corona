@@ -80,6 +80,21 @@ public class CoronaActivity extends Activity {
 	/** Sends CoronaRuntimeTask objects to the Corona runtime's EventManager in a thread safe manner. */
 	private CoronaRuntimeTaskDispatcher myRuntimeTaskDispatcher = null;
 
+	/** The OnBackInvokedCallback registered while Lua consumes back (API 33+). Null when not registered. */
+	private Object fBackInvokedCallback = null;
+
+	/** Counts the back events from OnBackInvokedCallback (API 33+) that are awaiting Lua resolution. */
+	private int mBackInvokedPending = 0;
+
+	/** Set when the re-dispatched DOWN of a pending back reaches onKeyDown() unconsumed by child views. */
+	private boolean mBackInvokedDownReached = false;
+
+	/** Down time of the last pending back whose DOWN a child view consumed. Its UP performs no default back. */
+	private long mBackInvokedConsumedDownTime = -1;
+
+	/** Down time of the last back from OnBackInvokedCallback. Each back gets a distinct one, which identifies its events. */
+	private long mBackInvokedLastDownTime = -1;
+
 	/** The "screen orientation" constant in class ActivityInfo defined in AndroidManifest.xml. */
 	private int myInitialOrientationSetting = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
 
@@ -1831,6 +1846,11 @@ public class CoronaActivity extends Activity {
 		// wait renderer thread completing
 		myGLView.requestExitAndWait();
 
+		// Stop receiving back events from the system.
+		if (Build.VERSION.SDK_INT >= 33) {
+			ApiLevel33.unregisterBackCallback(this);
+		}
+
 		// Destroy the Corona runtime and this activity's views.
 		myGLView = null;
 		myStore.disable();
@@ -3409,6 +3429,85 @@ public class CoronaActivity extends Activity {
 	}
 
 	/**
+	 * Registers or unregisters the OnBackInvokedCallback that sends back to Lua as a "key" event (API 33+).
+	 * Idempotent. Runs on the main UI thread. Has no effect below API 33.
+	 * @param consumesBack Set true when Lua consumes back. Set false to leave back to the system.
+	 */
+	void setConsumesBack(final boolean consumesBack) {
+		if ((Build.VERSION.SDK_INT < 33) || (myHandler == null)) {
+			return;
+		}
+		myHandler.post(new Runnable() {
+			@Override
+			public void run() {
+				if (!consumesBack) {
+					ApiLevel33.unregisterBackCallback(CoronaActivity.this);
+				}
+				else if (!isDestroyed()) {
+					ApiLevel33.registerBackCallback(CoronaActivity.this);
+				}
+			}
+		});
+	}
+
+	/**
+	 * Called by the OnBackInvokedCallback on Android 13+ when the user triggers back.
+	 * Replicates the onKeyDown(KEYCODE_BACK) flow: Lua first, then child views such as web views,
+	 * then the default back.
+	 */
+	void onBackInvokedHandler() {
+		if (isFinishing()) {
+			return;
+		}
+
+		// Send synthetic KEY_DOWN and KEY_UP to Lua via the input handler, mirroring what the
+		// system would deliver for a physical back key press.  Both are queued to the same
+		// runtime task queue, so Lua receives them in order.  Two backs within the same millisecond
+		// still get distinct down times.
+		long now = Math.max(android.os.SystemClock.uptimeMillis(), mBackInvokedLastDownTime + 1);
+		mBackInvokedLastDownTime = now;
+		android.view.KeyEvent backDown = new android.view.KeyEvent(
+				now, now, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK, 0);
+		android.view.KeyEvent backUp = new android.view.KeyEvent(
+				now, now, android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK, 0);
+		boolean sentToLua = (myInputHandler != null) && myInputHandler.handle(backDown);
+		if (sentToLua) {
+			myInputHandler.handle(backUp);
+
+			// Lua processes async; when it does not handle the events, RaiseKeyEventTask
+			// dispatches them back as CoronaKeyEvents.  Child views get the DOWN first (a consumed
+			// DOWN ends the back), and onKeyUp() calls onBackPressed() for the UP while still pending.
+			// Each back is counted, so two backs before the first verdict each get their own verdict.
+			mBackInvokedPending++;
+		} else {
+			// Runtime not yet started; perform the default back action immediately.
+			onBackPressed();
+		}
+	}
+
+	/**
+	 * Ends a pending back from OnBackInvokedCallback when a child view, such as a web popup, consumes
+	 * its re-dispatched DOWN, so that the paired UP does not perform the default back as well.
+	 */
+	@Override
+	public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+		boolean isPendingBackDown = (mBackInvokedPending > 0)
+				&& (event instanceof com.ansca.corona.input.CoronaKeyEvent)
+				&& (event.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK)
+				&& (event.getAction() == android.view.KeyEvent.ACTION_DOWN);
+		if (!isPendingBackDown) {
+			return super.dispatchKeyEvent(event);
+		}
+		mBackInvokedDownReached = false;
+		boolean wasHandled = super.dispatchKeyEvent(event);
+		if (!mBackInvokedDownReached) {
+			mBackInvokedPending--;
+			mBackInvokedConsumedDownTime = event.getDownTime();
+		}
+		return wasHandled;
+	}
+
+	/**
 	 * Called when a key has been pressed down.
 	 * @param keyCode Unique integer ID of the key, matching a key code constant in the
 	 *				  <a href="http://developer.android.com/reference/android/view/KeyEvent.html">KeyEvent</a> class.
@@ -3462,6 +3561,13 @@ public class CoronaActivity extends Activity {
 					return true;
 				}
 			}
+
+			// A back from OnBackInvokedCallback: consume the CoronaKeyEvent DOWN here; onBackPressed()
+			// will be called from onKeyUp() when the paired CoronaKeyEvent UP is received unhandled by Lua.
+			if ((mBackInvokedPending > 0) && (event instanceof com.ansca.corona.input.CoronaKeyEvent)) {
+				mBackInvokedDownReached = true;
+				return true;
+			}
 		}
 
 		// Perform the default handling for the key event.
@@ -3489,6 +3595,20 @@ public class CoronaActivity extends Activity {
 		}
 
 		// Corona's Lua listeners have not overriden the key event.
+
+		// For a back from OnBackInvokedCallback that Lua left unhandled, perform the default back action,
+		// unless a child view consumed its DOWN or the activity is already finishing.
+		if ((mBackInvokedPending > 0)
+				&& (keyCode == android.view.KeyEvent.KEYCODE_BACK)
+				&& (event instanceof com.ansca.corona.input.CoronaKeyEvent)
+				&& (event.getDownTime() != mBackInvokedConsumedDownTime)) {
+			mBackInvokedPending--;
+			if (!isFinishing()) {
+				onBackPressed();
+			}
+			return true;
+		}
+
 		// Perform the default handling for the received event.
 		return super.onKeyUp(keyCode, event);
 	}
@@ -3826,6 +3946,47 @@ public class CoronaActivity extends Activity {
 		}
 	}
 
+
+	/**
+	 * Provides access to API Level 33 (Android 13) back navigation features.
+	 * Should only be accessed if running on an operating system matching this API Level.
+	 * <p>
+	 * You cannot create instances of this class.
+	 * You are expected to call its static methods instead.
+	 */
+	private static class ApiLevel33 {
+		/** Constructor made private to prevent instances from being made. */
+		private ApiLevel33() {}
+
+		/** Registers the activity's back callback, if not registered already. */
+		static void registerBackCallback(final CoronaActivity activity) {
+			if (activity.fBackInvokedCallback != null) {
+				return;
+			}
+			android.window.OnBackInvokedCallback callback = new android.window.OnBackInvokedCallback() {
+				@Override
+				public void onBackInvoked() {
+					activity.onBackInvokedHandler();
+				}
+			};
+			activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+					android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+			activity.fBackInvokedCallback = callback;
+		}
+
+		/** Unregisters the activity's back callback, if registered. */
+		static void unregisterBackCallback(CoronaActivity activity) {
+			if (activity.fBackInvokedCallback == null) {
+				return;
+			}
+			activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+					(android.window.OnBackInvokedCallback)activity.fBackInvokedCallback);
+			activity.fBackInvokedCallback = null;
+
+			// Backs that Lua handled never come back to Java, so drop their count: undeclared backs take today's path.
+			activity.mBackInvokedPending = 0;
+		}
+	}
 
 	/**
 	 * Provides access to API Level 16 (Jelly Bean) features.

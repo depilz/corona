@@ -310,6 +310,9 @@ class NativeToJavaBridge
 		void SetNavigationBarColor( double red, double green, double blue );
 
 	public:
+		void SetConsumesBack( bool consumesBack );
+
+	public:
 		static bool DecodeBase64( const Rtt::Data<const char> & payload, Rtt::Data<char> & data );
 		static bool Check(const Rtt::Data<const char> & publicKey, const Rtt::Data<const char> & signature, const Rtt::Data<const char> & payloadData);
 		static void getAudioOutputSettings(std::vector<int>& settings);
