@@ -190,7 +190,9 @@ build_target "iphone" "simulator" "$SDK_VERSION" "basic" "lib$TEMPLATE_TARGET" "
 LIBTEMPLATE_DIR=$TEMPLATE_DIR/libtemplate
 mv -v "$TEMPLATE_DIR"/libtemplate.a "$LIBTEMPLATE_DIR"/.
 
-
+# Check the built templates (minimum OS, obsoleted APIs) before they are zipped
+python3 "$path/../../.github/scripts/template-guards.py" check "$path/template" --platform ios
+checkError
 
 templateArchive=$(date "+template$TEMPLATE_TARGET_SUFFIX.%Y.%m.%d.zip")
 zip -ry "$path/$templateArchive" "$path/template"
