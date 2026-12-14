@@ -982,12 +982,12 @@ local function prePackageApp( bundleDir, options )
 		end
 	end
 
-	-- warn if one of the necessary launch screen settings isn't present
+	-- warn if the launch storyboard setting isn't present (launch images alone are not enough)
 	local sectionName = (options.settings ~= nil and options.settings.ios ~= nil) and "ios" or "iphone"
 	if options.settings == nil or options.settings.iphone == nil or options.settings.iphone.plist == nil then
 		print("WARNING: missing "..sectionName.." / "..sectionName..".plist section in build.settings")
-	elseif options.settings.iphone.plist.UILaunchStoryboardName == nil and options.settings.iphone.plist.UILaunchImages == nil then
-		print("WARNING: iOS builds require "..sectionName..".plist.UILaunchStoryboardName or "..sectionName..".plist.UILaunchImages in build.settings")
+	elseif options.settings.iphone.plist.UILaunchStoryboardName == nil then
+		print("WARNING: iOS builds require a launch storyboard (UILaunchStoryboardName); set "..sectionName..".plist.UILaunchStoryboardName in build.settings, UILaunchImages alone is not enough")
 	end
 
 	setStatus("Copying app resources")

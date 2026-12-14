@@ -100,6 +100,10 @@ checkError
 mv -v "${BUILD_DIR}/Release-${SDK_SIMULATOR}/template.app.dSYM" "${BUILD_DIR}/template-dSYM/${SDK_SIMULATOR}/${SDK_VERSION}/template.app.dSYM"
 checkError
 
+# Check the built templates (minimum OS, obsoleted APIs)
+python3 "$path/../../.github/scripts/template-guards.py" check "${BUILD_DIR}/template" --platform tvos
+checkError
+
 # ${JOB_NAME} is a Jenkins environment var
 if [[ "${JOB_NAME}" =~ .*Enterprise.* ]]
 then
