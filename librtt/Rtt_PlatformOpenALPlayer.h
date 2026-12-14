@@ -37,6 +37,7 @@ namespace Rtt
 
 class PlatformALmixerPlaybackFinishedCallback;
 class PlatformNotifier;
+class PendingFreeDrainTask;
 
 // Local event
 class ALmixerSoundCompletionEvent : public VirtualEvent
@@ -284,6 +285,14 @@ class PlatformOpenALPlayer
 		PlatformNotifier* notifier;
 		std::unique_ptr<std::atomic_flag[]> channelBusy;
 
+	protected:
+		friend class PendingFreeDrainTask;
+		int StopAndFreeData( ALmixer_Data* almixer_data );
+		void AppendPendingFreeDrain( unsigned int drain_token );
+		void AppendPendingFreeDrain( Scheduler& scheduler, unsigned int drain_token );
+
+		std::unique_ptr<int[]> arrayOfHaltedChannels;
+		std::atomic<bool> pendingFreeDrainQueued;
 };
 
 // ----------------------------------------------------------------------------

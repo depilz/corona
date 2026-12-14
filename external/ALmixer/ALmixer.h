@@ -855,6 +855,18 @@ extern ALMIXER_DECLSPEC ALmixer_Data * ALMIXER_CALL ALmixer_LoadCompressed(const
  */
 extern ALMIXER_DECLSPEC void ALMIXER_CALL ALmixer_FreeData(ALmixer_Data* almixer_data);
 
+typedef enum ALmixer_DisposeStatus
+{
+	ALMIXER_DISPOSE_FREED = 0,
+	ALMIXER_DISPOSE_PENDING,
+	ALMIXER_DISPOSE_HELD_BACK,
+	ALMIXER_DISPOSE_ALREADY_PENDING
+} ALmixer_DisposeStatus;
+
+extern ALMIXER_DECLSPEC ALmixer_DisposeStatus ALMIXER_CALL ALmixer_StopAndFreeData(ALmixer_Data* almixer_data, ALint* halted_channels, ALint* number_of_halted_channels, ALuint* drain_token);
+extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_FreePendingData(ALuint drain_token, ALboolean force, ALuint* next_drain_token);
+extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_GetPendingFreeToken(ALuint* drain_token);
+
 
 /**
  * Returns true if the almixer_data was completely loaded into memory or false if it was loaded
