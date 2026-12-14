@@ -56,6 +56,10 @@ var audioLibrary =
 		this.fMinVolume = 0;
 		this.fMaxVolume = 1;
 		this.fPitch = 1;
+		this.fPlayPitch = 0;  // rate the play options or setPitchChannel set on this play, 0 when none
+		this.fPan = null;  // pan set on this play, null when none; mono sounds only
+		this.fAnchorTime = 0;  // position = fAnchorPos + (now - fAnchorTime) * rate, rebased at each start and rate change
+		this.fAnchorPos = 0;
 		this.fPaused = false;
 		this.fStopRequested = false;  // NEW: Track if stop was requested
 
@@ -64,6 +68,10 @@ var audioLibrary =
 		this.startSound = function (isRepeat) {
 			if (this.fSoundID < 0 || this.fSoundID >= audioSounds.length || !audioSounds[this.fSoundID] || audioSounds[this.fSoundID].buffer == null) {
 				return;
+			}
+
+			if (!this.canPan()) {
+				this.fPan = null;
 			}
 
 			// Ensure audio context is running
@@ -83,8 +91,9 @@ var audioLibrary =
 				this.fSource.parent = this;
 				this.fSource.channelIndex = this.fChannel;  // Store for debugging
 
-				if (this.fPitch) {
-					this.fSource.playbackRate.value = this.fPitch;
+				var rate = this.fPlayPitch || this.fPitch;
+				if (rate) {
+					this.fSource.playbackRate.value = rate;
 				}
 
 				var gain = audioCtx.createGain();
@@ -98,6 +107,7 @@ var audioLibrary =
 				this.fSource.connect(gain);
 				gain.connect(audioCtx.gainNode);
 				this.fSource.gainNode = gain;
+				this.applyPan();
 				this.fSource.loop = this.fLoops == -1;
 
 				// Set volume BEFORE starting playback
@@ -171,6 +181,8 @@ var audioLibrary =
 						this.fSource.start(scheduleTime);
 					}
 					this.fStartedAt = scheduleTime;
+					this.fAnchorTime = scheduleTime;
+					this.fAnchorPos = pos;
 				}
 			} catch(e) {
 				console.log('Error starting sound on channel', this.fChannel, ':', e);
@@ -192,6 +204,10 @@ var audioLibrary =
 			this.fLuaCallback = null;
 			this.fPaused = false;
 			this.fStopRequested = false;
+			this.fPlayPitch = 0;
+			this.fPan = null;
+			this.fAnchorTime = 0;
+			this.fAnchorPos = 0;
 		}
 		 
 		this.stopSound = function () {
@@ -213,6 +229,13 @@ var audioLibrary =
 					}
 					
 					// Disconnect nodes
+					if (source.panNode) {
+						try {
+							source.panNode.disconnect();
+						} catch(e) {
+							// Already disconnected
+						}
+					}
 					if (source.gainNode) {
 						try {
 							source.gainNode.disconnect();
@@ -294,7 +317,7 @@ var audioLibrary =
 			return this.fVolume;
 		};
 
-		this.attachSound = function (soundID, loops, ticks, callback, fade_duration) {
+		this.attachSound = function (soundID, loops, ticks, callback, fade_duration, pitch, pan) {
 			if (soundID < 0 || soundID >= audioSounds.length) {
 				_jsReleaseNotifier(callback);
 				return;
@@ -310,6 +333,8 @@ var audioLibrary =
 			this.fLoopsLeft = loops > 0 ? loops : 0;
 			this.fTicks = ticks;
 			this.fLuaCallback = callback;
+			this.fPlayPitch = pitch === pitch ? clamp(pitch, 0.5, 2) : 0;  // NaN: no pitch option
+			this.fPan = pan === pan ? clamp(pan, -1, 1) : null;  // NaN: no pan option
 			
 			// Store the CURRENT volume before any potential Lua setVolume calls
 			var targetVolume = this.fVolume;
@@ -361,14 +386,84 @@ var audioLibrary =
 		this.setMaxVolume = function (val) { this.fMaxVolume = val; }
 		this.setPitch = function (val) {
 			this.fPitch = val;
+			if (!this.fPlayPitch) {
+				this.applyRate(val);
+			}
+		}
+
+		this.applyRate = function (rate) {
 			var source = this.getSource();
 			if (source) {
 				try {
-					source.playbackRate.value = val;
+					this.fAnchorPos = this.getPosition();
+					this.fAnchorTime = Math.max(audioCtx.currentTime, this.fAnchorTime);
+					source.playbackRate.value = rate;
 				} catch(e) {
 					// Ignore
 				}
 			}
+		}
+
+		this.setPlayPitch = function (val) {
+			if (!this.isUsed() || val !== val) {
+				return false;
+			}
+			this.fPlayPitch = clamp(val, 0.5, 2);
+			this.applyRate(this.fPlayPitch);
+			return true;
+		}
+
+		this.getPlayPitch = function () {
+			return this.fPlayPitch || this.fPitch;
+		}
+
+		// A panner only for a mono sound, decided once its buffer is decoded
+		this.canPan = function () {
+			var snd = audioSounds[this.fSoundID];
+			return !!(audioCtx && audioCtx.createStereoPanner) && !(snd && snd.buffer && snd.buffer.numberOfChannels != 1);
+		}
+
+		// Inserts the play's panner between its source and gain on first use
+		this.applyPan = function () {
+			var source = this.getSource();
+			if (!source || this.fPan === null) {
+				return;
+			}
+			if (!source.panNode) {
+				source.panNode = audioCtx.createStereoPanner();
+				source.disconnect();
+				source.connect(source.panNode);
+				source.panNode.connect(source.gainNode);
+			}
+			source.panNode.pan.value = this.fPan;
+		}
+
+		this.setPan = function (val) {
+			if (!this.isUsed() || val !== val || !this.canPan()) {
+				return false;
+			}
+			this.fPan = clamp(val, -1, 1);
+			try {
+				this.applyPan();
+			} catch(e) {
+				console.log('Error setting pan:', e);
+			}
+			return true;
+		}
+
+		this.getPan = function () {
+			return this.fPan === null ? 0 : this.fPan;
+		}
+
+		// Seconds of sound time within the current repetition; the start offset until the source plays
+		this.getPosition = function () {
+			var source = this.getSource();
+			if (!source || !this.fStartedAt) {
+				return this.fStartPosition;
+			}
+			var pos = this.fAnchorPos + Math.max(0, audioCtx.currentTime - this.fAnchorTime) * source.playbackRate.value;
+			var duration = source.buffer.duration;
+			return this.fLoops == -1 ? pos % duration : Math.min(pos, duration);
 		}
 	},
 
@@ -483,7 +578,7 @@ var audioLibrary =
 		return soundID;
 	},
 
-	jsAudioPlay: function (channel, soundID, loops, ticks, callback, fade_ticks) {
+	jsAudioPlay: function (channel, soundID, loops, ticks, callback, fade_ticks, pitch, pan) {
 		ensureAudioContext();
 
 		var ch = channel;
@@ -514,7 +609,7 @@ var audioLibrary =
 		}
 
 		// IMPORTANT: Attach sound FIRST, but don't start yet
-		audioChannels[ch].attachSound(soundID, loops, ticks / 1000, callback, fade_ticks / 1000);
+		audioChannels[ch].attachSound(soundID, loops, ticks / 1000, callback, fade_ticks / 1000, pitch, pan);
 		
 		// NOW start the sound (after attachSound has set up fade parameters)
 		audioChannels[ch].startSound();
@@ -831,6 +926,29 @@ var audioLibrary =
 			return true;
 		}
 		return false;
+	},
+
+	jsAudioSetPitchChannel: function(ch, val) {
+		return ch >= 0 && ch < audioChannels.length && audioChannels[ch].setPlayPitch(val);
+	},
+
+	jsAudioGetPitchChannel: function(ch) {
+		return ch >= 0 && ch < audioChannels.length ? audioChannels[ch].getPlayPitch() : -1;
+	},
+
+	jsAudioSetPanChannel: function(ch, val) {
+		return ch >= 0 && ch < audioChannels.length && audioChannels[ch].setPan(val);
+	},
+
+	jsAudioGetPanChannel: function(ch) {
+		return ch >= 0 && ch < audioChannels.length ? audioChannels[ch].getPan() : 0;
+	},
+
+	jsAudioGetPositionChannel: function(ch) {
+		if (ch < 0 || ch >= audioChannels.length) {
+			return -1;
+		}
+		return audioChannels[ch].isUsed() ? Math.floor(audioChannels[ch].getPosition() * 1000) : 0;
 	},
 }
 

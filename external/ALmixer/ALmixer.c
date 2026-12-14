@@ -68,6 +68,7 @@
 
 /* Currently used in the output debug functions */
 #include <stdio.h>
+#include <math.h>
 
 /* My own CircularQueue implementation needed
  * to work around the Nvidia problem of the
@@ -570,6 +571,8 @@ struct ALmixer_Data
 
 	Sound_Sample* sample; /* SDL_Sound provides the data */
 	ALuint* buffer; /* array of OpenAL buffers (at least 1 for predecoded) */
+	ALuint* buffer_frames; /* streams: the frames each buffer[i] was last filled with (the second half of buffer's allocation) */
+	ALuint decode_frame; /* streams: the file frame the decoder reads next; touched only where the decoder may be */
 
 	/* Needed for streamed buffers */
 	ALuint max_queue_buffers; /* Max number of queue buffers */
@@ -596,6 +599,9 @@ struct ALmixer_Data
 	
 };
 
+/* A loop seam, seek or rewind starts a segment; the queue holds at most max_queue_buffers (default 12) of them unplayed. */
+#define ALMIXER_POSITION_SEGMENTS 16
+
 static struct ALmixer_Channel
 {
 	ALboolean channel_in_use;
@@ -618,6 +624,25 @@ static struct ALmixer_Channel
 	ALfloat fade_end_volume;
 	ALfloat max_volume;
 	ALfloat min_volume;
+
+	/* Source values the opt-in pitch/pan writes replaced on this play; Clean_Channel restores the saved ones. */
+	ALboolean pitch_saved;
+	ALfloat saved_pitch;
+	ALboolean pan_saved;
+	ALint saved_relative;
+	ALfloat saved_position[3];
+	ALfloat pan;
+
+	/* Stream position, under s_simpleLock: the frames played are stream_unqueued_frames plus AL_SAMPLE_OFFSET, and
+	 * each segment says from which count of frames queued on this play the stream plays which file frame. */
+	ALuint stream_unqueued_frames;
+	ALuint stream_queued_frames;
+	ALuint num_segments;
+	struct
+	{
+		ALuint start; /* frames queued on this play before the segment */
+		ALuint base; /* the file frame the segment starts at */
+	} segments[ALMIXER_POSITION_SEGMENTS];
 
 	/* Do we need other flags?
 	ALbyte *samples;
@@ -719,6 +744,13 @@ static void PrintQueueStatus(ALuint source)
 #endif // 0
 
 
+static void Reset_Stream_Position(ALint channel)
+{
+	ALmixer_Channel_List[channel].stream_unqueued_frames = 0;
+	ALmixer_Channel_List[channel].stream_queued_frames = 0;
+	ALmixer_Channel_List[channel].num_segments = 0;
+}
+
 static void Init_Channel(ALint channel)
 {
 	ALmixer_Channel_List[channel].channel_in_use = 0;
@@ -742,7 +774,46 @@ static void Init_Channel(ALint channel)
 	
 	ALmixer_Channel_List[channel].almixer_data = NULL;
 	ALmixer_Channel_List[channel].generation = 0;
+
+	ALmixer_Channel_List[channel].pitch_saved = AL_FALSE;
+	ALmixer_Channel_List[channel].saved_pitch = 1.0f;
+	ALmixer_Channel_List[channel].pan_saved = AL_FALSE;
+	ALmixer_Channel_List[channel].saved_relative = AL_FALSE;
+	ALmixer_Channel_List[channel].saved_position[0] = 0.0f;
+	ALmixer_Channel_List[channel].saved_position[1] = 0.0f;
+	ALmixer_Channel_List[channel].saved_position[2] = 0.0f;
+	ALmixer_Channel_List[channel].pan = 0.0f;
+
+	Reset_Stream_Position(channel);
 }
+
+/* Puts back the source values the opt-in pitch/pan writes saved on this play; a channel with none makes no AL call. */
+static void Restore_Channel_Properties(ALint channel)
+{
+	ALenum error;
+	ALuint source = ALmixer_Channel_List[channel].alsource;
+	if(ALmixer_Channel_List[channel].pitch_saved)
+	{
+		alSourcef(source, AL_PITCH, ALmixer_Channel_List[channel].saved_pitch);
+		if((error = alGetError()) != AL_NO_ERROR)
+		{
+			fprintf(stderr, "Restore_Channel_Properties: AL_PITCH: %s\n", alGetString(error));
+		}
+		ALmixer_Channel_List[channel].pitch_saved = AL_FALSE;
+	}
+	if(ALmixer_Channel_List[channel].pan_saved)
+	{
+		alSourcei(source, AL_SOURCE_RELATIVE, ALmixer_Channel_List[channel].saved_relative);
+		alSourcefv(source, AL_POSITION, ALmixer_Channel_List[channel].saved_position);
+		if((error = alGetError()) != AL_NO_ERROR)
+		{
+			fprintf(stderr, "Restore_Channel_Properties: AL_POSITION: %s\n", alGetString(error));
+		}
+		ALmixer_Channel_List[channel].pan_saved = AL_FALSE;
+		ALmixer_Channel_List[channel].pan = 0.0f;
+	}
+}
+
 /* Quick helper function to clean up a channel 
  * after it's done playing */
 static void Clean_Channel(ALint channel)
@@ -782,6 +853,9 @@ static void Clean_Channel(ALint channel)
 		fprintf(stderr, "11Testing errpr before unqueue because getting stuff, for OS X this is expected: %s\n",
 			alGetString(error));				
 	}
+
+	Restore_Channel_Properties(channel);
+	Reset_Stream_Position(channel);
 	
 	if(ALmixer_Channel_List[channel].almixer_data != NULL)
 	{
@@ -818,6 +892,330 @@ static void Claim_Stream_Sample(ALmixer_Data* data)
 		{
 			ALmixer_Channel_List[i].generation++;
 		}
+	}
+}
+
+/* Where a stream keeps the frames its buffer was last filled with; NULL for predecoded data or an id not among its buffers. */
+static ALuint* Stream_Buffer_Frames_Slot(ALmixer_Data* data, ALuint buffer)
+{
+	ALuint i;
+	if(NULL == data->buffer_frames)
+	{
+		return NULL;
+	}
+	for(i=0; i<data->max_queue_buffers; i++)
+	{
+		if(data->buffer[i] == buffer)
+		{
+			return &data->buffer_frames[i];
+		}
+	}
+	return NULL;
+}
+
+static ALuint Stream_Buffer_Frames(ALmixer_Data* data, ALuint buffer)
+{
+	ALuint* frames = Stream_Buffer_Frames_Slot(data, buffer);
+	return (NULL == frames) ? 0 : *frames;
+}
+
+/* The frames in a stream's first count buffers, which a play's startup queues in order. */
+static ALuint Stream_Startup_Frames(ALmixer_Data* data, ALuint count)
+{
+	ALuint i;
+	ALuint frames = 0;
+	for(i=0; i<count; i++)
+	{
+		frames += data->buffer_frames[i];
+	}
+	return frames;
+}
+
+/* Under s_simpleLock, after a successful alSourceUnqueueBuffers of one buffer on a stream channel. */
+static void Count_Unqueued_Buffer(ALint channel, ALuint buffer)
+{
+	ALmixer_Channel_List[channel].stream_unqueued_frames += Stream_Buffer_Frames(ALmixer_Channel_List[channel].almixer_data, buffer);
+}
+
+/* Under s_simpleLock, after a successful alSourceQueueBuffers of one buffer on a stream channel. */
+static void Count_Queued_Buffer(ALint channel, ALuint buffer)
+{
+	ALmixer_Channel_List[channel].stream_queued_frames += Stream_Buffer_Frames(ALmixer_Channel_List[channel].almixer_data, buffer);
+}
+
+/* Under s_simpleLock: the stream audio queued on the channel from frame start on plays the file from frame base.
+ * Segments already played past (by the unqueued frames, no AL call) are dropped; a segment with the same start is
+ * replaced; with the list full the oldest goes.
+ */
+static void Push_Stream_Segment(ALint channel, ALuint start, ALuint base)
+{
+	struct ALmixer_Channel* entry = &ALmixer_Channel_List[channel];
+	ALuint dropped = 0;
+	while( (dropped + 1 < entry->num_segments) && (entry->segments[dropped + 1].start <= entry->stream_unqueued_frames) )
+	{
+		dropped++;
+	}
+	if( (entry->num_segments - dropped == ALMIXER_POSITION_SEGMENTS) && (entry->segments[entry->num_segments - 1].start != start) )
+	{
+		dropped++;
+	}
+	memmove(entry->segments, entry->segments + dropped, (entry->num_segments - dropped) * sizeof(entry->segments[0]));
+	entry->num_segments -= dropped;
+	if( (entry->num_segments > 0) && (entry->segments[entry->num_segments - 1].start == start) )
+	{
+		entry->num_segments--;
+	}
+	entry->segments[entry->num_segments].start = start;
+	entry->segments[entry->num_segments].base = base;
+	entry->num_segments++;
+}
+
+/* Under s_simpleLock, after Claim_Stream_Sample and before a seek or rewind moves the decoder: what each channel
+ * playing the stream queues next plays the file from frame base.
+ */
+static void Push_Stream_Segment_On_Data(ALmixer_Data* data, ALuint base)
+{
+	ALint i;
+	for(i=0; i<Number_of_Channels_global; i++)
+	{
+		if(ALmixer_Channel_List[i].almixer_data == data)
+		{
+			Push_Stream_Segment(i, ALmixer_Channel_List[i].stream_queued_frames, base);
+		}
+	}
+}
+
+/* A source reads offset 0 once stopped, which a play's end (or a stream's underrun) leaves it until the update thread catches up. */
+static ALboolean Is_Source_Stopped(ALuint source)
+{
+	ALint state = AL_PLAYING;
+	alGetSourcei(source, AL_SOURCE_STATE, &state);
+	return (AL_NO_ERROR == alGetError()) && (AL_STOPPED == state);
+}
+
+/* Under s_simpleLock: a channel's position in milliseconds of sound time; the caller checked the channel is in use.
+ * One AL read, two when it reads offset 0.
+ */
+static ALint Channel_Position_Msec(ALint channel)
+{
+	ALenum error;
+	struct ALmixer_Channel* entry = &ALmixer_Channel_List[channel];
+	ALmixer_Data* data = entry->almixer_data;
+	ALint offset;
+	ALuint played;
+	ALuint i;
+	if(data->decoded_all)
+	{
+		ALfloat seconds;
+		alGetSourcef(entry->alsource, AL_SEC_OFFSET, &seconds);
+		if((error = alGetError()) != AL_NO_ERROR)
+		{
+			ALmixer_SetError("Internal_GetPositionChannel: alGetSourcef(%d): %s", channel, alGetString(error));
+			return -1;
+		}
+		if( (0.0f == seconds) && Is_Source_Stopped(entry->alsource) )
+		{
+			return data->total_time;
+		}
+		return (ALint)(seconds * 1000.0f);
+	}
+	alGetSourcei(entry->alsource, AL_SAMPLE_OFFSET, &offset);
+	if((error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("Internal_GetPositionChannel: alGetSourcei(%d): %s", channel, alGetString(error));
+		return -1;
+	}
+	if(0 == entry->num_segments)
+	{
+		return 0;
+	}
+	played = entry->stream_unqueued_frames + (ALuint)offset;
+	if( (0 == offset) && Is_Source_Stopped(entry->alsource) )
+	{
+		/* Everything queued has played. */
+		played = entry->stream_queued_frames;
+	}
+	for(i=entry->num_segments - 1; (i > 0) && (entry->segments[i].start > played); i--)
+	{
+	}
+	played = (played > entry->segments[i].start) ? (played - entry->segments[i].start) : 0;
+	return (ALint)( ((double)entry->segments[i].base + played) * 1000.0 / data->sample->desired.rate );
+}
+
+static ALint Internal_GetPositionChannel(ALint channel)
+{
+	if((channel < 0) || (channel >= Number_of_Channels_global))
+	{
+		ALmixer_SetError("Requested channel (%d) is invalid because only %d channels are allocated", channel, Number_of_Channels_global);
+		return -1;
+	}
+	if(0 == ALmixer_Channel_List[channel].channel_in_use)
+	{
+		return 0;
+	}
+	alGetError();
+	return Channel_Position_Msec(channel);
+}
+
+/* The play options of the ALmixer_*WithOptions call that holds s_simpleLock, NULL otherwise. */
+static const ALmixer_PlayOptions* s_playOptions = NULL;
+
+static ALboolean Is_Channel_In_Use(ALint channel)
+{
+	if((channel < 0) || (channel >= Number_of_Channels_global))
+	{
+		ALmixer_SetError("Requested channel (%d) is invalid because only %d channels are allocated", channel, Number_of_Channels_global);
+		return AL_FALSE;
+	}
+	return ALmixer_Channel_List[channel].channel_in_use ? AL_TRUE : AL_FALSE;
+}
+
+/* A whole-file sound may have freed its sample, so its buffer holds the count; a stream keeps its sample. */
+static ALboolean Is_Mono_Data(ALmixer_Data* data)
+{
+	ALint channels = 0;
+	if(data->decoded_all)
+	{
+		alGetBufferi(data->buffer[0], AL_CHANNELS, &channels);
+		if(alGetError() != AL_NO_ERROR)
+		{
+			return AL_FALSE;
+		}
+	}
+	else if(NULL != data->sample)
+	{
+		channels = data->sample->actual.channels;
+	}
+	return (1 == channels) ? AL_TRUE : AL_FALSE;
+}
+
+/* Callers hold s_simpleLock (or run without threads); this takes no lock. */
+static ALboolean Internal_SetPitchChannel(ALint channel, ALfloat pitch)
+{
+	ALenum error;
+	ALuint source;
+	if((AL_FALSE == Is_Channel_In_Use(channel)) || (pitch != pitch))
+	{
+		return AL_FALSE;
+	}
+	if(pitch < ALMIXER_MIN_PITCH)
+	{
+		pitch = ALMIXER_MIN_PITCH;
+	}
+	else if(pitch > ALMIXER_MAX_PITCH)
+	{
+		pitch = ALMIXER_MAX_PITCH;
+	}
+	source = ALmixer_Channel_List[channel].alsource;
+	alGetError();
+	if(AL_FALSE == ALmixer_Channel_List[channel].pitch_saved)
+	{
+		alGetSourcef(source, AL_PITCH, &ALmixer_Channel_List[channel].saved_pitch);
+		if((error = alGetError()) != AL_NO_ERROR)
+		{
+			ALmixer_SetError("Internal_SetPitchChannel: alGetSourcef(%d): %s", channel, alGetString(error));
+			return AL_FALSE;
+		}
+		ALmixer_Channel_List[channel].pitch_saved = AL_TRUE;
+	}
+	alSourcef(source, AL_PITCH, pitch);
+	if((error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("Internal_SetPitchChannel: alSourcef(%d): %s", channel, alGetString(error));
+		return AL_FALSE;
+	}
+	return AL_TRUE;
+}
+
+/* Callers hold s_simpleLock (or run without threads); this takes no lock. Mono sounds only: OpenAL does not position stereo. */
+static ALboolean Internal_SetPanChannel(ALint channel, ALfloat pan)
+{
+	ALenum error;
+	ALuint source;
+	ALfloat angle;
+	if((AL_FALSE == Is_Channel_In_Use(channel)) || (pan != pan))
+	{
+		return AL_FALSE;
+	}
+	if(pan < -1.0f)
+	{
+		pan = -1.0f;
+	}
+	else if(pan > 1.0f)
+	{
+		pan = 1.0f;
+	}
+	alGetError();
+	if(AL_FALSE == Is_Mono_Data(ALmixer_Channel_List[channel].almixer_data))
+	{
+		return AL_FALSE;
+	}
+	source = ALmixer_Channel_List[channel].alsource;
+	if(AL_FALSE == ALmixer_Channel_List[channel].pan_saved)
+	{
+		alGetSourcei(source, AL_SOURCE_RELATIVE, &ALmixer_Channel_List[channel].saved_relative);
+		alGetSourcefv(source, AL_POSITION, ALmixer_Channel_List[channel].saved_position);
+		if((error = alGetError()) != AL_NO_ERROR)
+		{
+			ALmixer_SetError("Internal_SetPanChannel: alGetSource(%d): %s", channel, alGetString(error));
+			return AL_FALSE;
+		}
+		ALmixer_Channel_List[channel].pan_saved = AL_TRUE;
+	}
+	/* Relative to the listener on the unit circle in front: -1 is left (-90 degrees), 1 is right. */
+	angle = pan * 1.5707963267948966f;
+	alSourcei(source, AL_SOURCE_RELATIVE, AL_TRUE);
+	alSource3f(source, AL_POSITION, sinf(angle), 0.0f, -cosf(angle));
+	if((error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("Internal_SetPanChannel: alSource(%d): %s", channel, alGetString(error));
+		return AL_FALSE;
+	}
+	ALmixer_Channel_List[channel].pan = pan;
+	return AL_TRUE;
+}
+
+static ALfloat Internal_GetPitchChannel(ALint channel)
+{
+	ALenum error;
+	ALfloat value;
+	if((channel < 0) || (channel >= Number_of_Channels_global))
+	{
+		ALmixer_SetError("Requested channel (%d) is invalid because only %d channels are allocated", channel, Number_of_Channels_global);
+		return -1.0f;
+	}
+	alGetSourcef(ALmixer_Channel_List[channel].alsource, AL_PITCH, &value);
+	if((error = alGetError()) != AL_NO_ERROR)
+	{
+		ALmixer_SetError("Internal_GetPitchChannel: alGetSourcef(%d): %s", channel, alGetString(error));
+		return -1.0f;
+	}
+	return value;
+}
+
+static ALfloat Internal_GetPanChannel(ALint channel)
+{
+	if((channel < 0) || (channel >= Number_of_Channels_global) || (AL_FALSE == ALmixer_Channel_List[channel].pan_saved))
+	{
+		return 0.0f;
+	}
+	return ALmixer_Channel_List[channel].pan;
+}
+
+/* Writes the parked play options on a channel just claimed; a pan on a non-mono sound is skipped silently. */
+static void Apply_Play_Options(ALint channel)
+{
+	if(NULL == s_playOptions)
+	{
+		return;
+	}
+	if(s_playOptions->has_pitch)
+	{
+		Internal_SetPitchChannel(channel, s_playOptions->pitch);
+	}
+	if(s_playOptions->has_pan)
+	{
+		Internal_SetPanChannel(channel, s_playOptions->pan);
 	}
 }
 
@@ -1483,6 +1881,39 @@ fprintf(stderr, ">>>>>>>CopyData catch, albuffer=%d\n",buffer);
 }
 
 
+static ALuint Stream_Bytes_To_Frames(ALmixer_Data* data, ALuint num_bytes)
+{
+	ALuint frame_bytes = data->sample->desired.channels * (GetBitDepth(data->sample->desired.format) / 8);
+	return (0 == frame_bytes) ? 0 : (num_bytes / frame_bytes);
+}
+
+static ALuint Stream_Msec_To_Frames(ALmixer_Data* data, ALuint msec)
+{
+	return (ALuint)((double)msec * data->sample->desired.rate / 1000.0);
+}
+
+/* Sound_Rewind for a stream, keeping its decode position; called where the decoder may be touched. */
+static int Rewind_Stream_Sample(ALmixer_Data* data)
+{
+	if(0 == Sound_Rewind(data->sample))
+	{
+		return 0;
+	}
+	data->decode_frame = 0;
+	return 1;
+}
+
+/* Sound_Seek for a stream, keeping its decode position; after a failed seek both are undefined until the next rewind or seek. */
+static int Seek_Stream_Sample(ALmixer_Data* data, ALuint msec)
+{
+	if(0 == Sound_Seek(data->sample, msec))
+	{
+		return 0;
+	}
+	data->decode_frame = Stream_Msec_To_Frames(data, msec);
+	return 1;
+}
+
 /* Decodes the next chunk of a stream into data->sample->buffer.
  * A clean 0-byte read sets *hit_eof; a decode error returns 0 without it.
  */
@@ -1535,6 +1966,7 @@ fprintf(stderr, "Hit eof while trying to buffer\n");
 #endif
 		return 0;
 	}
+	data->decode_frame += Stream_Bytes_To_Frames(data, bytes_decoded);
 
 #ifdef ENABLE_LOKI_QUEUE_FIX_HACK
 /******* REMOVE ME ********************************/
@@ -1624,6 +2056,7 @@ fprintf(stderr, "Hit eof while trying to buffer\n");
 static ALuint BufferMoreData(ALmixer_Data* data, ALuint buffer, const void* bytes, ALuint num_bytes)
 {
 	ALenum error;
+	ALuint* frames;
 	/* Now copy the data to the OpenAL buffer */
 	/* We can't just set a pointer because the API needs
 	 * its own copy to assist hardware acceleration */
@@ -1637,6 +2070,11 @@ static ALuint BufferMoreData(ALmixer_Data* data, ALuint buffer, const void* byte
 	{
 		ALmixer_SetError("GetMoreData: alBufferData failed: %s", alGetString(error));
 		return 0;
+	}
+	frames = Stream_Buffer_Frames_Slot(data, buffer);
+	if(NULL != frames)
+	{
+		*frames = Stream_Bytes_To_Frames(data, num_bytes);
 	}
 
 	/* If we need to, copy the data also to the access area 
@@ -1726,7 +2164,7 @@ static void Decode_Into_Staging(ALmixer_Data* data, ALboolean may_loop, Stream_C
 	{
 		ALboolean ignored_eof;
 		chunk->looped = AL_TRUE;
-		if(0 == Sound_Rewind(data->sample))
+		if(0 == Rewind_Stream_Sample(data))
 		{
 			ALmixer_SetError( Sound_GetError() );
 			chunk->rewind_failed = AL_TRUE;
@@ -2532,8 +2970,9 @@ static ALboolean Internal_RewindData(ALmixer_Data* data)
 	}
 	
 	Claim_Stream_Sample(data);
+	Push_Stream_Segment_On_Data(data, 0);
 	data->eof = 0;
-	retval = Sound_Rewind(data->sample);
+	retval = Rewind_Stream_Sample(data);
 	if(0 == retval)
 	{
 		ALmixer_SetError( Sound_GetError() );
@@ -2867,6 +3306,7 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 	 */
 	ALmixer_Channel_List[channel].needs_stream = 0;
 	ALmixer_Channel_List[channel].almixer_data = data;
+	Apply_Play_Options(channel);
 	ALmixer_Channel_List[channel].start_time = ALmixer_GetTicks();
 
 	/* If user entered -1 (or less), set to -1 */
@@ -2973,6 +3413,8 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 
 		ALuint bytes_returned;
 		ALuint j;
+		/* The play starts where the decoder reads next; a preload was decoded from the file's start at load. */
+		Push_Stream_Segment(channel, 0, (data->preload.num_buffers > 0) ? 0 : data->decode_frame);
 		data->num_buffers_in_use = Take_Stream_Preload(data);
 /****** MODIFICATION must go here *********/
 		/* Since buffer queuing is pushed off until here to
@@ -3042,7 +3484,7 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 					/*
 					fprintf(stderr, "Need to rewind. In RAMPUP, handling loop\n");
 					*/
-					if(0 == Sound_Rewind(data->sample))
+					if(0 == Rewind_Stream_Sample(data))
 					{
 fprintf(stderr, "error in rewind\n"); 
 						ALmixer_SetError( Sound_GetError() );
@@ -3053,6 +3495,7 @@ fprintf(stderr, "error in rewind\n");
 					}
 					/* Remember to reset the data->eof flag */
 					data->eof = 0;
+					Push_Stream_Segment(channel, Stream_Startup_Frames(data, j), 0);
 					if(ALmixer_Channel_List[channel].loops > 0)
 					{
 						ALmixer_Channel_List[channel].loops--;
@@ -3101,6 +3544,7 @@ fprintf(stderr, "error in rewind\n");
 			Clean_Channel(channel);
 			return -1;
 		}
+		ALmixer_Channel_List[channel].stream_queued_frames = Stream_Startup_Frames(data, data->num_buffers_in_use);
 		/* This is part of the hideous Nvidia workaround. In order to figure out
 		 * which buffer to show during callbacks (for things like
 		 * o-scopes), I must keep a copy of the buffers that are queued in my own
@@ -3658,10 +4102,11 @@ static ALboolean Internal_SeekData(ALmixer_Data* data, ALuint msec)
 		if(Next_Play_Starts_From_Preload(data))
 		{
 			Clear_Stream_Preload(data);
-			Sound_Rewind(data->sample);
+			Rewind_Stream_Sample(data);
 		}
+		Push_Stream_Segment_On_Data(data, Stream_Msec_To_Frames(data, msec));
 		data->eof = 0;
-		retval = Sound_Seek(data->sample, msec);
+		retval = Seek_Stream_Sample(data, msec);
 		if(0 == retval)
 		{
 			ALmixer_SetError(Sound_GetError());
@@ -6068,6 +6513,10 @@ static ALint Update_ALmixer(void* data)
 											alGetString(error));				
 										error_flag--;
 									}
+									else
+									{
+										Count_Unqueued_Buffer(i, unqueued_buffer_id);
+									}
 								}
 	#if 0
 								fprintf(stderr, "After unqueue clear...:\n");
@@ -6132,6 +6581,10 @@ static ALint Update_ALmixer(void* data)
 									{
 										fprintf(stderr, "56e alSourceQueueBuffers error: %s\n",
 												alGetString(error));				
+									}
+									else
+									{
+										Count_Queued_Buffer(i, ALmixer_Channel_List[i].almixer_data->buffer[0]);
 									}
 									/* Increment the number of buffers in use */
 									ALmixer_Channel_List[i].almixer_data->num_buffers_in_use++;
@@ -6271,6 +6724,10 @@ static ALint Update_ALmixer(void* data)
 									alGetString(error) );
 								error_flag--;
 							}
+							else
+							{
+								Count_Unqueued_Buffer(i, unqueued_buffer_id);
+							}
 						}
 						bytes_returned = BufferMoreData(
 							ALmixer_Channel_List[i].almixer_data,
@@ -6284,6 +6741,11 @@ static ALint Update_ALmixer(void* data)
 						if(0 == bytes_returned)
 						{
 							continue;
+						}
+						/* A looped chunk restarts the file where it is queued, next. */
+						if(chunk.looped)
+						{
+							Push_Stream_Segment(i, ALmixer_Channel_List[i].stream_queued_frames, 0);
 						}
 	/********* Possible trouble point. I might be queueing empty buffers on the mac. 
 	 * This check doesn't say if the buffer is valid. Only the EOF assumption is a clue at this point 
@@ -6315,6 +6777,10 @@ static ALint Update_ALmixer(void* data)
 							{
 								fprintf(stderr, "56Testing error: %s\n",
 									alGetString(error));				
+							}
+							else
+							{
+								Count_Queued_Buffer(i, ALmixer_Channel_List[i].almixer_data->buffer[ALmixer_Channel_List[i].almixer_data->num_buffers_in_use]);
 							}
 							/* This is part of the hideous Nvidia workaround. In order to figure out
 							 * which buffer to show during callbacks (for things like
@@ -6364,6 +6830,7 @@ static ALint Update_ALmixer(void* data)
 								error_flag--;
 								continue;
 							}
+							Count_Queued_Buffer(i, unqueued_buffer_id);
 							/* This is part of the hideous Nvidia workaround. In order to figure out
 							 * which buffer to show during callbacks (for things like
 							 * o-scopes), I must keep a copy of the buffers that are queued in my own
@@ -6468,6 +6935,10 @@ static ALint Update_ALmixer(void* data)
 											alGetString(error));				
 										error_flag--;
 									}
+									else
+									{
+										Count_Unqueued_Buffer(i, unqueued_buffer_id);
+									}
 								}
 	/*
 								fprintf(stderr, "After unqueue clear...:\n");
@@ -6514,6 +6985,10 @@ static ALint Update_ALmixer(void* data)
 								{
 									fprintf(stderr, "59Testing error: %s\n",
 											alGetString(error));				
+								}
+								else
+								{
+									Count_Unqueued_Buffer(i, unqueued_buffer_id);
 								}
 							}
 							/*
@@ -8460,6 +8935,8 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 	ret_data->total_time = -1;
 	ret_data->eof = 0;
 	Clear_Stream_Preload(ret_data);
+	ret_data->buffer_frames = NULL;
+	ret_data->decode_frame = 0;
 
 	/* Just initialize */
 	ret_data->num_buffers_in_use = 0;
@@ -8686,7 +9163,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 
 			/* Create buffers for data
 			 */
-			ret_data->buffer = (ALuint*)malloc( sizeof(ALuint) * max_queue_buffers);
+			ret_data->buffer = (ALuint*)malloc( sizeof(ALuint) * max_queue_buffers * 2);
 			if(NULL == ret_data->buffer)
 			{
 				ALmixer_SetError("Out of Memory");
@@ -8694,6 +9171,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 				_free(ret_data);
 				return NULL;
 			}
+			ret_data->buffer_frames = ret_data->buffer + max_queue_buffers;
 
 			/* Clear the error code */
 			alGetError();
@@ -8719,7 +9197,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 			 * and throw away the data, and rewind.
 			 */
 			
-			if(0 == Sound_Rewind(ret_data->sample))
+			if(0 == Rewind_Stream_Sample(ret_data))
 			{
 				ALmixer_SetError("Cannot use sample for streamed data because it must be rewindable: %s", Sound_GetError() );
 				Sound_FreeSample(sample);
@@ -8729,7 +9207,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 			}
 			if(0 == access_data
 				&& AL_FALSE == Preload_Stream_Startup(ret_data)
-				&& 0 == Sound_Rewind(ret_data->sample))
+				&& 0 == Rewind_Stream_Sample(ret_data))
 			{
 				ALmixer_SetError("Cannot use sample for streamed data because it must be rewindable: %s", Sound_GetError() );
 				Sound_FreeSample(sample);
@@ -9415,6 +9893,25 @@ ALint ALmixer_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint loops, A
 	return retval;
 }
 
+ALint ALmixer_PlayChannelTimedWithOptions(ALint channel, ALmixer_Data* data, ALint loops, ALint ticks, const ALmixer_PlayOptions* options)
+{
+	ALint retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return -1;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	s_playOptions = options;
+	retval = Internal_PlayChannelTimed(channel, data, loops, ticks);
+	s_playOptions = NULL;
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
 
 /* In case the user wants to specify a source instead of a channel,
  * they may use this function. This function will look up the 
@@ -9681,6 +10178,25 @@ ALint ALmixer_FadeInChannelTimed(ALint channel, ALmixer_Data* data, ALint loops,
 	return retval;
 }
 
+ALint ALmixer_FadeInChannelTimedWithOptions(ALint channel, ALmixer_Data* data, ALint loops, ALuint fade_ticks, ALint expire_ticks, const ALmixer_PlayOptions* options)
+{
+	ALint retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return -1;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	s_playOptions = options;
+	retval = Internal_FadeInChannelTimed(channel, data, loops, fade_ticks, expire_ticks);
+	s_playOptions = NULL;
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
 ALuint ALmixer_FadeInSourceTimed(ALuint source, ALmixer_Data* data, ALint loops, ALuint fade_ticks, ALint expire_ticks)
 {
 	ALuint retval;
@@ -9816,6 +10332,91 @@ ALfloat ALmixer_GetVolumeChannel(ALint channel)
 	SDL_UnlockMutex(s_simpleLock);
 #endif
 	return retval;	
+}
+
+ALboolean ALmixer_SetPitchChannel(ALint channel, ALfloat pitch)
+{
+	ALboolean retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return AL_FALSE;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	retval = Internal_SetPitchChannel(channel, pitch);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
+ALfloat ALmixer_GetPitchChannel(ALint channel)
+{
+	ALfloat retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return -1.0f;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	retval = Internal_GetPitchChannel(channel);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
+ALboolean ALmixer_SetPanChannel(ALint channel, ALfloat pan)
+{
+	ALboolean retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return AL_FALSE;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	retval = Internal_SetPanChannel(channel, pan);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
+ALfloat ALmixer_GetPanChannel(ALint channel)
+{
+	ALfloat retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return 0.0f;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	retval = Internal_GetPanChannel(channel);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
+}
+
+ALint ALmixer_GetPositionChannel(ALint channel)
+{
+	ALint retval;
+	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	{
+		return -1;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	retval = Internal_GetPositionChannel(channel);
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return retval;
 }
 
 ALfloat ALmixer_GetVolumeSource(ALuint source)

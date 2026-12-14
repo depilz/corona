@@ -26,6 +26,7 @@
 
 struct lua_State;
 struct ALmixer_Data;
+struct ALmixer_PlayOptions;
 struct LuaHashMap;
 
 namespace Rtt
@@ -134,6 +135,7 @@ class PlatformOpenALPlayer
 		virtual void FreeData( ALmixer_Data* almixer_data );
 
 		virtual int PlayChannelTimed( int channel, ALmixer_Data* almixer_data, int loops, int ticks );//, PlatformALmixerPlaybackFinishedCallback *callback );
+		virtual int PlayChannelTimedWithOptions( int channel, ALmixer_Data* almixer_data, int loops, int ticks, const ALmixer_PlayOptions* options );
 		virtual int PauseChannel( int channel );
 		virtual int ResumeChannel( int channel );
 		virtual int StopChannel( int channel );
@@ -166,10 +168,16 @@ class PlatformOpenALPlayer
 		virtual int ExpireChannel( int which_channel, int number_of_milliseconds );
 
 		virtual int FadeInChannelTimed( int which_channel, ALmixer_Data* almixer_data, int number_of_loops, unsigned int fade_ticks, unsigned int expire_ticks );//, PlatformALmixerPlaybackFinishedCallback *callback );
+		virtual int FadeInChannelTimedWithOptions( int which_channel, ALmixer_Data* almixer_data, int number_of_loops, unsigned int fade_ticks, unsigned int expire_ticks, const ALmixer_PlayOptions* options );
 		virtual int FadeOutChannel( int which_channel, unsigned int fade_ticks );
 		virtual int FadeChannel( int which_channel, unsigned int fade_ticks, float to_volume );
 		virtual bool SetVolumeChannel( int which_channel, float new_volume );
 		virtual float GetVolumeChannel( int which_channel ) const;
+		virtual bool SetPitchChannel( int which_channel, float new_pitch );
+		virtual float GetPitchChannel( int which_channel ) const;
+		virtual bool SetPanChannel( int which_channel, float new_pan );
+		virtual float GetPanChannel( int which_channel ) const;
+		virtual int GetPositionChannel( int which_channel ) const;
 		virtual bool SetMaxVolumeChannel( int which_channel, float new_volume );
 		virtual float GetMaxVolumeChannel( int which_channel ) const;
 		virtual bool SetMinVolumeChannel( int which_channel, float new_volume );

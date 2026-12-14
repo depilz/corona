@@ -96,7 +96,8 @@ namespace Rtt
 		int LoadStream(const char* file_path, unsigned int buffer_size, unsigned int max_queue_buffers, unsigned int number_of_startup_buffers, unsigned int number_of_buffers_to_queue_per_update_pass);
 		void FreeData(int SDLmixer_Data);
 
-		int PlayChannelTimed(int channel, int SDLmixer_Data, int loops, int ticks, PlatformSDLmixerPlaybackFinishedCallback *callback, int fade_ticks);
+		// pitch and pan are this play's options, NaN when absent
+		int PlayChannelTimed(int channel, int SDLmixer_Data, int loops, int ticks, PlatformSDLmixerPlaybackFinishedCallback *callback, int fade_ticks, float pitch, float pan);
 		int PauseChannel(int channel);
 		int ResumeChannel(int channel);
 		int StopChannel(int channel);
@@ -133,6 +134,11 @@ namespace Rtt
 		int FadeChannel(int which_channel, unsigned int fade_ticks, float to_volume);
 		bool SetVolumeChannel(int which_channel, float new_volume);
 		float GetVolumeChannel(int which_channel) const;
+		bool SetPitchChannel(int which_channel, float new_pitch);
+		float GetPitchChannel(int which_channel) const;
+		bool SetPanChannel(int which_channel, float new_pan);
+		float GetPanChannel(int which_channel) const;
+		int GetPositionChannel(int which_channel) const;
 		bool SetMaxVolumeChannel(int which_channel, float new_volume);
 		float GetMaxVolumeChannel(int which_channel) const;
 		bool SetMinVolumeChannel(int which_channel, float new_volume);

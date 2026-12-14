@@ -20,6 +20,7 @@
 
 #ifdef Rtt_USE_ALMIXER
 #include "Rtt_PlatformOpenALPlayer.h"
+#include "ALmixer.h"
 #include "luaal.h"
 
 	#ifdef Rtt_IPHONE_ENV
@@ -316,6 +317,21 @@ freeData( lua_State *L )
 	return 0;
 }
 
+// Reads a number field of the table at index; absent, non-number (numeric strings included) and NaN values leave value untouched and return false.
+static bool
+getNumberField( lua_State *L, int index, const char *name, float& value )
+{
+	lua_getfield( L, index, name );
+	lua_Number number = lua_tonumber( L, -1 );
+	bool is_number = ( LUA_TNUMBER == lua_type( L, -1 ) ) && ( number == number );
+	lua_pop( L, 1 );
+	if ( is_number )
+	{
+		value = (float)number;
+	}
+	return is_number;
+}
+
 static int
 playChannelTimed( lua_State *L )
 {
@@ -349,6 +365,10 @@ playChannelTimed( lua_State *L )
 
 		@tableparam onComplete A lua function to be called when playback ends.
 
+		@tableparam pitch The playback rate of this play, clamped to 0.5 - 2.0 (1.0 is normal). Undone when the play ends.
+
+		@tableparam pan -1 (left) to 1 (right) for a mono sound, clamped; ignored for other sounds. Undone when the play ends.
+
 	 @return Returns 2 parameters: the channel number and source the audio is played on or 0 if playback was not possible.
 
 	 @code
@@ -368,6 +388,7 @@ playChannelTimed( lua_State *L )
 	int fade_ticks = 0;
 	int user_function_callback_index = 0;
 	bool found_user_function_callback = false;
+	ALmixer_PlayOptions play_options = { AL_FALSE, 1.0f, AL_FALSE, 0.0f };
 
 	if( lua_islightuserdata( L, 1 ) )
 	{
@@ -426,6 +447,9 @@ playChannelTimed( lua_State *L )
 			fade_ticks = (int) lua_tointeger( L, -1 );
 		}
 		lua_pop( L, 1 );
+
+		play_options.has_pitch = getNumberField( L, 2, "pitch", play_options.pitch ) ? AL_TRUE : AL_FALSE;
+		play_options.has_pan = getNumberField( L, 2, "pan", play_options.pan ) ? AL_TRUE : AL_FALSE;
 		
 		// Special handling for the listener callback function
 		lua_getfield( L, 2, "onComplete");
@@ -453,9 +477,18 @@ playChannelTimed( lua_State *L )
 		}
 	}
 
-	if(fade_ticks > 0)
+	bool has_play_options = play_options.has_pitch || play_options.has_pan;
+	if(fade_ticks > 0 && has_play_options)
+	{
+		play_channel = openal_player->FadeInChannelTimedWithOptions( which_channel, sound_data, number_of_loops, fade_ticks, expire_ticks, &play_options );
+	}
+	else if(fade_ticks > 0)
 	{
 		play_channel = openal_player->FadeInChannelTimed( which_channel, sound_data, number_of_loops, fade_ticks, expire_ticks );//, callback );
+	}
+	else if(has_play_options)
+	{
+		play_channel = openal_player->PlayChannelTimedWithOptions( which_channel, sound_data, number_of_loops, expire_ticks, &play_options );
 	}
 	else
 	{
@@ -897,6 +930,132 @@ getVolume( lua_State *L )
 	}
 	
 	lua_pushnumber( L, (lua_Number)current_volume );
+	return 1;
+}
+
+// Reads the channel (ALmixer/C range) from a {channel=c} or {source=s} table at index, as setVolume/getVolume do; -1 when absent.
+static int
+getChannelFromTable( lua_State *L, int index, PlatformOpenALPlayer* openal_player )
+{
+	int which_channel = -1;
+	if ( ! lua_istable( L, index ) )
+	{
+		return which_channel;
+	}
+
+	lua_getfield( L, index, "channel");
+	if ( ( ! lua_isnil( L, -1 ) ) && ( lua_isnumber( L, -1 ) ) )
+	{
+		which_channel = (int) lua_tointeger( L, -1 ) - 1; // subtract 1 to convert from Lua arrays start at 1 to ALmixer/C-array starts at 0
+	}
+	lua_pop( L, 1 );
+
+	lua_getfield( L, index, "source");
+	if ( ( ! lua_isnil( L, -1 ) ) && ( lua_isnumber( L, -1 ) ) )
+	{
+		// Source will override channel if there is an inconsistency
+		which_channel = openal_player->GetChannelFromSource( (unsigned int) lua_tointeger( L, -1 ) );
+	}
+	lua_pop( L, 1 );
+
+	return which_channel;
+}
+
+static int
+setPitch( lua_State *L )
+{
+	/**
+	 @fn setPitch(lua_Number new_pitch, lua_Table channel_source_table)
+	 @brief Changes the playback rate of the sound playing on a channel.
+	 @details Clamped to 0.5 - 2.0, where 1.0 is normal, 0.5 half speed (an octave lower) and 2.0 double speed.
+	 Undone when the channel's play ends. Timers (duration, fades) stay in wall-clock time.
+	 @return True on success, false on a free or invalid channel, NaN, or during an audio interruption.
+	 @code
+	 audio.setPitch(1.5, { channel=1 } )
+	 @endcode
+	 */
+	PlatformOpenALPlayer* openal_player = PlatformOpenALPlayer::SharedInstance();
+	lua_Number new_pitch = luaL_checknumber( L, 1 );
+	int which_channel = getChannelFromTable( L, 2, openal_player );
+
+	lua_pushboolean( L, openal_player->SetPitchChannel( which_channel, (float)new_pitch ) );
+	return 1;
+}
+
+static int
+getPitch( lua_State *L )
+{
+	/**
+	 @fn getPitch(lua_Table channel_source_table)
+	 @brief Gets the playback rate of a channel.
+	 @return The rate (1.0 is normal), or -1 on an invalid channel or during an audio interruption.
+	 @code
+	 local pitch = audio.getPitch( { channel=1 } )
+	 @endcode
+	 */
+	PlatformOpenALPlayer* openal_player = PlatformOpenALPlayer::SharedInstance();
+	int which_channel = getChannelFromTable( L, 1, openal_player );
+
+	lua_pushnumber( L, (lua_Number)openal_player->GetPitchChannel( which_channel ) );
+	return 1;
+}
+
+static int
+setPan( lua_State *L )
+{
+	/**
+	 @fn setPan(lua_Number new_pan, lua_Table channel_source_table)
+	 @brief Places the mono sound playing on a channel between left and right.
+	 @details Clamped to -1 (left) - 1 (right), 0 is centre. Mono sounds only. Undone when the channel's play ends.
+	 @return True on success, false on a free or invalid channel, a sound that is not mono, NaN, or during an audio interruption.
+	 @code
+	 audio.setPan(-0.5, { channel=1 } )
+	 @endcode
+	 */
+	PlatformOpenALPlayer* openal_player = PlatformOpenALPlayer::SharedInstance();
+	lua_Number new_pan = luaL_checknumber( L, 1 );
+	int which_channel = getChannelFromTable( L, 2, openal_player );
+
+	lua_pushboolean( L, openal_player->SetPanChannel( which_channel, (float)new_pan ) );
+	return 1;
+}
+
+static int
+getPan( lua_State *L )
+{
+	/**
+	 @fn getPan(lua_Table channel_source_table)
+	 @brief Gets the pan set on a channel's current play.
+	 @return The pan, or 0 when none was set on the current play.
+	 @code
+	 local pan = audio.getPan( { channel=1 } )
+	 @endcode
+	 */
+	PlatformOpenALPlayer* openal_player = PlatformOpenALPlayer::SharedInstance();
+	int which_channel = getChannelFromTable( L, 1, openal_player );
+
+	lua_pushnumber( L, (lua_Number)openal_player->GetPanChannel( which_channel ) );
+	return 1;
+}
+
+static int
+getPosition( lua_State *L )
+{
+	/**
+	 @fn getPosition(lua_Table channel_source_table)
+	 @brief Gets where in the sound a channel is playing, in milliseconds of sound time within the current repetition.
+	 @details The unit audio.seek takes. After a seek of a playing stream, the reading runs on through the audio
+	 queued before it, then jumps to the target.
+	 @return The position, 0 on a free channel, the position at the pause on a paused channel;
+	 -1 on an invalid channel or during an audio interruption.
+	 @code
+	 local position = audio.getPosition( { channel=1 } )
+	 @endcode
+	 */
+	PlatformOpenALPlayer* openal_player = PlatformOpenALPlayer::SharedInstance();
+	int which_channel = getChannelFromTable( L, 1, openal_player );
+
+	lua_pushinteger( L, openal_player->GetPositionChannel( which_channel ) );
 	return 1;
 }
 
@@ -2166,6 +2325,11 @@ LuaLibOpenAL::Initialize( lua_State *L )
 		{ "stopWithDelay", stopWithDelay },
 		{ "setVolume", setVolume },
 		{ "getVolume", getVolume },
+		{ "setPitch", setPitch },
+		{ "getPitch", getPitch },
+		{ "setPan", setPan },
+		{ "getPan", getPan },
+		{ "getPosition", getPosition },
 		{ "setMaxVolume", setMaxVolume },
 		{ "getMaxVolume", getMaxVolume },
 		{ "setMinVolume", setMinVolume },
