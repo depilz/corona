@@ -27,11 +27,18 @@
 #if defined(__ANDROID__) && !defined(ALMIXER_USE_APPORTABLE_OPENAL_EXTENSIONS)
 	#define ALMIXER_USE_IDLE_DEVICE_PAUSE
 	#define ALMIXER_USE_STATIC_BUFFERS
+	#ifdef ENABLE_ALMIXER_THREADS
+		#define ALMIXER_USE_DISCONNECT_RECOVERY
+	#endif
 #endif
 
 #if defined(ALMIXER_USE_IDLE_DEVICE_PAUSE) || defined(ALMIXER_USE_STATIC_BUFFERS)
 	#define AL_ALEXT_PROTOTYPES
 	#include "alext.h"
+#endif
+
+#if defined(ALMIXER_USE_DISCONNECT_RECOVERY) && !defined(AL_STOP_SOURCES_ON_DISCONNECT_SOFT)
+	#define AL_STOP_SOURCES_ON_DISCONNECT_SOFT 0x19AB
 #endif
 
 #ifdef __APPLE__
@@ -259,6 +266,16 @@ static ALint Number_of_Channels_global = 0;
 static ALint Number_of_Reserve_Channels_global = 0;
 static ALuint Is_Playing_global = 0;
 static ALuint s_idlePauseDelayMilliseconds = 0;
+static ALboolean s_disconnectRecoveryEnabled = AL_FALSE;
+#ifdef ALMIXER_USE_DISCONNECT_RECOVERY
+/* Set by Init when recovery is on and the library offers ALC_SOFT_reopen_device, with the attributes the context
+ * was created with, which a reopen does not remember. */
+static LPALCREOPENDEVICESOFT s_alcReopenDevice = NULL;
+static ALCint s_deviceAttributes[7];
+static ALboolean s_deviceLost = AL_FALSE;
+static ALuint s_lastConnectionCheckTicks = 0;
+static ALuint s_lastReopenTicks = 0;
+#endif
 #ifdef ALMIXER_USE_STATIC_BUFFERS
 /* Set by Init when the library offers AL_EXT_STATIC_BUFFER. */
 static PFNALBUFFERDATASTATICPROC s_alBufferDataStatic = NULL;
@@ -749,17 +766,107 @@ static ALCdevice* Internal_WaitWhileIdle(ALCdevice* paused_device)
 	return Internal_PauseDeviceIfIdle();
 }
 
-static void Internal_ResumeIdleDevice(ALCdevice* device)
+static ALboolean Internal_TryResumeDevice(ALCdevice* device)
 {
 	alcGetError(device);
 	alcDeviceResumeSOFT(device);
-	if(ALC_NO_ERROR != alcGetError(device))
+	return (ALC_NO_ERROR == alcGetError(device));
+}
+
+static void Internal_ResumeIdleDevice(ALCdevice* device)
+{
+	if(AL_TRUE == Internal_TryResumeDevice(device))
 	{
-		fprintf(stderr, "ALmixer: the OpenAL device did not resume after an idle pause; idle pauses are now off\n");
-		s_idlePauseDelayMilliseconds = 0;
+		return;
 	}
+#ifdef ALMIXER_USE_DISCONNECT_RECOVERY
+	/* A stopped Oboe stream gets no disconnect, so a route change during the pause shows only as a failed resume.
+	 * The reopen gives a working device, so the second resume starts it or returns at once. */
+	if(NULL != s_alcReopenDevice)
+	{
+		SDL_LockMutex(s_simpleLock);
+		if((ALC_TRUE == s_alcReopenDevice(device, NULL, s_deviceAttributes)) && (AL_TRUE == Internal_TryResumeDevice(device)))
+		{
+			fprintf(stderr, "ALmixer: reopened the OpenAL device after a failed idle resume\n");
+			s_deviceLost = AL_FALSE;
+			SDL_UnlockMutex(s_simpleLock);
+			return;
+		}
+		SDL_UnlockMutex(s_simpleLock);
+	}
+#endif
+	fprintf(stderr, "ALmixer: the OpenAL device did not resume after an idle pause; idle pauses are now off\n");
+	s_idlePauseDelayMilliseconds = 0;
 }
 #endif /* ALMIXER_USE_IDLE_DEVICE_PAUSE */
+
+#ifdef ALMIXER_USE_DISCONNECT_RECOVERY
+/* Turns off stop-on-disconnect, so sources keep playing through a loss and continue from their offsets after the reopen. */
+static void Internal_PrepareDisconnectRecovery(ALCdevice* device, const ALint* attributes)
+{
+	s_deviceLost = AL_FALSE;
+	s_alcReopenDevice = NULL;
+	if((AL_FALSE == s_disconnectRecoveryEnabled) || (ALC_FALSE == alcIsExtensionPresent(device, "ALC_SOFT_reopen_device")))
+	{
+		return;
+	}
+	s_alcReopenDevice = (LPALCREOPENDEVICESOFT)alcGetProcAddress(device, "alcReopenDeviceSOFT");
+	if(NULL == s_alcReopenDevice)
+	{
+		return;
+	}
+	memcpy(s_deviceAttributes, attributes, sizeof(s_deviceAttributes));
+	alDisable(AL_STOP_SOURCES_ON_DISCONNECT_SOFT);
+}
+
+/* The reopened device plays at once, or stays paused when it was idle-paused and resumes on the next play. */
+static void Internal_ReopenDevice(ALCdevice* device)
+{
+	if(ALC_FALSE == s_alcReopenDevice(device, NULL, s_deviceAttributes))
+	{
+		fprintf(stderr, "ALmixer: reopening the lost OpenAL device failed (ALC error 0x%x); retrying in 1 s\n", alcGetError(device));
+		return;
+	}
+	fprintf(stderr, "ALmixer: reopened the lost OpenAL device\n");
+	s_deviceLost = AL_FALSE;
+}
+
+/* Checks about every 100 ms, and at once after a wake. Returns AL_FALSE while the device stays lost. */
+static ALboolean Internal_ReopenDeviceIfDisconnected(ALboolean after_wake)
+{
+	ALCdevice* device;
+	ALCint connected = ALC_TRUE;
+	ALuint now;
+	if(NULL == s_alcReopenDevice)
+	{
+		return AL_TRUE;
+	}
+	now = ALmixer_GetTicks();
+	if((AL_FALSE == after_wake) && (now - s_lastConnectionCheckTicks < 100))
+	{
+		return (AL_FALSE == s_deviceLost);
+	}
+	s_lastConnectionCheckTicks = now;
+	SDL_LockMutex(s_simpleLock);
+	device = Internal_GetCurrentDevice();
+	if(NULL != device)
+	{
+		alcGetIntegerv(device, ALC_CONNECTED, 1, &connected);
+	}
+	if((ALC_FALSE == connected) && ((AL_FALSE == s_deviceLost) || (now - s_lastReopenTicks >= 1000)))
+	{
+		if(AL_FALSE == s_deviceLost)
+		{
+			fprintf(stderr, "ALmixer: the OpenAL device was lost; reopening it\n");
+			s_deviceLost = AL_TRUE;
+		}
+		s_lastReopenTicks = now;
+		Internal_ReopenDevice(device);
+	}
+	SDL_UnlockMutex(s_simpleLock);
+	return (AL_FALSE == s_deviceLost);
+}
+#endif /* ALMIXER_USE_DISCONNECT_RECOVERY */
 #endif /* ENABLE_ALMIXER_THREADS */
 
 /* If ENABLE_PARANOID_SIGNEDNESS_CHECK is used,
@@ -8135,12 +8242,21 @@ static int Stream_Data_Thread_Callback(void* data)
 	ALint retval;
 #ifdef ALMIXER_USE_IDLE_DEVICE_PAUSE
 	ALCdevice* idle_paused_device = NULL;
+	ALboolean is_connected = AL_TRUE;
+#endif
+#ifdef ALMIXER_USE_DISCONNECT_RECOVERY
+	ALboolean after_wake = AL_TRUE;
 #endif
 	
 	while(AL_TRUE == g_StreamThreadEnabled)
 	{
+#ifdef ALMIXER_USE_DISCONNECT_RECOVERY
+		/* Before the idle resume, so a device lost while paused is reopened before it resumes. */
+		is_connected = Internal_ReopenDeviceIfDisconnected(after_wake);
+		after_wake = AL_FALSE;
+#endif
 #ifdef ALMIXER_USE_IDLE_DEVICE_PAUSE
-		if((NULL != idle_paused_device) && (AL_TRUE == Internal_IsAnyChannelInUse()))
+		if((NULL != idle_paused_device) && (AL_TRUE == is_connected) && (AL_TRUE == Internal_IsAnyChannelInUse()))
 		{
 			Internal_ResumeIdleDevice(idle_paused_device);
 			idle_paused_device = NULL;
@@ -8162,6 +8278,9 @@ static int Stream_Data_Thread_Callback(void* data)
 #else
 				/* Waits only while no channel is in use; every play posts the signal. */
 				SimpleMutex_WaitSignal(s_updateThreadWake, -1);
+#endif
+#ifdef ALMIXER_USE_DISCONNECT_RECOVERY
+				after_wake = AL_TRUE;
 #endif
 			}
 			else
@@ -8530,6 +8649,9 @@ ALboolean ALmixer_Init(ALuint frequency, ALuint num_sources, ALuint refresh)
 	}
 #ifdef ALMIXER_USE_STATIC_BUFFERS
 	Load_Static_Buffer_Proc();
+#endif
+#ifdef ALMIXER_USE_DISCONNECT_RECOVERY
+	Internal_PrepareDisconnectRecovery(dev, attrlist);
 #endif
 	
 	/* It looks like OpenAL won't let us ask it what 
@@ -9092,6 +9214,9 @@ ALboolean ALmixer_InitContext(ALuint frequency, ALuint refresh)
 #ifdef ALMIXER_USE_STATIC_BUFFERS
 	Load_Static_Buffer_Proc();
 #endif
+#ifdef ALMIXER_USE_DISCONNECT_RECOVERY
+	Internal_PrepareDisconnectRecovery(dev, attrlist);
+#endif
 
 
 #if 0
@@ -9372,6 +9497,11 @@ ALboolean ALmixer_InitMixer(ALuint num_sources)
 void ALmixer_SetIdlePauseDelay(ALuint milliseconds)
 {
 	s_idlePauseDelayMilliseconds = milliseconds;
+}
+
+void ALmixer_SetDisconnectRecovery(ALboolean enabled)
+{
+	s_disconnectRecoveryEnabled = enabled;
 }
 
 #ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
