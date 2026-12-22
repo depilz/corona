@@ -3326,6 +3326,15 @@ public class NativeToJavaBridge {
 		}
 	}
 
+	protected static void callSetConsumesBack(CoronaRuntime runtime, boolean consumesBack) {
+		if (runtime != null) {
+			CoronaActivity activity = CoronaEnvironment.getCoronaActivity();
+			if (activity != null) {
+				activity.setConsumesBack(consumesBack);
+			}
+		}
+	}
+
 	/**
 	 * Provides access to API Level 21 (Android 5.0 Lollipop) features.
 	 * Should only be accessed if running on an operating system matching this API Level.

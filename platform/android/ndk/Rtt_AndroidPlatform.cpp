@@ -1095,6 +1095,18 @@ AndroidPlatform::SetNativeProperty( lua_State *L, const char *key, int valueInde
 	{
 		CoronaLuaWarning(L, "native.setProperty(\"%s\") is not supported on Android.", key);
 	}
+	else if (Rtt_StringCompare(key, "androidConsumesBack") == 0)
+	{
+		// Android only: true registers the back callback that raises the "back" key event, false unregisters it.
+		if (lua_type(L, valueIndex) == LUA_TBOOLEAN)
+		{
+			fNativeToJavaBridge->SetConsumesBack(lua_toboolean(L, valueIndex) ? true : false);
+		}
+		else
+		{
+			CoronaLuaWarning(L, "native.setProperty(\"%s\") expects a boolean value.", key);
+		}
+	}
 }
 
 int

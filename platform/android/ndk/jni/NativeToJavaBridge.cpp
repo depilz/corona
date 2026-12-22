@@ -4203,6 +4203,21 @@ NativeToJavaBridge::SetNavigationBarColor( double red, double green, double blue
 }
 
 void
+NativeToJavaBridge::SetConsumesBack( bool consumesBack )
+{
+	NativeTrace trace( "NativeToJavaBridge::SetConsumesBack" );
+
+	jclassInstance bridge( GetJNIEnv(), kNativeToJavaBridge );
+	if (bridge.isValid())
+	{
+		jmethodID mid = bridge.getEnv()->GetStaticMethodID(
+								bridge.getClass(), "callSetConsumesBack", "(Lcom/ansca/corona/CoronaRuntime;Z)V");
+		bridge.getEnv()->CallStaticVoidMethod(bridge.getClass(), mid, fCoronaRuntime, (jboolean)consumesBack);
+		HandleJavaException();
+	}
+}
+
+void
 NativeToJavaBridge::GooglePushNotificationsUnregister()
 {
 	NativeTrace trace( "NativeToJavaBridge::GooglePushNotificationsUnregister" );
