@@ -83,7 +83,12 @@ public class CoronaActivity extends Activity {
 	/** The OnBackInvokedCallback registered while Lua consumes back (API 33+). Null when not registered. */
 	private Object fBackInvokedCallback = null;
 
-	/** Counts the back events from OnBackInvokedCallback (API 33+) that are awaiting Lua resolution. */
+	/**
+	 * Counts the backs from OnBackInvokedCallback (API 33+) that were sent to Lua.
+	 * A back that Lua handles is never resolved here, so the count can stay above zero until the callback
+	 * is unregistered. A stale count only sends later re-dispatched backs to the default back, as the key
+	 * path does without the callback.
+	 */
 	private int mBackInvokedPending = 0;
 
 	/** Set when the re-dispatched DOWN of a pending back reaches onKeyDown() unconsumed by child views. */
