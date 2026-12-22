@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+"""smoke-build: package a tiny project with a built engine's CoronaBuilder and check what comes out.
+
+Modes:
+
+    run <dmg or dir>       copy `Corona Simulator.app` and `Native/` out of the Simulator DMG (or out of a
+                           dir that holds both, such as an installed engine), then package
+                           .github/smoke-build/project as an Android APK and as an iOS simulator app with
+                           the copied CoronaBuilder, and check each package's contents.
+    selftest <dmg or dir>  plant broken templates in copies of that layout (the iOS simulator template
+                           without its executable, Corona.aar without libcorona.so) and check that `run`
+                           fails on each and passes on the unbroken layout.
+
+Needs JAVA_HOME (a JDK Gradle runs on) and ANDROID_HOME (an Android SDK). GRADLE_USER_HOME is passed
+through and defaults to ~/.gradle. Xcode is the active one (DEVELOPER_DIR); its iphoneos SDK must be
+listed in the engine's iOS-SDKs.json.
+
+Exit: 0 every check passed, 1 a check failed (or a selftest expectation was wrong),
+2 cannot check (missing JDK or Android SDK, a DMG that does not mount, no engine layout).
+"""
+
+import argparse
+import json
+import os
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+
+PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "smoke-build", "project")
+APP_NAME = "Smoke"
+SIMULATOR_APP = "Corona Simulator.app"
+NATIVE = "Native"
+RESOURCES = os.path.join(SIMULATOR_APP, "Contents", "Resources")
+CORONA_BUILDER = os.path.join(NATIVE, "Corona", "mac", "bin", "CoronaBuilder.app", "Contents", "MacOS", "CoronaBuilder")
+CORONA_AAR = os.path.join(NATIVE, "Corona", "android", "lib", "gradle", "Corona.aar")
+MACHO_MAGICS = {
+    bytes.fromhex(m) for m in ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "cafebabf")
+}
+IOS_SIMULATOR_ARCHS = {"arm64", "x86_64"}
+OUTPUT_TAIL_LINES = 40
+
+
+class SmokeError(Exception):
+    pass
+
+
+class Checks:
+    """Prints one line per check and remembers the names of the failed ones."""
+
+    def __init__(self):
+        self.failed = []
+
+    def record(self, name, ok, detail=""):
+        suffix = f": {detail}" if detail else ""
+        print(f"smoke-build: {'ok' if ok else 'FAIL'}: {name}{suffix}", flush=True)
+        if not ok:
+            self.failed.append(name)
+        return ok
+
+
+# ---------------------------------------------------------------- the engine layout
+
+def copy_tree(src, dst):
+    done = subprocess.run(["ditto", "--clone", src, dst], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise SmokeError(f"cannot copy {src}: {done.stderr.strip()}")
+
+
+def find_layout(root):
+    """The dir holding both `Corona Simulator.app` and `Native/`: root itself or one level down (the DMG)."""
+    candidates = [root] + sorted(os.path.join(root, name) for name in os.listdir(root))
+    for folder in candidates:
+        if os.path.isdir(os.path.join(folder, SIMULATOR_APP)) and os.path.isdir(os.path.join(folder, NATIVE)):
+            return folder
+    raise SmokeError(f"no {SIMULATOR_APP} and {NATIVE}/ side by side in {root} or one level below it")
+
+
+def copy_layout(root, dst):
+    layout = find_layout(root)
+    os.makedirs(dst)
+    for name in (SIMULATOR_APP, NATIVE):
+        copy_tree(os.path.join(layout, name), os.path.join(dst, name))
+
+
+def mount(dmg, mount_point):
+    done = subprocess.run(["hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen",
+                           "-mountpoint", mount_point, dmg], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise SmokeError(f"cannot mount {dmg}: {done.stderr.strip()}")
+
+
+def detach(mount_point):
+    if subprocess.run(["hdiutil", "detach", mount_point], capture_output=True).returncode == 0:
+        return
+    done = subprocess.run(["hdiutil", "detach", "-force", mount_point], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise SmokeError(f"cannot detach {mount_point}: {done.stderr.strip()}")
+
+
+def copy_engine(source, dst, work):
+    """Copy the engine layout out of a DMG (mounted read-only, detached again) or out of a dir."""
+    if os.path.isdir(source):
+        copy_layout(source, dst)
+        return
+    if not os.path.isfile(source):
+        raise SmokeError(f"no such DMG or dir: {source}")
+    mount_point = os.path.join(work, "mount")
+    os.makedirs(mount_point)
+    mount(source, mount_point)
+    try:
+        copy_layout(mount_point, dst)
+    finally:
+        detach(mount_point)
+
+
+# ---------------------------------------------------------------- environment
+
+def build_env(work, layout):
+    java_home = os.environ.get("JAVA_HOME", "")
+    if not os.path.isfile(os.path.join(java_home, "bin", "java")):
+        raise SmokeError("no JDK: set JAVA_HOME to a JDK the engine's Gradle build runs on")
+    android_home = os.environ.get("ANDROID_HOME", "")
+    if not os.path.isdir(android_home):
+        raise SmokeError("no Android SDK: set ANDROID_HOME")
+    env = dict(os.environ)
+    env["GRADLE_USER_HOME"] = env.get("GRADLE_USER_HOME") or os.path.expanduser("~/.gradle")
+    home = os.path.join(work, "home")
+    corona_support = os.path.join(home, "Library", "Application Support", "Corona")
+    os.makedirs(corona_support)
+    os.symlink(os.path.join(layout, NATIVE), os.path.join(corona_support, NATIVE))
+    env["HOME"] = home
+    return env
+
+
+def active_ios_sdk():
+    done = subprocess.run(["xcrun", "--sdk", "iphoneos", "--show-sdk-version"], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise SmokeError(f"cannot read the active iphoneos SDK version: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def ios_target_version(layout, sdk):
+    """The template version CoronaBuilder picks for this SDK (CoronaBuilder.lua: last exact xcodeVersion match)."""
+    path = os.path.join(layout, RESOURCES, "iOS-SDKs.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            entries = json.load(f)["ios"]
+    except (OSError, ValueError, KeyError) as e:
+        raise SmokeError(f"cannot read {path}: {e}")
+    matches = [e.get("coronaVersion") for e in entries if e.get("xcodeVersion") == sdk]
+    listed = sorted({e["xcodeVersion"] for e in entries if "xcodeVersion" in e})
+    return (matches[-1] if matches else None), listed
+
+
+def simulator_template(layout, target_version):
+    """Same name as Rtt_IOSAppPackager.mm builds: <platform>_<version / 10000, one decimal>.tar.bz."""
+    name = f"iphonesimulator_{target_version / 10000:.1f}.tar.bz"
+    return os.path.join(layout, RESOURCES, "iostemplate", name)
+
+
+# ---------------------------------------------------------------- packaging
+
+def lua_string(value):
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def write_params(path, params):
+    fields = ", ".join(f"{key}={lua_string(value)}" for key, value in sorted(params.items()))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"return {{ {fields} }}\n")
+
+
+def package(platform, spec, layout, work, env, checks):
+    """Run CoronaBuilder for one platform; return the output path, or None when the pack failed."""
+    out_dir = os.path.join(work, "out", platform)
+    os.makedirs(out_dir)
+    params_path = os.path.join(work, f"params-{platform}.lua")
+    params = dict(spec["params"], appName=APP_NAME, appVersion="1.0",
+                  projectPath=os.path.join(work, "project"), dstPath=out_dir)
+    write_params(params_path, params)
+    done = subprocess.run([os.path.join(layout, CORONA_BUILDER), "build", "--lua", params_path],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+    if done.returncode != 0:
+        tail = done.stdout.splitlines()[-OUTPUT_TAIL_LINES:]
+        print("\n".join(f"    {line}" for line in tail))
+        checks.record(f"{platform} pack", False, f"CoronaBuilder exited {done.returncode}")
+        return None
+    output = os.path.join(out_dir, spec["output"])
+    if not checks.record(f"{platform} pack", os.path.exists(output), f"{spec['output']} written"):
+        return None
+    return output
+
+
+# ---------------------------------------------------------------- package checks
+
+def template_abis(layout):
+    """The ABIs Corona.aar ships native libraries for (jni/<abi>/*.so)."""
+    with zipfile.ZipFile(os.path.join(layout, CORONA_AAR)) as aar:
+        return sorted({m.group(1) for m in (re.match(r"jni/([^/]+)/[^/]+\.so$", n) for n in aar.namelist()) if m})
+
+
+def verify_apk(apk, layout, checks):
+    try:
+        with zipfile.ZipFile(apk) as archive:
+            names = set(archive.namelist())
+    except zipfile.BadZipFile as e:
+        checks.record("android apk readable", False, str(e))
+        return
+    checks.record("android classes.dex", any(re.fullmatch(r"classes\d*\.dex", n) for n in names))
+    for required in ("AndroidManifest.xml", "assets/resource.car"):
+        checks.record(f"android {required}", required in names)
+    abis = template_abis(layout)
+    checks.record("android template ABIs", bool(abis), ", ".join(abis) or "Corona.aar has no jni/<abi>/*.so")
+    for abi in abis:
+        checks.record(f"android lib/{abi}/libcorona.so", f"lib/{abi}/libcorona.so" in names)
+
+
+def is_macho(path):
+    with open(path, "rb") as f:
+        return f.read(4) in MACHO_MAGICS
+
+
+def verify_app(app, layout, checks):
+    plist_path = os.path.join(app, "Info.plist")
+    if not checks.record("ios Info.plist", os.path.isfile(plist_path)):
+        return
+    try:
+        with open(plist_path, "rb") as f:
+            executable_name = plistlib.load(f).get("CFBundleExecutable", "")
+    except plistlib.InvalidFileException as e:
+        checks.record("ios Info.plist readable", False, str(e))
+        return
+    executable = os.path.join(app, executable_name)
+    if not checks.record("ios executable", bool(executable_name) and os.path.isfile(executable) and is_macho(executable),
+                         executable_name or "no CFBundleExecutable"):
+        return
+    lipo = subprocess.run(["lipo", "-archs", executable], capture_output=True, text=True)
+    archs = set(lipo.stdout.split())
+    checks.record("ios arches", archs == IOS_SIMULATOR_ARCHS,
+                  f"{' '.join(sorted(archs))}, expected {' '.join(sorted(IOS_SIMULATOR_ARCHS))}")
+    checks.record("ios resource.corona-archive", os.path.isfile(os.path.join(app, "resource.corona-archive")))
+    codesign = subprocess.run(["codesign", "-v", app], capture_output=True, text=True)
+    checks.record("ios codesign", codesign.returncode == 0, codesign.stderr.strip())
+
+
+# The packages the smoke builds: CoronaBuilder params beyond the common ones, the output, its checks.
+# Android has no certificatePath: CoronaBuilder signs with the engine's shipped debug.keystore.
+# iOS targets the simulator: with no signing identity CoronaBuilder signs it ad hoc.
+PACKS = {
+    "android": {"params": {"platform": "android", "androidAppPackage": "com.example.smoke"},
+                "output": f"{APP_NAME}.apk", "verify": verify_apk},
+    "ios": {"params": {"platform": "ios", "targetDevice": "ios-simulator"},
+            "output": f"{APP_NAME}.app", "verify": verify_app},
+}
+
+
+# ---------------------------------------------------------------- run
+
+def smoke(layout, work):
+    """Package and check every entry of PACKS from a copied layout; return the failed check names."""
+    checks = Checks()
+    env = build_env(work, layout)
+    sdk = active_ios_sdk()
+    target_version, listed = ios_target_version(layout, sdk)
+    if not checks.record("ios sdk listed", target_version is not None,
+                         f"active iphoneos SDK {sdk}; iOS-SDKs.json lists {', '.join(listed)}"):
+        return checks.failed
+    shutil.copytree(PROJECT, os.path.join(work, "project"))
+    for platform, spec in PACKS.items():
+        output = package(platform, spec, layout, work, env, checks)
+        if output:
+            spec["verify"](output, layout, checks)
+    return checks.failed
+
+
+def run(source):
+    work = tempfile.mkdtemp(prefix="smoke-build-")
+    try:
+        layout = os.path.join(work, "layout")
+        copy_engine(source, layout, work)
+        failed = smoke(layout, work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if failed:
+        print(f"smoke-build: failed: {', '.join(failed)}")
+        return 1
+    print("smoke-build: passed")
+    return 0
+
+
+# ---------------------------------------------------------------- selftest
+
+def remove_template_executable(layout):
+    target_version, _listed = ios_target_version(layout, active_ios_sdk())
+    if target_version is None:
+        raise SmokeError("the active iphoneos SDK is not listed in iOS-SDKs.json; selftest cannot pick a template")
+    path = simulator_template(layout, target_version)
+    broken = path + ".broken"
+    with tarfile.open(path, "r:bz2") as src, tarfile.open(broken, "w:bz2") as dst:
+        for member in src.getmembers():
+            if os.path.normpath(member.name) == "template.app/template":
+                continue
+            dst.addfile(member, src.extractfile(member) if member.isfile() else None)
+    os.replace(broken, path)
+
+
+def remove_libcorona(layout):
+    path = os.path.join(layout, CORONA_AAR)
+    broken = path + ".broken"
+    with zipfile.ZipFile(path) as src, zipfile.ZipFile(broken, "w") as dst:
+        for info in src.infolist():
+            if not re.fullmatch(r"jni/[^/]+/libcorona\.so", info.filename):
+                dst.writestr(info, src.read(info))
+    os.replace(broken, path)
+
+
+SELFTEST_CASES = [
+    ("unbroken layout passes", None, None),
+    ("iOS simulator template without its executable fails", remove_template_executable, "ios executable"),
+    ("Corona.aar without libcorona.so fails", remove_libcorona, "android lib/"),
+]
+
+
+def selftest_case(base, plant, want_failed_prefix, work):
+    """With no plant the layout must pass; with one, a check whose name starts with the prefix must fail."""
+    layout = os.path.join(work, "layout")
+    copy_tree(base, layout)
+    if plant:
+        plant(layout)
+    failed = smoke(layout, work)
+    if not plant:
+        return not failed
+    return any(name.startswith(want_failed_prefix) for name in failed)
+
+
+def selftest_missing_layout(work):
+    try:
+        copy_engine(work, os.path.join(work, "layout"), work)
+    except SmokeError as e:
+        print(f"smoke-build: {e}")
+        return True
+    return False
+
+
+def selftest(source):
+    work = tempfile.mkdtemp(prefix="smoke-build-selftest-")
+    failures = 0
+    try:
+        base = os.path.join(work, "base")
+        copy_engine(source, base, work)
+        results = []
+        for index, (title, plant, want_failed_prefix) in enumerate(SELFTEST_CASES):
+            print(f"smoke-build selftest: {title}", flush=True)
+            case_work = os.path.join(work, f"case-{index}")
+            os.makedirs(case_work)
+            results.append((title, selftest_case(base, plant, want_failed_prefix, case_work)))
+            shutil.rmtree(case_work, ignore_errors=True)
+        empty = os.path.join(work, "empty")
+        os.makedirs(empty)
+        results.append(("a dir with no engine layout cannot be checked", selftest_missing_layout(empty)))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    for title, ok in results:
+        print(f"{'ok  ' if ok else 'FAIL'} {title}")
+        failures += not ok
+    print(f"smoke-build selftest: {failures} failed")
+    return 1 if failures else 0
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="smoke-build", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    modes = parser.add_subparsers(dest="mode", required=True)
+    for mode in ("run", "selftest"):
+        modes.add_parser(mode).add_argument("source", help="the Simulator DMG, or a dir holding "
+                                                           f"{SIMULATOR_APP} and {NATIVE}/")
+    args = parser.parse_args(argv)
+    source = os.path.abspath(args.source)
+    if args.mode == "selftest":
+        return selftest(source)
+    return run(source)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except SmokeError as e:
+        print(f"smoke-build: cannot check: {e}", file=sys.stderr)
+        sys.exit(2)
+    except Exception as e:
+        print(f"smoke-build: cannot check: unexpected {type(e).__name__}: {e}", file=sys.stderr)
+        sys.exit(2)
