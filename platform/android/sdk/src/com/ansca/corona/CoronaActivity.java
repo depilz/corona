@@ -95,6 +95,9 @@ public class CoronaActivity extends Activity {
 	/** Down time of the last back from OnBackInvokedCallback. Each back gets a distinct one, which identifies its events. */
 	private long mBackInvokedLastDownTime = -1;
 
+	/** DOWN of a back key, held until its UP tells whether the system also sent that back to the callback (API 35+). */
+	private android.view.KeyEvent mHeldBackKeyDown = null;
+
 	/** The "screen orientation" constant in class ActivityInfo defined in AndroidManifest.xml. */
 	private int myInitialOrientationSetting = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
 
@@ -3486,11 +3489,19 @@ public class CoronaActivity extends Activity {
 	}
 
 	/**
+	 * Routes a back key through dispatchBackKeyWhileConsumingBack() while Lua consumes back (API 35+).
 	 * Ends a pending back from OnBackInvokedCallback when a child view, such as a web popup, consumes
 	 * its re-dispatched DOWN, so that the paired UP does not perform the default back as well.
 	 */
 	@Override
 	public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+		if ((Build.VERSION.SDK_INT >= 35)
+				&& ((fBackInvokedCallback != null) || (mHeldBackKeyDown != null))
+				&& (event.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK)
+				&& !(event instanceof com.ansca.corona.input.CoronaKeyEvent)) {
+			return dispatchBackKeyWhileConsumingBack(event);
+		}
+
 		boolean isPendingBackDown = (mBackInvokedPending > 0)
 				&& (event instanceof com.ansca.corona.input.CoronaKeyEvent)
 				&& (event.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK)
@@ -3505,6 +3516,33 @@ public class CoronaActivity extends Activity {
 			mBackInvokedConsumedDownTime = event.getDownTime();
 		}
 		return wasHandled;
+	}
+
+	/**
+	 * Keeps a back that arrives as a key, such as from a keyboard or an accessibility service, to one back.
+	 * Android 15's later releases and Android 16 invoke the OnBackInvokedCallback for it and then dispatch the key
+	 * here too, with its UP canceled. The DOWN is held until the UP tells the two cases apart: canceled means the
+	 * callback or another window, such as the soft keyboard, took this back, so the key is dropped. Otherwise no
+	 * callback took it, as when the app has not opted in or the system ignores the flag, so the key is delivered.
+	 * The DOWN is kept as a copy, since the system may reuse an input event once it has been dispatched.
+	 */
+	private boolean dispatchBackKeyWhileConsumingBack(android.view.KeyEvent event) {
+		if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+			if (event.getRepeatCount() == 0) {
+				mHeldBackKeyDown = new android.view.KeyEvent(event);
+			}
+			return true;
+		}
+
+		android.view.KeyEvent backDown = mHeldBackKeyDown;
+		mHeldBackKeyDown = null;
+		if (event.isCanceled()) {
+			return true;
+		}
+		if (backDown != null) {
+			super.dispatchKeyEvent(backDown);
+		}
+		return super.dispatchKeyEvent(event);
 	}
 
 	/**
