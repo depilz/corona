@@ -110,18 +110,104 @@ NativeToJavaBridge::GetPlatform() const
 	return (Rtt::AndroidPlatform*)&(fRuntime->Platform());
 }
 
+/// Reads the message and Java stack trace of the given exception.
+/// The result is left without a string if Java throws again. No exception is left pending.
+static void
+FetchJavaStackTrace( JNIEnv *env, jthrowable exception, jstringResult &result )
+{
+	jclassInstance bridge( env, kNativeToJavaBridge );
+	jmethodID mid = NULL;
+	if (bridge.isValid())
+	{
+		mid = env->GetStaticMethodID(
+					bridge.getClass(), "callGetExceptionStackTraceFrom", "(Ljava/lang/Throwable;)Ljava/lang/String;");
+	}
+	if (mid)
+	{
+		jobject objectResult = env->CallStaticObjectMethod(bridge.getClass(), mid, exception);
+		if (env->ExceptionCheck() == JNI_FALSE && objectResult)
+		{
+			result.setString((jstring)objectResult);
+		}
+	}
+	env->ExceptionClear();
+}
+
+/// Reads the name of the given object's Java class.
+/// The result is left without a string if Java throws. No exception is left pending.
+static void
+FetchJavaClassName( JNIEnv *env, jobject object, jstringResult &result )
+{
+	jobjectRef<jclass> objectClass( env, env->GetObjectClass(object) );
+	jclassInstance classType( env, "java/lang/Class" );
+	jmethodID mid = NULL;
+	if (classType.isValid())
+	{
+		mid = env->GetMethodID(classType.getClass(), "getName", "()Ljava/lang/String;");
+	}
+	if (mid)
+	{
+		jobject objectResult = env->CallObjectMethod(objectClass.getObject(), mid);
+		if (env->ExceptionCheck() == JNI_FALSE && objectResult)
+		{
+			result.setString((jstring)objectResult);
+		}
+	}
+	env->ExceptionClear();
+}
+
+/// Catches the pending Java exception, if there is one, and logs its message and Java stack trace.
+/// This includes the error that a failed FindClass(), GetMethodID() or GetStaticMethodID() leaves pending.
+/// Never raises a Lua error for the exception, so it can be called outside of a Lua protected call.
+/// @param functionName Name of the calling bridge function to show in the log.
+/// @param L If not NULL, then the exception's message and stack trace are pushed onto this Lua state's stack
+///          when an exception was caught.
+/// @return Returns true if an exception was caught. The result of the Java call that threw it must not be used.
+bool
+NativeToJavaBridge::CatchJavaException( const char *functionName, lua_State *L )
+{
+	JNIEnv *env = GetJNIEnv();
+	if (!env || env->ExceptionCheck() == JNI_FALSE)
+	{
+		return false;
+	}
+
+	// The exception must be cleared before making any other JNI call.
+	jobjectRef<jthrowable> exception( env, env->ExceptionOccurred() );
+	env->ExceptionClear();
+
+	const char *prefix = "";
+	jstringResult text( env );
+	FetchJavaStackTrace(env, exception.getObject(), text);
+	if (!text.isValidString())
+	{
+		prefix = "Java exception ";
+		FetchJavaClassName(env, exception.getObject(), text);
+	}
+	const char *message = text.isValidString() ? text.getUTF8() : "";
+
+	// A log entry holds about 4 KB. __android_log_print() would cut it at 1 KB.
+	char logEntry[4000];
+	snprintf(logEntry, sizeof(logEntry), "Java exception in NativeToJavaBridge::%s\n%s%s", functionName, prefix, message);
+	__android_log_write(ANDROID_LOG_ERROR, "Corona", logEntry);
+
+	if (L)
+	{
+		lua_pushfstring(L, "%s%s", prefix, message);
+	}
+	return true;
+}
+
 /// Checks if a Java exception was thrown.
 /// If so, then the Java exception is caught and a Lua error gets raised so that the error can be handled
 /// gracefully by a Lua pcall() or a Java handler given to the CoronaEnvironment.setLuaErrorHandler() method.
+/// If the runtime is exiting, then the Java exception is only caught and logged.
 /// Note: This function will do a longjmp() if an exception was found to unwind the stack back to the caller
 ///       of the Lua function. This means that C++ objects on the stack will not have their destructors called.
 void
 NativeToJavaBridge::HandleJavaException() const
 {
-	if (fRuntime)
-	{
-		HandleJavaExceptionUsing(fRuntime->VMContext().L());
-	}
+	HandleJavaExceptionUsing(fRuntime ? fRuntime->VMContext().L() : NULL);
 }
 
 /// Checks if a Java exception was thrown.
@@ -129,59 +215,20 @@ NativeToJavaBridge::HandleJavaException() const
 /// gracefully by a Lua pcall() or a Java handler given to the CoronaEnvironment.setLuaErrorHandler() method.
 /// Note: This function will do a longjmp() if an exception was found to unwind the stack back to the caller
 ///       of the Lua function. This means that C++ objects on the stack will not have their destructors called.
-/// @param L Pointer to a lua_State to raise a Lua error on if an exception was found. Cannot be NULL.
+/// @param L Pointer to a lua_State to raise a Lua error on if an exception was found.
+///          If NULL, then the exception is only caught and logged.
 void
 NativeToJavaBridge::HandleJavaExceptionUsing( lua_State *L ) const
 {
-	// Fetch the JNI environment.
-	JNIEnv *jniEnvironmentPointer = GetJNIEnv();
-	if (!jniEnvironmentPointer)
-	{
-		return;
-	}
-
-	// Check if a Java exception was thrown.
-	// If not, then there is no error to handle.
-	if (jniEnvironmentPointer->ExceptionCheck() == JNI_FALSE)
-	{
-		return;
-	}
-
-	// A Java exception was thrown.
-	// Catch it here so that the Java side of this application won't terminate.
-	jthrowable exception = jniEnvironmentPointer->ExceptionOccurred();
-	jniEnvironmentPointer->ExceptionClear();
-
-	// Fetch the exception's error message and stack trace.
-	const char *errorMessage = "Java exception occurred.";
-	jstringResult stringResult(jniEnvironmentPointer);
-	jclassInstance bridge(jniEnvironmentPointer, kNativeToJavaBridge);
-	if (bridge.isValid())
-	{
-		jmethodID getExceptionStackTraceMethodId = bridge.getEnv()->GetStaticMethodID(
-					bridge.getClass(),
-					"callGetExceptionStackTraceFrom",
-					"(Ljava/lang/Throwable;)Ljava/lang/String;");
-		jobject objectResult = bridge.getEnv()->CallStaticObjectMethod(
-					bridge.getClass(), getExceptionStackTraceMethodId, exception);
-		if (objectResult)
-		{
-			stringResult.setString((jstring)objectResult);
-		}
-	}
-	if (stringResult.isValidString())
-	{
-		errorMessage = stringResult.getUTF8();
-	}
-
 	// Raise a Lua error using the Java exception's error message.
 	// This error can then be handled by the following:
 	// - A Lua pcall() function.
 	// - A Java handler passed to the CoronaEnvironment.setLuaErrorHandler() method.
 	// Note: This will do a longjmp() to unwind the stack back to where Lua called our native API.
-	if (L)
+	//       So the message must be owned by Lua here, and no C++ object may be alive in this function.
+	if (CatchJavaException("HandleJavaException", L) && L)
 	{
-		luaL_error(L, errorMessage);
+		luaL_error(L, "%s", lua_tostring(L, -1));
 	}
 }
 
@@ -436,30 +483,35 @@ void
 NativeToJavaBridge::OnRuntimeLoaded(lua_State *L)
 {
 	CallLongMethod("callOnRuntimeLoaded", (jlong)(uintptr_t)L);
+	CatchJavaException(__func__);
 }
 
 void
 NativeToJavaBridge::OnRuntimeWillLoadMain()
 {
 	CallVoidMethod("callOnRuntimeWillLoadMain");
+	CatchJavaException(__func__);
 }
 
 void
 NativeToJavaBridge::OnRuntimeStarted()
 {
 	CallVoidMethod("callOnRuntimeStarted");
+	CatchJavaException(__func__);
 }
 
 void
 NativeToJavaBridge::OnRuntimeSuspended()
 {
 	CallVoidMethod("callOnRuntimeSuspended");
+	CatchJavaException(__func__);
 }
 
 void
 NativeToJavaBridge::OnRuntimeResumed()
 {
 	CallVoidMethod("callOnRuntimeResumed");
+	CatchJavaException(__func__);
 }
 
 void
@@ -481,6 +533,7 @@ NativeToJavaBridge::OnAudioEnabled()
 			bridge.getEnv()->CallStaticVoidMethod( bridge.getClass(), mid );
 		}
 	}
+	CatchJavaException(__func__);
 }
 
 int
@@ -491,8 +544,12 @@ NativeToJavaBridge::InvokeLuaErrorHandler(lua_State *L)
 	// Flag that a Lua error has occurred.
 	// fHasLuaErrorOccurred = true;
 
+	// An exception left pending by an earlier call would make the calls below abort.
+	CatchJavaException("InvokeLuaErrorHandler (pending before the Lua error handler)");
+
 	// Invoke the Lua error handler.
 	int result = 0;
+	int top = lua_gettop( L );
 	jclassInstance bridge( GetJNIEnv(), kNativeToJavaBridge );
 	if ( bridge.isValid() )
 	{
@@ -501,6 +558,14 @@ NativeToJavaBridge::InvokeLuaErrorHandler(lua_State *L)
 		{
 			result = bridge.getEnv()->CallStaticIntMethod(bridge.getClass(), mid, (jlong)(uintptr_t)L);
 		}
+	}
+
+	// Never raise a Lua error here, because this runs as the Lua message handler.
+	// Return the error message that was given to it instead.
+	if ( CatchJavaException(__func__) )
+	{
+		lua_settop( L, top );
+		result = 1;
 	}
 	return result;
 }
@@ -962,7 +1027,7 @@ NativeToJavaBridge::GetSafeAreaInsetsPixels(Rtt::Real &top, Rtt::Real &left, Rtt
 		{
 			jobject objArray = bridge.getEnv()->CallStaticObjectMethod( bridge.getClass(), methodId, fCoronaRuntime );
 			jfloatArray * jfArray = reinterpret_cast< jfloatArray* >( & objArray );
-			if(objArray == NULL) return;
+			if(CatchJavaException(__func__) || objArray == NULL) return;
 			jsize len = bridge.getEnv()->GetArrayLength( *jfArray );
 			float* data = bridge.getEnv()->GetFloatArrayElements( *jfArray, 0 );
 			if ( len == 4 )
@@ -974,9 +1039,9 @@ NativeToJavaBridge::GetSafeAreaInsetsPixels(Rtt::Real &top, Rtt::Real &left, Rtt
 			}
 			bridge.getEnv()->ReleaseFloatArrayElements( *jfArray, data, 0 );
 			bridge.getEnv()->DeleteLocalRef( *jfArray );
-			HandleJavaException();
 		}
 	}
+	CatchJavaException(__func__);
 }
 
 bool

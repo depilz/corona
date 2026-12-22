@@ -1870,7 +1870,10 @@ public class CoronaActivity extends Activity {
 
 		// Remove this activity's reference from the CoronaEnvironment last in case the above
 		// destroy methods require access to this activity.
-		CoronaEnvironment.setCoronaActivity(null);
+		// Do not remove the reference to a newer activity that was created before this one got destroyed.
+		if (CoronaEnvironment.getCoronaActivity() == this) {
+			CoronaEnvironment.setCoronaActivity(null);
+		}
 
 		// Destroy this activity.
 		super.onDestroy();

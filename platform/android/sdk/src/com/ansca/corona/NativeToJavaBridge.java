@@ -273,38 +273,85 @@ public class NativeToJavaBridge {
 		return "";
 	}
 
+	/**
+	 * Terminates the application by throwing the given exception on the main thread.
+	 * To be used where an exception cannot be thrown to the native code that called into Java.
+	 * @param ex The exception to be thrown. Cannot be null.
+	 */
+	static void rethrowOnMainThread(final Throwable ex)
+	{
+		new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+			@Override
+			public void run() {
+				NativeToJavaBridge.<RuntimeException>throwUnchecked(ex);
+			}
+		});
+	}
+
+	/** Throws the given exception as it is, even if it is a checked one, which run() cannot declare. */
+	@SuppressWarnings("unchecked")
+	private static <T extends Throwable> void throwUnchecked(Throwable ex) throws T
+	{
+		throw (T)ex;
+	}
+
 	protected static void callOnRuntimeLoaded(long luaStateMemoryAddress, CoronaRuntime runtime)
 	{
 		if (runtime != null) {
-			runtime.onLoaded(luaStateMemoryAddress);
+			try {
+				runtime.onLoaded(luaStateMemoryAddress);
+			}
+			catch (Throwable ex) {
+				rethrowOnMainThread(ex);
+			}
 		}
 	}
 	
 	protected static void callOnRuntimeWillLoadMain(CoronaRuntime runtime)
 	{
 		if (runtime != null) {
-			runtime.onWillLoadMain();
+			try {
+				runtime.onWillLoadMain();
+			}
+			catch (Throwable ex) {
+				rethrowOnMainThread(ex);
+			}
 		}
 	}
 
 	protected static void callOnRuntimeStarted(CoronaRuntime runtime)
 	{
 		if (runtime != null) {
-			runtime.onStarted();
+			try {
+				runtime.onStarted();
+			}
+			catch (Throwable ex) {
+				rethrowOnMainThread(ex);
+			}
 		}
 	}
 	
 	protected static void callOnRuntimeSuspended(CoronaRuntime runtime)
 	{
 		if (runtime != null) {
-			runtime.onSuspended();
+			try {
+				runtime.onSuspended();
+			}
+			catch (Throwable ex) {
+				rethrowOnMainThread(ex);
+			}
 		}
 	}
 	
 	protected static void callOnRuntimeResumed(CoronaRuntime runtime)
 	{
 		if (runtime != null) {
-			runtime.onResumed();
+			try {
+				runtime.onResumed();
+			}
+			catch (Throwable ex) {
+				rethrowOnMainThread(ex);
+			}
 		}
 	}
 	
@@ -314,7 +361,14 @@ public class NativeToJavaBridge {
 	
 	protected static int callInvokeLuaErrorHandler(long luaStateMemoryAddress)
 	{
-		return CoronaEnvironment.invokeLuaErrorHandler(luaStateMemoryAddress);
+		try {
+			return CoronaEnvironment.invokeLuaErrorHandler(luaStateMemoryAddress);
+		}
+		catch (Throwable ex) {
+			rethrowOnMainThread(ex);
+			// The native caller needs the exception too, to return the original error message to Lua.
+			throw ex;
+		}
 	}
 
 	protected static void callPushLaunchArgumentsToLuaTable(CoronaRuntime runtime, long luaStateMemoryAddress)
@@ -1644,10 +1698,10 @@ public class NativeToJavaBridge {
 		float[] result = new float[4];
 		synchronized (runtime.getController()) {
 			CoronaStatusBarApiListener listener = runtime.getController().getCoronaStatusBarApiListener();
-			CoronaStatusBarSettings statusBarMode = listener.getStatusBarMode();
-			boolean hasNavigationBar = listener.HasSoftwareKeys();
-
 			if (listener != null) {
+				CoronaStatusBarSettings statusBarMode = listener.getStatusBarMode();
+				boolean hasNavigationBar = listener.HasSoftwareKeys();
+
 				if (listener.IsAndroidTV()) {
 					int contentHeight = JavaToNativeShim.getContentHeightInPixels(runtime);
 					int contentWidth = JavaToNativeShim.getContentWidthInPixels(runtime);
@@ -1655,7 +1709,12 @@ public class NativeToJavaBridge {
 					result[ 1 ] = result[ 2 ] = (float)Math.floor(contentWidth * 0.05f);
 				}
 				else {
-					DisplayCutout cutout = CoronaEnvironment.getCoronaActivity().getDisplayCutout();
+					CoronaActivity activity = CoronaEnvironment.getCoronaActivity();
+					if (activity == null) {
+						return result;
+					}
+
+					DisplayCutout cutout = activity.getDisplayCutout();
 					if ((android.os.Build.VERSION.SDK_INT >= 26) && (cutout != null)){
 
 						result[0] = cutout.getSafeInsetTop();
