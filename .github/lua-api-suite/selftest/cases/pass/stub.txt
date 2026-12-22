@@ -1,0 +1,11 @@
+Simulator banner and other lines that are not SUITE lines
+!start
+SUITE CHECK zeta=last
+SUITE INFO not compared
+SUITE CHECK alpha=1
+SUITE CHECK text=a\nb=c
+SUITE CHECK alpha.b=2
+!env
+!fetch
+!where
+SUITE DONE

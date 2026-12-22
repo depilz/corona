@@ -1,0 +1,3 @@
+!start
+SUITE CHECK value=2
+SUITE DONE

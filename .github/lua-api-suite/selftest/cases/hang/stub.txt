@@ -1,0 +1,5 @@
+!start
+SUITE CHECK value=1
+!where
+!sleep 60
+SUITE DONE
