@@ -509,7 +509,7 @@ jobs:
           name: Simulator-macOS
           path: Simulator-macOS
       - name: Package and check an Android APK and an iOS simulator app
-        run: JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME_17_arm64}" python3 .github/scripts/smoke-build.py run Simulator-macOS/*.dmg
+        run: JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME_17_arm64}" ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" python3 .github/scripts/smoke-build.py run Simulator-macOS/*.dmg
 
   check-notarization:
     runs-on: xcode-27
