@@ -127,6 +127,8 @@ A golden holds only values that the same engine prints the same way on every run
 - the size of text objects: it depends on the platform's fonts;
 - frame counts and tick numbers: how many frames a timer or a transition takes depends on the frame rate. Check fire
   counts, order and final values instead;
+- the order in which timers with the same delay fire: it depends on whether the clock moved between the calls that
+  made them;
 - wall times;
 - `network.canDetectNetworkStatusChanges`: it differs by platform;
 - the response text of a failed network request: it is the operating system's localized message. Print it with

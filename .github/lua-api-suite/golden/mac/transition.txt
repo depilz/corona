@@ -1,0 +1,12 @@
+cancel.onCancel=1
+cancel.onComplete=0
+cancel.x=0
+iterations3.onComplete=1
+iterations3.onRepeat=2
+iterations3.y=40
+pause.completed=false
+pause.onPause=1
+resume.onResume=1
+resume.x=50
+to.alpha=0.24705882352941178
+to.x=123.45600128173828

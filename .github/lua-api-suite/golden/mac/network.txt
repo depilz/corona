@@ -1,0 +1,9 @@
+closed.bytesTransferred=0
+closed.isError=true
+closed.phase=ended
+closed.status=-1
+get.bytesTransferred=7
+get.isError=false
+get.phase=ended
+get.response=golden\n
+get.status=200
