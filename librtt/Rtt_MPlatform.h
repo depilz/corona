@@ -183,6 +183,28 @@ class MPlatform
 		virtual OperationResult SetPreferences( const char* categoryName, const PreferenceCollection& collection ) const = 0;
 		virtual OperationResult DeletePreferences( const char* categoryName, const char** keyNameArray, U32 keyNameCount ) const = 0;
 
+		// Secure items: one named secret each, kept in the platform's secure store.
+		// The caller has already checked the name and the value's size.
+		// A platform without a store fails each call with the message exactly "unsupported".
+		// Implementations never log a value.
+
+		virtual OperationResult SetSecureItem( const char* name, const std::string& value, bool movesToNewDevice ) const
+		{
+			return OperationResult::FailedWith( "unsupported" );
+		}
+
+		// On success, outFound tells whether the item exists; when it does, outValue holds its bytes.
+		virtual OperationResult GetSecureItem( const char* name, std::string& outValue, bool& outFound ) const
+		{
+			return OperationResult::FailedWith( "unsupported" );
+		}
+
+		// Succeeds also when there is no such item.
+		virtual OperationResult DeleteSecureItem( const char* name ) const
+		{
+			return OperationResult::FailedWith( "unsupported" );
+		}
+
 		virtual PlatformEventSound * CreateEventSound( const ResourceHandle<lua_State> & handle, const char* filePath ) const = 0;
 
 		virtual void ReleaseEventSound( PlatformEventSound * soundID ) const = 0;
