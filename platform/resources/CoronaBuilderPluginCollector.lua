@@ -619,6 +619,76 @@ local function pluginLocatorIgnoreMissing(destination, plugin, pluginTable, plug
 end
 locatorNames[pluginLocatorIgnoreMissing] = "Missing Marker"
 
+-- Plugin lock: when SOLAR2D_PLUGIN_LOCK names a lock file, every gathered archive must have the sha256 it records.
+-- A refusal is returned as { stop = message } so that it ends the whole collection.
+local pluginLock
+
+local function lockStop(message)
+    return { stop = "error: plugin lock: " .. message }
+end
+
+local function readPluginLock()
+    local path = os.getenv("SOLAR2D_PLUGIN_LOCK")
+    if not path then return end
+    if type(pluginCollector_sha256) ~= 'function' then
+        return nil, lockStop("this build cannot hash plugin archives, so it cannot use " .. path)
+    end
+    local f, err = io.open(path, "rb")
+    local text = f and f:read("*all")
+    if f then f:close() end
+    if not text then
+        return nil, lockStop("cannot read " .. (err or path .. ": not a file"))
+    end
+    local ok, lock = pcall(json.decode, text)
+    if not ok or type(lock) ~= 'table' or lock.format ~= 1 or type(lock.plugins) ~= 'table' then
+        return nil, lockStop(path .. " is not a format 1 plugin lock")
+    end
+    return lock
+end
+
+local function lockKey(plugin, pluginTable)
+    return tostring(pluginTable.publisherId) .. "/" .. plugin
+end
+
+local function lockHashes(plugin, pluginTable)
+    local entry = pluginLock.plugins[lockKey(plugin, pluginTable)]
+    if type(entry) == 'table' and type(entry.sha256) == 'table' then
+        return entry.sha256
+    end
+    return {}
+end
+
+-- Checks the archive a source just delivered; deletes it when the lock refuses it.
+local function verifyArchive(archive, plugin, pluginTable, pluginPlatform, params)
+    local expected = lockHashes(plugin, pluginTable)[pluginPlatform]
+    if expected == nil and pluginLock.strict ~= true then return end
+    local key = lockKey(plugin, pluginTable) .. " (" .. pluginPlatform .. ")"
+    local actual, err = pluginCollector_sha256(archive)
+    if actual and actual == expected then return end
+    os.remove(archive)
+    if not actual then
+        return lockStop(key .. ": cannot hash " .. archive .. ": " .. tostring(err))
+    end
+    if expected == nil then
+        return lockStop(key .. ": expected sha256 none, the lock is strict, got " .. actual
+            .. ". If the archive is right, add its sha256 to the lock")
+    end
+    return lockStop(key .. ": expected sha256 " .. expected .. ", got " .. actual
+        .. ". If the lock is right, delete " .. pathJoin(params.pluginStorage, "Caches") .. " and build again")
+end
+
+-- In strict mode, a plugin the lock has a hash for on one of the platforms it was tried for must leave an archive.
+local function verifyGathered(archive, plugin, pluginTable, fallbackChain)
+    if pluginLock.strict ~= true or isFile(archive) then return end
+    local hashes = lockHashes(plugin, pluginTable)
+    for i = 1, #fallbackChain do
+        if hashes[fallbackChain[i]] ~= nil then
+            return lockStop(lockKey(plugin, pluginTable) .. ": no archive was gathered, but the lock has a sha256 for "
+                .. fallbackChain[i])
+        end
+    end
+end
+
 -- Funcitonality
 local function locatorName(l)
     if locatorNames[l] then return locatorNames[l] end
@@ -651,6 +721,11 @@ local function fetchSinglePluginNoFallbacks(dstDir, plugin, pluginTable, pluginP
         end
         if success and result == true then
             log("Located " .. plugin .. " with locator " .. (locatorName(locator) or "<unknown>"))
+            local archive = pathJoin(pluginDestination, 'data.tgz')
+            if pluginLock and isFile(archive) then
+                local stop = verifyArchive(archive, plugin, pluginTable, pluginPlatform, params)
+                if stop then return stop end
+            end
             ok = true
             break
         elseif type(result) == 'string' then
@@ -670,6 +745,8 @@ local function fetchSinglePluginNoFallbacks(dstDir, plugin, pluginTable, pluginP
 end
 
 local function fetchSinglePlugin(dstDir, plugin, pluginTable, basePluginPlatform, params, pluginLocators)
+    local archive = pathJoin(dstDir, plugin, 'data.tgz')
+    if pluginLock then os.remove(archive) end
     local fallbackChain = {basePluginPlatform, }
     for i = 1, #platformFallbacks do
         local base, fallback = unpack(platformFallbacks[i])
@@ -698,7 +775,10 @@ local function fetchSinglePlugin(dstDir, plugin, pluginTable, basePluginPlatform
     local results = {}
     for i = 1, numFallbacks do
         local fallbackRes = fetchSinglePluginNoFallbacks(dstDir, plugin, pluginTable, fallbackChain[i], params, pluginLocators, i == numFallbacks)
-        if not fallbackRes then return end -- success
+        if not fallbackRes then -- success
+            return pluginLock and verifyGathered(archive, plugin, pluginTable, fallbackChain) or nil
+        end
+        if type(fallbackRes) == 'table' then return fallbackRes end -- plugin lock refusal
         results[#results+1] = fallbackRes
     end
     local res
@@ -739,6 +819,10 @@ local function CollectCoronaPlugins(params)
     pluginCollector_fetch = nil
     params.download = nil
     pluginCollector_download = nil
+
+    local lockError
+    pluginLock, lockError = readPluginLock()
+    if lockError then return lockError.stop end
 
     local ret = nil
 
@@ -798,6 +882,7 @@ local function CollectCoronaPlugins(params)
         if type(plugin) ~= 'string' then  return "Plugin is not a string" end
         if type(pluginTable) ~= 'table' then return 'Invalid plugin table for ' .. plugin end
         local result = fetchSinglePlugin(dstDir, plugin, pluginTable, pluginPlatform, params, pluginLocators)
+        if type(result) == 'table' then return result.stop end
         if type(result) == 'string'  then
             if result:sub(1,2) == "! " then
                 result = result:sub(3)
@@ -819,6 +904,7 @@ local function CollectCoronaPlugins(params)
         for plugin, pluginTable in pairs(unresolvedDeps) do
             log("Collecting dependency " .. plugin)
             local result = fetchSinglePlugin(dstDir, plugin, pluginTable, pluginPlatform, params, pluginLocators)
+            if type(result) == 'table' then return result.stop end
             if type(result) == 'string'  then
                 if result:sub(1,2) == "! " then
                     result = result:sub(3)

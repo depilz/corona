@@ -10,6 +10,11 @@
 
 #include "Rtt_HTTPClient.h"
 #include "Rtt_Lua.h"
+#include "../external/hmac/sha2.h"
+
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
 
 extern "C" {
 int luaopen_lfs (lua_State *L);
@@ -140,6 +145,47 @@ int HTTPClient::download( lua_State *L )
 }
 
 
+// pluginCollector_sha256(path) -> lowercase hex sha256 of the whole file, or nil and an error message.
+// The file is streamed in chunks, so large plugin archives never sit in memory at once.
+static int sha256File( lua_State *L )
+{
+	const char *path = luaL_checkstring( L, 1 );
+	FILE *file = fopen( path, "rb" );
+	if ( ! file )
+	{
+		lua_pushnil( L );
+		lua_pushfstring( L, "cannot open '%s': %s", path, strerror( errno ) );
+		return 2;
+	}
+
+	sha256_ctx context;
+	sha256_init( &context );
+	unsigned char buffer[16384];
+	size_t count;
+	while ( ( count = fread( buffer, 1, sizeof( buffer ), file ) ) > 0 )
+	{
+		sha256_update( &context, buffer, (unsigned int)count );
+	}
+	bool failed = ferror( file ) != 0;
+	fclose( file );
+	if ( failed )
+	{
+		lua_pushnil( L );
+		lua_pushfstring( L, "cannot read '%s'", path );
+		return 2;
+	}
+
+	unsigned char digest[SHA256_DIGEST_SIZE];
+	sha256_final( &context, digest );
+	char hex[2 * SHA256_DIGEST_SIZE + 1];
+	for ( int i = 0; i < SHA256_DIGEST_SIZE; i++ )
+	{
+		snprintf( hex + 2 * i, 3, "%02x", digest[i] );
+	}
+	lua_pushstring( L, hex );
+	lua_pushnil( L );
+	return 2;
+}
 
 void HTTPClient::registerFetcherModuleLoaders( lua_State *L )
 {
@@ -163,6 +209,9 @@ void HTTPClient::registerFetcherModuleLoaders( lua_State *L )
 
 	lua_pushcfunction(L, &HTTPClient::download);
 	lua_setglobal ( L, "pluginCollector_download");
+
+	lua_pushcfunction(L, &sha256File);
+	lua_setglobal ( L, "pluginCollector_sha256");
 }
 
 }
