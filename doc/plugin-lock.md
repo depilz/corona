@@ -1,10 +1,11 @@
 # Plugin lock
 
 When it builds an app, the plugin collector gathers one `data.tgz` archive per plugin. It finds
-each one in the local plugin storage, the plugin directories or a custom collector. The plugin
-lock is an opt-in check of those archives. Every archive the collector gathers must have the
-sha256 a lock file records for it. A tag re-created with other bytes, a re-uploaded archive or an
-old cached copy then stops the build and is not packed into the app.
+each one in the local plugin storage, at the `url` set in the plugin's `supportedPlatforms`, in
+the plugin directories or with a custom collector. The plugin lock is an opt-in check of those
+archives. Every archive the collector gathers must have the sha256 a lock file records for it. A
+tag re-created with other bytes, a re-uploaded archive or an old cached copy then stops the build
+and is not packed into the app.
 
 Without the lock, the collector works as before.
 
