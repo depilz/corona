@@ -669,6 +669,14 @@ ApplePlatform::GetCrypto() const
     return fCrypto;
 }
 
+// Returns the user's first preferred language, or an empty string when the list is empty.
+static const char *
+GetPreferredLanguage()
+{
+    NSArray *languages = [NSLocale preferredLanguages];
+    return languages.count > 0 ? [[languages objectAtIndex:0] UTF8String] : "";
+}
+
 void
 ApplePlatform::GetPreference( Category category, Rtt::String * value ) const
 {
@@ -676,10 +684,7 @@ ApplePlatform::GetPreference( Category category, Rtt::String * value ) const
 
     if ( kUILanguage == category )
     {
-        NSUserDefaults* defs = [NSUserDefaults standardUserDefaults];
-        NSArray* languages = [defs objectForKey:@"AppleLanguages"];
-        NSString* preferredLang = [languages objectAtIndex:0];
-        result = [preferredLang UTF8String];
+        result = GetPreferredLanguage();
     }
     else
     {
@@ -1313,9 +1318,7 @@ ApplePlatform::PushSystemInfo( lua_State *L, const char *key ) const
     }
     else if ( Rtt_StringCompare( key, "isoLanguageCode" ) == 0 )
     {
-        NSUserDefaults *userDefaults = [NSUserDefaults standardUserDefaults];
-        NSArray *preferredLanguages = [userDefaults objectForKey:@"AppleLanguages"];
-        lua_pushstring( L, [[preferredLanguages objectAtIndex:0] UTF8String] );
+        lua_pushstring( L, GetPreferredLanguage() );
         pushedValues = 1;
     }
     else if ( Rtt_StringCompare( key, "bundleID" ) == 0 )
