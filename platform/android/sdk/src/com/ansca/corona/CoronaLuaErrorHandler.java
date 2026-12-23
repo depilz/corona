@@ -85,7 +85,7 @@ public class CoronaLuaErrorHandler implements com.naef.jnlua.JavaFunction {
 					}
 				}
 			}
-			if (luaStackDump.equals("stack traceback:")) {
+			if ((luaStackDump == null) || luaStackDump.equals("stack traceback:")) {
 				// didn't actually get a stack trace
 				luaStackDump = "";
 			}
@@ -132,17 +132,25 @@ public class CoronaLuaErrorHandler implements com.naef.jnlua.JavaFunction {
 		luaState.pushString( luaStackDump );
 		luaState.setField( -2, "stackTrace" );
 
-		CoronaLua.dispatchRuntimeEvent( luaState, 1 );
-
-		if (luaState.isBoolean( -1 ))
+		try
 		{
-			boolean result = luaState.toBoolean( -1 );
+			CoronaLua.dispatchRuntimeEvent( luaState, 1 );
 
-			if (result)
+			if (luaState.isBoolean( -1 ))
 			{
-				// They returned "true" ... carry on
-				bail = false;
+				boolean result = luaState.toBoolean( -1 );
+
+				if (result)
+				{
+					// They returned "true" ... carry on
+					bail = false;
+				}
 			}
+		}
+		catch (Throwable ex)
+		{
+			// The listener failed, so the error was not handled.
+			android.util.Log.e("Corona", "ERROR: The \"unhandledError\" listener failed", ex);
 		}
 
 		luaState.setTop(top);
@@ -190,7 +198,8 @@ public class CoronaLuaErrorHandler implements com.naef.jnlua.JavaFunction {
 			throw new NullPointerException();
 		}
 		if ((errorMessage == null) || (errorMessage.length() <= 0)) {
-			throw exception;
+			NativeToJavaBridge.rethrowOnMainThread(exception);
+			return;
 		}
 
 		// Do not continue if this error handler is already showing an alert dialog for a previous error.
@@ -205,7 +214,8 @@ public class CoronaLuaErrorHandler implements com.naef.jnlua.JavaFunction {
 
 		// Terminate this application now if we cannot access the activity.
 		if (activity == null) {
-			throw exception;
+			NativeToJavaBridge.rethrowOnMainThread(exception);
+			return;
 		}
 		
 		// Display the error in an alert dialog on the UI thread.

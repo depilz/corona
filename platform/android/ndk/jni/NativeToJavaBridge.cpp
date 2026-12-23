@@ -110,18 +110,104 @@ NativeToJavaBridge::GetPlatform() const
 	return (Rtt::AndroidPlatform*)&(fRuntime->Platform());
 }
 
+/// Reads the message and Java stack trace of the given exception.
+/// The result is left without a string if Java throws again. No exception is left pending.
+static void
+FetchJavaStackTrace( JNIEnv *env, jthrowable exception, jstringResult &result )
+{
+	jclassInstance bridge( env, kNativeToJavaBridge );
+	jmethodID mid = NULL;
+	if (bridge.isValid())
+	{
+		mid = env->GetStaticMethodID(
+					bridge.getClass(), "callGetExceptionStackTraceFrom", "(Ljava/lang/Throwable;)Ljava/lang/String;");
+	}
+	if (mid)
+	{
+		jobject objectResult = env->CallStaticObjectMethod(bridge.getClass(), mid, exception);
+		if (env->ExceptionCheck() == JNI_FALSE && objectResult)
+		{
+			result.setString((jstring)objectResult);
+		}
+	}
+	env->ExceptionClear();
+}
+
+/// Reads the name of the given object's Java class.
+/// The result is left without a string if Java throws. No exception is left pending.
+static void
+FetchJavaClassName( JNIEnv *env, jobject object, jstringResult &result )
+{
+	jobjectRef<jclass> objectClass( env, env->GetObjectClass(object) );
+	jclassInstance classType( env, "java/lang/Class" );
+	jmethodID mid = NULL;
+	if (classType.isValid())
+	{
+		mid = env->GetMethodID(classType.getClass(), "getName", "()Ljava/lang/String;");
+	}
+	if (mid)
+	{
+		jobject objectResult = env->CallObjectMethod(objectClass.getObject(), mid);
+		if (env->ExceptionCheck() == JNI_FALSE && objectResult)
+		{
+			result.setString((jstring)objectResult);
+		}
+	}
+	env->ExceptionClear();
+}
+
+/// Catches the pending Java exception, if there is one, and logs its message and Java stack trace.
+/// This includes the error that a failed FindClass(), GetMethodID() or GetStaticMethodID() leaves pending.
+/// Never raises a Lua error for the exception, so it can be called outside of a Lua protected call.
+/// @param functionName Name of the calling bridge function to show in the log.
+/// @param L If not NULL, then the exception's message and stack trace are pushed onto this Lua state's stack
+///          when an exception was caught.
+/// @return Returns true if an exception was caught. The result of the Java call that threw it must not be used.
+bool
+NativeToJavaBridge::CatchJavaException( const char *functionName, lua_State *L )
+{
+	JNIEnv *env = GetJNIEnv();
+	if (!env || env->ExceptionCheck() == JNI_FALSE)
+	{
+		return false;
+	}
+
+	// The exception must be cleared before making any other JNI call.
+	jobjectRef<jthrowable> exception( env, env->ExceptionOccurred() );
+	env->ExceptionClear();
+
+	const char *prefix = "";
+	jstringResult text( env );
+	FetchJavaStackTrace(env, exception.getObject(), text);
+	if (!text.isValidString())
+	{
+		prefix = "Java exception ";
+		FetchJavaClassName(env, exception.getObject(), text);
+	}
+	const char *message = text.isValidString() ? text.getUTF8() : "";
+
+	// A log entry holds about 4 KB. __android_log_print() would cut it at 1 KB.
+	char logEntry[4000];
+	snprintf(logEntry, sizeof(logEntry), "Java exception in NativeToJavaBridge::%s\n%s%s", functionName, prefix, message);
+	__android_log_write(ANDROID_LOG_ERROR, "Corona", logEntry);
+
+	if (L)
+	{
+		lua_pushfstring(L, "%s%s", prefix, message);
+	}
+	return true;
+}
+
 /// Checks if a Java exception was thrown.
 /// If so, then the Java exception is caught and a Lua error gets raised so that the error can be handled
 /// gracefully by a Lua pcall() or a Java handler given to the CoronaEnvironment.setLuaErrorHandler() method.
+/// If the runtime is exiting, then the Java exception is only caught and logged.
 /// Note: This function will do a longjmp() if an exception was found to unwind the stack back to the caller
 ///       of the Lua function. This means that C++ objects on the stack will not have their destructors called.
 void
 NativeToJavaBridge::HandleJavaException() const
 {
-	if (fRuntime)
-	{
-		HandleJavaExceptionUsing(fRuntime->VMContext().L());
-	}
+	HandleJavaExceptionUsing(fRuntime ? fRuntime->VMContext().L() : NULL);
 }
 
 /// Checks if a Java exception was thrown.
@@ -129,59 +215,20 @@ NativeToJavaBridge::HandleJavaException() const
 /// gracefully by a Lua pcall() or a Java handler given to the CoronaEnvironment.setLuaErrorHandler() method.
 /// Note: This function will do a longjmp() if an exception was found to unwind the stack back to the caller
 ///       of the Lua function. This means that C++ objects on the stack will not have their destructors called.
-/// @param L Pointer to a lua_State to raise a Lua error on if an exception was found. Cannot be NULL.
+/// @param L Pointer to a lua_State to raise a Lua error on if an exception was found.
+///          If NULL, then the exception is only caught and logged.
 void
 NativeToJavaBridge::HandleJavaExceptionUsing( lua_State *L ) const
 {
-	// Fetch the JNI environment.
-	JNIEnv *jniEnvironmentPointer = GetJNIEnv();
-	if (!jniEnvironmentPointer)
-	{
-		return;
-	}
-
-	// Check if a Java exception was thrown.
-	// If not, then there is no error to handle.
-	if (jniEnvironmentPointer->ExceptionCheck() == JNI_FALSE)
-	{
-		return;
-	}
-
-	// A Java exception was thrown.
-	// Catch it here so that the Java side of this application won't terminate.
-	jthrowable exception = jniEnvironmentPointer->ExceptionOccurred();
-	jniEnvironmentPointer->ExceptionClear();
-
-	// Fetch the exception's error message and stack trace.
-	const char *errorMessage = "Java exception occurred.";
-	jstringResult stringResult(jniEnvironmentPointer);
-	jclassInstance bridge(jniEnvironmentPointer, kNativeToJavaBridge);
-	if (bridge.isValid())
-	{
-		jmethodID getExceptionStackTraceMethodId = bridge.getEnv()->GetStaticMethodID(
-					bridge.getClass(),
-					"callGetExceptionStackTraceFrom",
-					"(Ljava/lang/Throwable;)Ljava/lang/String;");
-		jobject objectResult = bridge.getEnv()->CallStaticObjectMethod(
-					bridge.getClass(), getExceptionStackTraceMethodId, exception);
-		if (objectResult)
-		{
-			stringResult.setString((jstring)objectResult);
-		}
-	}
-	if (stringResult.isValidString())
-	{
-		errorMessage = stringResult.getUTF8();
-	}
-
 	// Raise a Lua error using the Java exception's error message.
 	// This error can then be handled by the following:
 	// - A Lua pcall() function.
 	// - A Java handler passed to the CoronaEnvironment.setLuaErrorHandler() method.
 	// Note: This will do a longjmp() to unwind the stack back to where Lua called our native API.
-	if (L)
+	//       So the message must be owned by Lua here, and no C++ object may be alive in this function.
+	if (CatchJavaException("HandleJavaException", L) && L)
 	{
-		luaL_error(L, errorMessage);
+		luaL_error(L, "%s", lua_tostring(L, -1));
 	}
 }
 
@@ -208,8 +255,9 @@ NativeToJavaBridge::DictionaryCreate( lua_State *L, int t, NativeToJavaBridge *b
 	
 	// Create the Java dictionary object.
 	NativeToJavaBridge::DictionaryRef dict = bridge->DictionaryCreate();
-	if (!dict)
+	if (CatchJavaException(__func__) || !dict)
 	{
+		bridge->DictionaryDestroy( dict );
 		return NULL;
 	}
 	
@@ -240,6 +288,7 @@ NativeToJavaBridge::DictionaryCreate( lua_State *L, int t, NativeToJavaBridge *b
 		}
 		
 		// Add the key/value pair to the Java dictionary.
+		bool wasNestedTableCreated = true;
 		valueType = lua_type( L, -1 );
 		switch (valueType)
 		{
@@ -283,13 +332,25 @@ NativeToJavaBridge::DictionaryCreate( lua_State *L, int t, NativeToJavaBridge *b
 				{
 					// The value is a Lua table or array. Add it is as a new dictionary object to this dictionary entry.
 					jHashMapParam *hashMapPointer = (jHashMapParam*)DictionaryCreate( L, lua_gettop( L ), bridge );
-					((jHashMapParam*)dict)->put( keyName, hashMapPointer->getHashMapObject() );
+					wasNestedTableCreated = (hashMapPointer != NULL);
+					if (wasNestedTableCreated)
+					{
+						((jHashMapParam*)dict)->put( keyName, hashMapPointer->getHashMapObject() );
+					}
 				}
 				break;
 			}
 
 			default:
 				break;
+		}
+
+		// Give up if the entry could not be added.
+		if (CatchJavaException(__func__) || !wasNestedTableCreated)
+		{
+			lua_pop( L, 2 );
+			bridge->DictionaryDestroy( dict );
+			return NULL;
 		}
 	}
 
@@ -436,30 +497,35 @@ void
 NativeToJavaBridge::OnRuntimeLoaded(lua_State *L)
 {
 	CallLongMethod("callOnRuntimeLoaded", (jlong)(uintptr_t)L);
+	CatchJavaException(__func__);
 }
 
 void
 NativeToJavaBridge::OnRuntimeWillLoadMain()
 {
 	CallVoidMethod("callOnRuntimeWillLoadMain");
+	CatchJavaException(__func__);
 }
 
 void
 NativeToJavaBridge::OnRuntimeStarted()
 {
 	CallVoidMethod("callOnRuntimeStarted");
+	CatchJavaException(__func__);
 }
 
 void
 NativeToJavaBridge::OnRuntimeSuspended()
 {
 	CallVoidMethod("callOnRuntimeSuspended");
+	CatchJavaException(__func__);
 }
 
 void
 NativeToJavaBridge::OnRuntimeResumed()
 {
 	CallVoidMethod("callOnRuntimeResumed");
+	CatchJavaException(__func__);
 }
 
 void
@@ -481,6 +547,7 @@ NativeToJavaBridge::OnAudioEnabled()
 			bridge.getEnv()->CallStaticVoidMethod( bridge.getClass(), mid );
 		}
 	}
+	CatchJavaException(__func__);
 }
 
 int
@@ -491,8 +558,12 @@ NativeToJavaBridge::InvokeLuaErrorHandler(lua_State *L)
 	// Flag that a Lua error has occurred.
 	// fHasLuaErrorOccurred = true;
 
+	// An exception left pending by an earlier call would make the calls below abort.
+	CatchJavaException("InvokeLuaErrorHandler (pending before the Lua error handler)");
+
 	// Invoke the Lua error handler.
 	int result = 0;
+	int top = lua_gettop( L );
 	jclassInstance bridge( GetJNIEnv(), kNativeToJavaBridge );
 	if ( bridge.isValid() )
 	{
@@ -502,6 +573,14 @@ NativeToJavaBridge::InvokeLuaErrorHandler(lua_State *L)
 			result = bridge.getEnv()->CallStaticIntMethod(bridge.getClass(), mid, (jlong)(uintptr_t)L);
 		}
 	}
+
+	// Never raise a Lua error here, because this runs as the Lua message handler.
+	// Return the error message that was given to it instead.
+	if ( CatchJavaException(__func__) )
+	{
+		lua_settop( L, top );
+		result = 1;
+	}
 	return result;
 }
 
@@ -509,6 +588,7 @@ void
 NativeToJavaBridge::PushLaunchArgumentsToLuaTable(lua_State *L)
 {
 	NativeTrace trace( "NativeToJavaBridge::PushLaunchArgumentsToLuaTable" );
+	int top = lua_gettop( L );
 	jclassInstance bridge( GetJNIEnv(), kNativeToJavaBridge );
 	if (bridge.isValid())
 	{
@@ -519,12 +599,18 @@ NativeToJavaBridge::PushLaunchArgumentsToLuaTable(lua_State *L)
 			bridge.getEnv()->CallStaticVoidMethod(bridge.getClass(), mid, fCoronaRuntime, (jlong)(uintptr_t)L);
 		}
 	}
+	if (CatchJavaException(__func__))
+	{
+		// Pop what Java pushed before it failed. The caller expects its table at the top of the stack.
+		lua_settop( L, top );
+	}
 }
 
 void
 NativeToJavaBridge::PushApplicationOpenArgumentsToLuaTable(lua_State *L)
 {
 	NativeTrace trace( "NativeToJavaBridge::PushApplicationOpenArgumentsToLuaTable" );
+	int top = lua_gettop( L );
 	jclassInstance bridge( GetJNIEnv(), kNativeToJavaBridge );
 	if (bridge.isValid())
 	{
@@ -534,6 +620,11 @@ NativeToJavaBridge::PushApplicationOpenArgumentsToLuaTable(lua_State *L)
 		{
 			bridge.getEnv()->CallStaticVoidMethod(bridge.getClass(), mid, fCoronaRuntime, (jlong)(uintptr_t)L);
 		}
+	}
+	if (CatchJavaException(__func__))
+	{
+		// Pop what Java pushed before it failed. The caller expects its table at the top of the stack.
+		lua_settop( L, top );
 	}
 }
 
@@ -592,8 +683,7 @@ NativeToJavaBridge::GetRawAsset( const char * assetName, Rtt::Data<char> & data 
 				{
 					jobject jo = bridge.getEnv()->CallStaticObjectMethod(
 										bridge.getClass(), mid, assetNameJ.getValue());
-					// HandleJavaException();
-					if (jo)
+					if (!CatchJavaException(__func__) && jo)
 					{
 						jbyteArrayResult bytesJ( bridge.getEnv(), (jbyteArray) jo );
 						data.Set( (const char *) bytesJ.getValues(), bytesJ.getLength() );
@@ -619,6 +709,7 @@ NativeToJavaBridge::GetRawAsset( const char * assetName, Rtt::Data<char> & data 
 		}
 	}
 
+	CatchJavaException(__func__);
 	return result;
 }
 
@@ -701,10 +792,10 @@ NativeToJavaBridge::GetAssetFileLocation(const char *assetName, AndroidZipFileEn
 			jstringParam assetNameJ(bridge.getEnv(), assetName);
 			jboolean result = bridge.getEnv()->CallStaticBooleanMethod(
 						bridge.getClass(), mid, assetNameJ.getValue(), (jlong)(uintptr_t)(&zipFileEntry));
-			// HandleJavaException();
-			wasAssetFound = result ? true : false;
+			wasAssetFound = (!CatchJavaException(__func__) && result) ? true : false;
 		}
 	}
+	CatchJavaException(__func__);
 	return wasAssetFound;
 }
 
@@ -962,7 +1053,7 @@ NativeToJavaBridge::GetSafeAreaInsetsPixels(Rtt::Real &top, Rtt::Real &left, Rtt
 		{
 			jobject objArray = bridge.getEnv()->CallStaticObjectMethod( bridge.getClass(), methodId, fCoronaRuntime );
 			jfloatArray * jfArray = reinterpret_cast< jfloatArray* >( & objArray );
-			if(objArray == NULL) return;
+			if(CatchJavaException(__func__) || objArray == NULL) return;
 			jsize len = bridge.getEnv()->GetArrayLength( *jfArray );
 			float* data = bridge.getEnv()->GetFloatArrayElements( *jfArray, 0 );
 			if ( len == 4 )
@@ -974,9 +1065,9 @@ NativeToJavaBridge::GetSafeAreaInsetsPixels(Rtt::Real &top, Rtt::Real &left, Rtt
 			}
 			bridge.getEnv()->ReleaseFloatArrayElements( *jfArray, data, 0 );
 			bridge.getEnv()->DeleteLocalRef( *jfArray );
-			HandleJavaException();
 		}
 	}
+	CatchJavaException(__func__);
 }
 
 bool
@@ -1254,6 +1345,7 @@ void
 NativeToJavaBridge::ShowTrialAlert()
 {
 	CallVoidMethod( "callShowTrialAlert" );
+	CatchJavaException(__func__);
 }
 
 void
@@ -1734,6 +1826,7 @@ NativeToJavaBridge::GetPreference( const char* keyName )
 	}
 	if (!getPreferenceMethodId)
 	{
+		CatchJavaException(__func__);
 		return Rtt::Preference::ReadValueResult::FailedWith("JNI bridge failure.");
 	}
 
@@ -1774,6 +1867,7 @@ NativeToJavaBridge::GetPreference( const char* keyName )
 					javaValueType.getClass(), "booleanValue", "()Z");
 			if (!methodId)
 			{
+				CatchJavaException(__func__);
 				return Rtt::Preference::ReadValueResult::FailedWith("Failed to extract value from Java 'Boolean' object.");
 			}
 			bool value = javaValueType.getEnv()->CallBooleanMethod(javaObjectResult, methodId) ? true : false;
@@ -1790,6 +1884,7 @@ NativeToJavaBridge::GetPreference( const char* keyName )
 					javaValueType.getClass(), "intValue", "()I");
 			if (!methodId)
 			{
+				CatchJavaException(__func__);
 				return Rtt::Preference::ReadValueResult::FailedWith("Failed to extract value from Java 'Integer' object.");
 			}
 			int value = (int)javaValueType.getEnv()->CallIntMethod(javaObjectResult, methodId);
@@ -1806,6 +1901,7 @@ NativeToJavaBridge::GetPreference( const char* keyName )
 					javaValueType.getClass(), "longValue", "()J");
 			if (!methodId)
 			{
+				CatchJavaException(__func__);
 				return Rtt::Preference::ReadValueResult::FailedWith("Failed to extract value from Java 'Long' object.");
 			}
 			S64 value = (S64)javaValueType.getEnv()->CallLongMethod(javaObjectResult, methodId);
@@ -1822,6 +1918,7 @@ NativeToJavaBridge::GetPreference( const char* keyName )
 					javaValueType.getClass(), "longValue", "()F");
 			if (!methodId)
 			{
+				CatchJavaException(__func__);
 				return Rtt::Preference::ReadValueResult::FailedWith("Failed to extract value from Java 'Float' object.");
 			}
 			float value = (float)javaValueType.getEnv()->CallFloatMethod(javaObjectResult, methodId);
@@ -1840,6 +1937,7 @@ NativeToJavaBridge::GetPreference( const char* keyName )
 					javaThrowableType.getClass(), "getMessage", "()Ljava/lang/String;");
 			if (!methodId)
 			{
+				CatchJavaException(__func__);
 				return Rtt::Preference::ReadValueResult::FailedWith("Failed to fetch message from Java 'Exception' object.");
 			}
 			javaObjectResult = javaThrowableType.getEnv()->CallObjectMethod(javaObjectResult, methodId);
@@ -2264,6 +2362,7 @@ NativeToJavaBridge::GetFontMetrics ( const char *fontName, float fontSize, bool 
 			jfloat jFontSize = fontSize;
 			jobject objArray = bridge.getEnv()->CallStaticObjectMethod( bridge.getClass(), methodId, fCoronaRuntime, fontNameJ.getValue(), jFontSize, isBold );
 			jfloatArray * jfArray = reinterpret_cast< jfloatArray* >( & objArray );
+			if (CatchJavaException(__func__) || objArray == NULL) return jfMetrics;
 			jsize len = bridge.getEnv()->GetArrayLength( *jfArray );
 			float* data = bridge.getEnv()->GetFloatArrayElements( *jfArray, 0 );
 			if ( len == 4 )
@@ -2275,9 +2374,9 @@ NativeToJavaBridge::GetFontMetrics ( const char *fontName, float fontSize, bool 
 			}
 			bridge.getEnv()->ReleaseFloatArrayElements( *jfArray, data, 0 );
 			bridge.getEnv()->DeleteLocalRef( *jfArray );
-			HandleJavaException();
 		}
 	}
+	CatchJavaException(__func__);
 	return jfMetrics;
 }
 
@@ -2987,8 +3086,10 @@ NativeToJavaBridge::RecordGetBytes( uintptr_t id, Rtt::Data<char> & data )
 	if ( bridge.isValid() ) {
 		jmethodID mid = bridge.getEnv()->GetStaticMethodID( bridge.getClass(), 
 			"callRecordGetBytes", "(Lcom/ansca/corona/CoronaRuntime;J)Ljava/nio/ByteBuffer;" );
+		CatchJavaException(__func__);
 		jmethodID mid2 = bridge.getEnv()->GetStaticMethodID( bridge.getClass(), 
 			"callRecordGetCurrentByteCount", "(Lcom/ansca/corona/CoronaRuntime;J)I" );
+		CatchJavaException(__func__);
 		int numBytes = 0;
 
 		if ( mid != NULL ) {
@@ -3015,6 +3116,7 @@ NativeToJavaBridge::RecordGetBytes( uintptr_t id, Rtt::Data<char> & data )
 		}
 	}
 
+	CatchJavaException(__func__);
 	return result;
 }
 
@@ -4029,8 +4131,12 @@ NativeToJavaBridge::GetAvailableStoreNames( Rtt::PtrArray<Rtt::String> &storeNam
 	{
 		jmethodID mid =  bridge.getEnv()->GetStaticMethodID(
 								bridge.getClass(), "callGetAvailableStoreNames", "()[Ljava/lang/String;");
-		jobject resultArray = bridge.getEnv()->CallStaticObjectMethod(bridge.getClass(), mid);
-		HandleJavaException();
+		jobject resultArray = NULL;
+		if (mid)
+		{
+			resultArray = bridge.getEnv()->CallStaticObjectMethod(bridge.getClass(), mid);
+			HandleJavaException();
+		}
 		if (resultArray)
 		{
 			jstringArrayResult jstrings(bridge.getEnv(), (jobjectArray)resultArray);
@@ -4052,6 +4158,8 @@ NativeToJavaBridge::GetAvailableStoreNames( Rtt::PtrArray<Rtt::String> &storeNam
 		}
 	}
 	
+	CatchJavaException(__func__);
+
 	// If strings were not received, then clear the given array.
 	// Doing this last is an optimization. No sense in deleting the array's memory if we don't have to.
 	if (!didReceiveStrings)
@@ -4171,8 +4279,12 @@ NativeToJavaBridge::GetSystemUiVisibility( Rtt::String * visibility )
 	{
 		jmethodID mid = bridge.getEnv()->GetStaticMethodID(
 								bridge.getClass(), "callGetSystemUiVisibility", "(Lcom/ansca/corona/CoronaRuntime;)Ljava/lang/String;");
-		jobject jo = bridge.getEnv()->CallStaticObjectMethod(bridge.getClass(), mid, fCoronaRuntime);
-		HandleJavaException();
+		jobject jo = NULL;
+		if (mid)
+		{
+			jo = bridge.getEnv()->CallStaticObjectMethod(bridge.getClass(), mid, fCoronaRuntime);
+			HandleJavaException();
+		}
 
 		if ( jo )
 		{
@@ -4185,6 +4297,7 @@ NativeToJavaBridge::GetSystemUiVisibility( Rtt::String * visibility )
 		}
 
 	}
+	CatchJavaException(__func__);
 }
 
 void
@@ -4230,6 +4343,7 @@ NativeToJavaBridge::FetchInputDevice(int coronaDeviceId)
 {
 	NativeTrace trace( "NativeToJavaBridge::FetchInputDevice" );
 	CallIntMethod( "callFetchInputDevice", coronaDeviceId );
+	CatchJavaException(__func__);
 }
 
 void
@@ -4237,6 +4351,7 @@ NativeToJavaBridge::FetchAllInputDevices()
 {
 	NativeTrace trace( "NativeToJavaBridge::FetchAllInputDevices" );
 	CallVoidMethod( "callFetchAllInputDevices" );
+	CatchJavaException(__func__);
 }
 
 void
@@ -4244,6 +4359,7 @@ NativeToJavaBridge::VibrateInputDevice(int coronaDeviceId)
 {
 	NativeTrace trace( "NativeToJavaBridge::VibrateInputDevice" );
 	CallIntMethod( "callVibrateInputDevice", coronaDeviceId );
+	CatchJavaException(__func__);
 }
 
 void
@@ -4269,23 +4385,22 @@ bool
 NativeToJavaBridge::DecodeBase64( const Rtt::Data<const char> & payloadData, Rtt::Data<char> & data )
 {
 	JNIEnv *env = GetJNIEnv();
-	jclass base64 = env->FindClass("android/util/Base64");
-	jmethodID mid = env->GetStaticMethodID(base64, "decode", "([BI)[B");
-	if ( mid != NULL )
-	{
-		jbyteArrayParam payloadJ( env, payloadData.GetLength() );
-		payloadJ.setArray( payloadData.Get(), 0, payloadData.GetLength() );
-		jobject jo = env->CallStaticObjectMethod(base64, mid, payloadJ.getValue(), 0);
+	if (!env) return false;
 
-		if (jo)
-		{
-			jbyteArrayResult bytesJ( env, (jbyteArray) jo );
-			data.Set( (const char *) bytesJ.getValues(), bytesJ.getLength() );
-			env->DeleteLocalRef(base64);
-			return true;
-		}
-	}
-	return false;
+	jclassInstance base64( env, "android/util/Base64" );
+	if (CatchJavaException(__func__)) return false;
+	jmethodID mid = env->GetStaticMethodID(base64.getClass(), "decode", "([BI)[B");
+	if (CatchJavaException(__func__)) return false;
+
+	jbyteArrayParam payloadJ( env, payloadData.GetLength() );
+	if (CatchJavaException(__func__)) return false;
+	payloadJ.setArray( payloadData.Get(), 0, payloadData.GetLength() );
+	jobject jo = env->CallStaticObjectMethod(base64.getClass(), mid, payloadJ.getValue(), 0);
+	if (CatchJavaException(__func__) || !jo) return false;
+
+	jbyteArrayResult bytesJ( env, (jbyteArray) jo );
+	data.Set( (const char *) bytesJ.getValues(), bytesJ.getLength() );
+	return true;
 }
 
 bool
@@ -4293,8 +4408,8 @@ NativeToJavaBridge::Check( const Rtt::Data<const char> & publicKey, const Rtt::D
 {
 	NativeTrace trace( "NativeToJavaBridge::Check" );
 
-	bool result = false;
 	JNIEnv *env = GetJNIEnv();
+	if (!env) return false;
 
 	// byte[] decodedKey = Base64.Decode(publicKey, Base64.DEFAULT);
 	Rtt::Data<char> decodedKey(publicKey.Allocator());
@@ -4303,6 +4418,7 @@ NativeToJavaBridge::Check( const Rtt::Data<const char> & publicKey, const Rtt::D
 		return false;
 	}
 	jbyteArrayParam decodedKeyJ( env, decodedKey.GetLength() );
+	if (CatchJavaException(__func__)) return false;
 	decodedKeyJ.setArray( decodedKey.Get(), 0, decodedKey.GetLength() );
 
 	// byte[] decodedSignature = Base64.Decode(Signature, Base64.DEFAULT);
@@ -4312,54 +4428,65 @@ NativeToJavaBridge::Check( const Rtt::Data<const char> & publicKey, const Rtt::D
 		return false;
 	}
 	jbyteArrayParam decodedSignatureJ( env, decodedSignature.GetLength() );
+	if (CatchJavaException(__func__)) return false;
 	decodedSignatureJ.setArray( decodedSignature.Get(), 0, decodedSignature.GetLength() );
 
 	// byte[] payload = payloadData;
 	jbyteArrayParam dataJ( env, payloadData.GetLength() );
+	if (CatchJavaException(__func__)) return false;
 	dataJ.setArray( payloadData.Get(), 0, payloadData.GetLength() );
 
 	// X509EncodedKeySpec publicKeySpec = new X509EncodedKeySpec(decodedKey);
-	jclass X509EncodedKeySpecClass = env->FindClass("java/security/spec/X509EncodedKeySpec");
-	jmethodID X509EncodedKeySpecConstructor = env->GetMethodID(X509EncodedKeySpecClass, "<init>", "([B)V");
-	jobject X509EncodedKeySpecObject = env->NewObject(X509EncodedKeySpecClass, X509EncodedKeySpecConstructor, decodedKeyJ.getValue());
+	jclassInstance X509EncodedKeySpecClass( env, "java/security/spec/X509EncodedKeySpec" );
+	if (CatchJavaException(__func__)) return false;
+	jmethodID X509EncodedKeySpecConstructor = env->GetMethodID(X509EncodedKeySpecClass.getClass(), "<init>", "([B)V");
+	if (CatchJavaException(__func__)) return false;
+	jobjectRef<jobject> X509EncodedKeySpecObject( env, env->NewObject(X509EncodedKeySpecClass.getClass(), X509EncodedKeySpecConstructor, decodedKeyJ.getValue()) );
+	if (CatchJavaException(__func__)) return false;
 
 	// KeyFactory keyFactory = KeyFactory.getInstance("RSA");
-	jclass KeyFactoryClass = env->FindClass("java/security/KeyFactory");
-	jmethodID KeyFactoryMid = env->GetStaticMethodID(KeyFactoryClass, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyFactory;");
+	jclassInstance KeyFactoryClass( env, "java/security/KeyFactory" );
+	if (CatchJavaException(__func__)) return false;
+	jmethodID KeyFactoryMid = env->GetStaticMethodID(KeyFactoryClass.getClass(), "getInstance", "(Ljava/lang/String;)Ljava/security/KeyFactory;");
+	if (CatchJavaException(__func__)) return false;
 	jstringParam encryption(env, "RSA");
-	jobject KeyFactoryObject = env->CallStaticObjectMethod(KeyFactoryClass, KeyFactoryMid, encryption.getValue());
+	if (CatchJavaException(__func__)) return false;
+	jobjectRef<jobject> KeyFactoryObject( env, env->CallStaticObjectMethod(KeyFactoryClass.getClass(), KeyFactoryMid, encryption.getValue()) );
+	if (CatchJavaException(__func__)) return false;
 
 	// PublicKey public = keyFactory.generatePublic(publicKeySpec);
-	jmethodID KeyFactoryMid1 = env->GetMethodID(KeyFactoryClass, "generatePublic", "(Ljava/security/spec/KeySpec;)Ljava/security/PublicKey;");
-	jobject PublicKey = env->CallObjectMethod(KeyFactoryObject, KeyFactoryMid1, X509EncodedKeySpecObject);
+	jmethodID KeyFactoryMid1 = env->GetMethodID(KeyFactoryClass.getClass(), "generatePublic", "(Ljava/security/spec/KeySpec;)Ljava/security/PublicKey;");
+	if (CatchJavaException(__func__)) return false;
+	jobjectRef<jobject> PublicKey( env, env->CallObjectMethod(KeyFactoryObject.getObject(), KeyFactoryMid1, X509EncodedKeySpecObject.getObject()) );
+	if (CatchJavaException(__func__)) return false;
 
 	// Signature signature = Signature.getInstance("SHA1withRSA");
-	jclass SignatureClass = env->FindClass("java/security/Signature");
-	jmethodID SignatureMid = env->GetStaticMethodID(SignatureClass, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;");
+	jclassInstance SignatureClass( env, "java/security/Signature" );
+	if (CatchJavaException(__func__)) return false;
+	jmethodID SignatureMid = env->GetStaticMethodID(SignatureClass.getClass(), "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;");
+	if (CatchJavaException(__func__)) return false;
 	jstringParam sigencryption(env, "SHA1withRSA");
-	jobject SignatureObject = env->CallStaticObjectMethod(SignatureClass, SignatureMid, sigencryption.getValue());
+	if (CatchJavaException(__func__)) return false;
+	jobjectRef<jobject> SignatureObject( env, env->CallStaticObjectMethod(SignatureClass.getClass(), SignatureMid, sigencryption.getValue()) );
+	if (CatchJavaException(__func__)) return false;
 	
 	// signature.initVerify(publicKey);
-	jmethodID initVerifyMid = env->GetMethodID(SignatureClass, "initVerify", "(Ljava/security/PublicKey;)V");
-	env->CallVoidMethod(SignatureObject, initVerifyMid, PublicKey);
+	jmethodID initVerifyMid = env->GetMethodID(SignatureClass.getClass(), "initVerify", "(Ljava/security/PublicKey;)V");
+	if (CatchJavaException(__func__)) return false;
+	env->CallVoidMethod(SignatureObject.getObject(), initVerifyMid, PublicKey.getObject());
+	if (CatchJavaException(__func__)) return false;
 
 	// signature.update(payload);
-	jmethodID updateMid = env->GetMethodID(SignatureClass, "update", "([B)V");
-	env->CallVoidMethod(SignatureObject, updateMid, dataJ.getValue());
+	jmethodID updateMid = env->GetMethodID(SignatureClass.getClass(), "update", "([B)V");
+	if (CatchJavaException(__func__)) return false;
+	env->CallVoidMethod(SignatureObject.getObject(), updateMid, dataJ.getValue());
+	if (CatchJavaException(__func__)) return false;
 
 	// bool verified = signature.verify(decodedSignature);
-	jmethodID verifyMid = env->GetMethodID(SignatureClass, "verify", "([B)Z");
-	jboolean verified = env->CallBooleanMethod(SignatureObject, verifyMid, decodedSignatureJ.getValue());
-
-	// This shouldn't be necessary because all objects returned by jni functions are local references.
-	// Local references are automatically freed once the method exits.
-	env->DeleteLocalRef(X509EncodedKeySpecClass);
-	env->DeleteLocalRef(X509EncodedKeySpecObject);
-	env->DeleteLocalRef(KeyFactoryClass);
-	env->DeleteLocalRef(KeyFactoryObject);
-	env->DeleteLocalRef(PublicKey);
-	env->DeleteLocalRef(SignatureClass);
-	env->DeleteLocalRef(SignatureObject);
+	jmethodID verifyMid = env->GetMethodID(SignatureClass.getClass(), "verify", "([B)Z");
+	if (CatchJavaException(__func__)) return false;
+	jboolean verified = env->CallBooleanMethod(SignatureObject.getObject(), verifyMid, decodedSignatureJ.getValue());
+	if (CatchJavaException(__func__)) return false;
 
 	return verified;
 }
@@ -4383,7 +4510,7 @@ NativeToJavaBridge::getAudioOutputSettings(std::vector<int>& settings)
 		if (mid != NULL)
 		{
 			jobject objectResult = bridge.getEnv()->CallStaticObjectMethod(bridge.getClass(), mid);
-			if (objectResult)
+			if (!CatchJavaException(__func__) && objectResult)
 			{
 				jstringResult stringResult(jniEnvironmentPointer);
 				stringResult.setString((jstring)objectResult);
@@ -4401,6 +4528,7 @@ NativeToJavaBridge::getAudioOutputSettings(std::vector<int>& settings)
 			}
 		}
 	}
+	CatchJavaException(__func__);
 }
 
 // ----------------------------------------------------------------------

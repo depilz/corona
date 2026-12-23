@@ -48,6 +48,7 @@ class NativeToJavaBridge
 		void GetString( const char *method, Rtt::String *outValue );
 		void GetStringWithInt( const char *method, int param, Rtt::String *outValue );
 		void GetStringWithLong( const char *method, long param, Rtt::String *outValue );
+		static bool CatchJavaException( const char *functionName, lua_State *L = NULL );
 		void HandleJavaException() const;
 		void HandleJavaExceptionUsing( lua_State *L ) const;
 		void CallVoidMethod( const char * method ) const;
