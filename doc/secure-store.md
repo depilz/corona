@@ -47,8 +47,6 @@ No value is ever written to a log, by these functions or by the platform code be
 
 ## Platforms
 
-Until the iOS and Android stores land, every platform answers `"unsupported"`.
-
 | Platform | Store |
 |---|---|
 | iOS | Keychain |
@@ -64,8 +62,8 @@ item's name. Items never sync through iCloud Keychain.
 - By default an item is readable once the device has been unlocked after it started, and stays on this device: a
   backup restored to another device does not carry it.
 - With `movesToNewDevice = true`, it is readable after the first unlock too, and the Keychain treats it as data that may
-  move to a new device with an encrypted backup or a transfer. Apple documents that keychain items in an iCloud backup
-  are restored only to the same device.
+  move to a new device with an encrypted backup. Apple does not document whether a direct device-to-device transfer
+  carries it. Apple documents that keychain items in an iCloud backup are restored only to the same device.
 - Setting an item that exists updates it, including whether it may move.
 - An item that is not there is "none". Any other Keychain error is a failed read or a failed write, and its message
   holds the error's status number. A read before the first unlock after the device started is such a failure.
