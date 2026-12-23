@@ -585,11 +585,87 @@ function CoronaPListSupport.captureCommandOutput( cmd, debugLevel )
 	return result
 end
 
+-- Required-reason APIs the engine itself calls on iOS and tvOS
+local engineAccessedAPITypes = {
+	{ NSPrivacyAccessedAPIType = "NSPrivacyAccessedAPICategoryFileTimestamp", NSPrivacyAccessedAPITypeReasons = { "C617.1" } },
+	{ NSPrivacyAccessedAPIType = "NSPrivacyAccessedAPICategorySystemBootTime", NSPrivacyAccessedAPITypeReasons = { "35F9.1" } },
+	{ NSPrivacyAccessedAPIType = "NSPrivacyAccessedAPICategoryUserDefaults", NSPrivacyAccessedAPITypeReasons = { "CA92.1" } },
+}
+
+local function shallowCopy( t )
+	local copy = {}
+	for k, v in pairs(t) do
+		copy[k] = v
+	end
+	return copy
+end
+
+local function asList( value )
+	if type(value) == "table" then
+		return shallowCopy(value)
+	end
+	return { value }
+end
+
+local function contains( list, value )
+	for _, item in ipairs(list) do
+		if item == value then
+			return true
+		end
+	end
+	return false
+end
+
+local function addMissingReasons( entry, reasons )
+	local merged = shallowCopy(entry)
+	merged.NSPrivacyAccessedAPITypeReasons = asList(entry.NSPrivacyAccessedAPITypeReasons)
+	for _, reason in ipairs(reasons) do
+		if not contains(merged.NSPrivacyAccessedAPITypeReasons, reason) then
+			table.insert(merged.NSPrivacyAccessedAPITypeReasons, reason)
+		end
+	end
+	return merged
+end
+
+-- Returns a copy of the app's xcprivacy table with the engine's API types joined in by type;
+-- the app's own entries, reasons and order are kept and the settings table is left untouched
+local function mergeEngineAccessedAPITypes( xcprivacy )
+	local appTypes = xcprivacy.NSPrivacyAccessedAPITypes
+	if appTypes ~= nil and type(appTypes) ~= "table" then
+		return xcprivacy
+	end
+
+	local mergedTypes = asList(appTypes)
+	local indexByType = {}
+	for i, entry in ipairs(mergedTypes) do
+		if type(entry) == "table" and entry.NSPrivacyAccessedAPIType and not indexByType[entry.NSPrivacyAccessedAPIType] then
+			indexByType[entry.NSPrivacyAccessedAPIType] = i
+		end
+	end
+
+	for _, engineEntry in ipairs(engineAccessedAPITypes) do
+		local i = indexByType[engineEntry.NSPrivacyAccessedAPIType]
+		if i then
+			mergedTypes[i] = addMissingReasons(mergedTypes[i], engineEntry.NSPrivacyAccessedAPITypeReasons)
+		else
+			table.insert(mergedTypes, addMissingReasons(engineEntry, {}))
+		end
+	end
+
+	local merged = shallowCopy(xcprivacy)
+	merged.NSPrivacyAccessedAPITypes = mergedTypes
+	return merged
+end
+
 function CoronaPListSupport.generateXcprivacy( settings, platform )
 	local platformSettings = settings[platform]
 	local ret = ""
 	if platformSettings and platformSettings.xcprivacy then
-		ret = ret .. CoronaPListSupport.valueToPlistEntry(platformSettings.xcprivacy)
+		local xcprivacy = platformSettings.xcprivacy
+		if (platform == "iphone" or platform == "tvos") and type(xcprivacy) == "table" then
+			xcprivacy = mergeEngineAccessedAPITypes(xcprivacy)
+		end
+		ret = ret .. CoronaPListSupport.valueToPlistEntry(xcprivacy)
 	end
 
 	return ret

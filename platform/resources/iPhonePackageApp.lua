@@ -626,7 +626,7 @@ local function generateXcprivacy( options )
 
 	local generatedPrivacy = CoronaPListSupport.generateXcprivacy( options.settings, 'iphone')
 	if(  generatedPrivacy and generatedPrivacy ~= "" ) then
-		data, numMatches = string.gsub( data, "{{CUSTOM_XCPRIVACY}}", generatedPrivacy )
+		data, numMatches = string.gsub( data, "{{CUSTOM_XCPRIVACY}}", function() return generatedPrivacy end )
 		assert( numMatches == 1 )
 	end
 
