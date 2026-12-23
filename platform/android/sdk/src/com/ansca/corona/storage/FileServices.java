@@ -809,8 +809,26 @@ public class FileServices extends com.ansca.corona.ApplicationContextProvider {
 		}
 
 		// Create a destination path to copy the given file to.
-		java.io.File destinationFile = new java.io.File(context.getFileStreamPath("coronaResources"), assetFile);
+		java.io.File destinationFile = new java.io.File(getCoronaResourcesDirectory(context), assetFile);
 		return destinationFile;
+	}
+
+	/**
+	 * Gets the directory that resource files are unpacked into.
+	 * <p>
+	 * On Android 5.0 (API Level 21) and newer this is "files/coronaResources" inside the no-backup
+	 * directory, so that unpacked copies of the APK's files are never backed up. On older versions
+	 * it is "coronaResources" inside the files directory.
+	 * <p>
+	 * The path keeps "files/coronaResources/" in it, which other code looks for.
+	 * @param context Context needed to access this application's directories. Cannot be null.
+	 * @return Returns a File object set to the directory. The directory might not exist yet.
+	 */
+	public static java.io.File getCoronaResourcesDirectory(android.content.Context context) {
+		if (android.os.Build.VERSION.SDK_INT >= 21) {
+			return new java.io.File(ApiLevel21.getNoBackupFilesDir(context), "files/coronaResources");
+		}
+		return context.getFileStreamPath("coronaResources");
 	}
 
 	/**
@@ -1213,5 +1231,22 @@ public class FileServices extends com.ansca.corona.ApplicationContextProvider {
 		// Return the MIME type for the file extension provided by the given URI.
 		String fileExtension = mimeTypeMap.getFileExtensionFromUrl(uri.toString());
 		return mimeTypeMap.getMimeTypeFromExtension(fileExtension);
+	}
+
+	/**
+	 * Provides access to API Level 21 (Lollipop) features.
+	 * Should only be accessed if running on an operating system matching this API Level.
+	 * <p>
+	 * You cannot create instances of this class.
+	 * You are expected to call its static methods instead.
+	 */
+	private static class ApiLevel21 {
+		/** Constructor made private to prevent instances from being made. */
+		private ApiLevel21() {}
+
+		/** Returns the application's no-backup files directory. */
+		public static java.io.File getNoBackupFilesDir(android.content.Context context) {
+			return context.getNoBackupFilesDir();
+		}
 	}
 }

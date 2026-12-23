@@ -885,6 +885,131 @@ deletePreferences( lua_State *L )
     return 1;
 }
 
+// Secure items hold secrets: nothing below logs a value. Invalid input returns a message
+// without reaching the platform; a wrong argument type raises.
+static const size_t kSecureItemNameMaxLength = 128;
+static const size_t kSecureItemValueMaxLength = 64 * 1024;
+
+// A name is 1-128 characters of [A-Za-z0-9._-]. Plain ranges, so the locale cannot widen the set.
+static bool
+IsValidSecureItemName( const char *name, size_t length )
+{
+    if ( length < 1 || length > kSecureItemNameMaxLength )
+    {
+        return false;
+    }
+    for ( size_t i = 0; i < length; i++ )
+    {
+        char c = name[i];
+        bool isValid = ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= '0' && c <= '9' )
+                || c == '.' || c == '_' || c == '-';
+        if ( ! isValid )
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Raises unless the argument at index is a string; returns NULL unless it is also a valid name.
+static const char*
+CheckSecureItemName( lua_State *L, int index )
+{
+    luaL_checktype( L, index, LUA_TSTRING );
+    size_t length = 0;
+    const char *name = lua_tolstring( L, index, &length );
+    return IsValidSecureItemName( name, length ) ? name : NULL;
+}
+
+// Pushes true, or false and the result's message.
+static int
+PushSecureItemResult( lua_State *L, const OperationResult& result )
+{
+    lua_pushboolean( L, result.HasSucceeded() ? 1 : 0 );
+    if ( result.HasSucceeded() )
+    {
+        return 1;
+    }
+    lua_pushstring( L, result.GetUtf8Message() );
+    return 2;
+}
+
+// system.setSecureItem( name, value [, { movesToNewDevice = boolean }] ) -> true, or false and a message
+static int
+setSecureItem( lua_State *L )
+{
+    const char *name = CheckSecureItemName( L, 1 );
+    luaL_checktype( L, 2, LUA_TSTRING );
+    size_t valueLength = 0;
+    const char *value = lua_tolstring( L, 2, &valueLength );
+
+    bool movesToNewDevice = false;
+    if ( ! lua_isnoneornil( L, 3 ) )
+    {
+        luaL_checktype( L, 3, LUA_TTABLE );
+        lua_getfield( L, 3, "movesToNewDevice" );
+        if ( ! lua_isnil( L, -1 ) )
+        {
+            luaL_argcheck( L, lua_isboolean( L, -1 ), 3, "options.movesToNewDevice must be a boolean" );
+            movesToNewDevice = lua_toboolean( L, -1 ) ? true : false;
+        }
+        lua_pop( L, 1 );
+    }
+
+    if ( ! name )
+    {
+        return PushSecureItemResult( L, OperationResult::FailedWith( "invalid name" ) );
+    }
+    if ( valueLength > kSecureItemValueMaxLength )
+    {
+        return PushSecureItemResult( L, OperationResult::FailedWith( "value too large" ) );
+    }
+
+    std::string valueBytes( value, valueLength );
+    return PushSecureItemResult(
+            L, LuaContext::GetPlatform( L ).SetSecureItem( name, valueBytes, movesToNewDevice ) );
+}
+
+// system.getSecureItem( name ) -> the value; nil when there is none; nil and a message when it cannot be read
+static int
+getSecureItem( lua_State *L )
+{
+    const char *name = CheckSecureItemName( L, 1 );
+    std::string value;
+    bool found = false;
+    OperationResult result = name
+            ? LuaContext::GetPlatform( L ).GetSecureItem( name, value, found )
+            : OperationResult::FailedWith( "invalid name" );
+    if ( result.HasFailed() )
+    {
+        lua_pushnil( L );
+        lua_pushstring( L, result.GetUtf8Message() );
+        return 2;
+    }
+
+    if ( found )
+    {
+        lua_pushlstring( L, value.data(), value.size() );
+    }
+    else
+    {
+        lua_pushnil( L );
+    }
+    return 1;
+}
+
+// system.deleteSecureItem( name ) -> true (also when there was none), or false and a message
+static int
+deleteSecureItem( lua_State *L )
+{
+    const char *name = CheckSecureItemName( L, 1 );
+    if ( ! name )
+    {
+        return PushSecureItemResult( L, OperationResult::FailedWith( "invalid name" ) );
+    }
+    return PushSecureItemResult( L, LuaContext::GetPlatform( L ).DeleteSecureItem( name ) );
+}
+
 static int
 gcNotification( lua_State *L )
 {
@@ -1594,6 +1719,9 @@ LuaLibSystem::Initialize( lua_State *L )
         { "setPreferences", setPreferences },
         { "deletePreference", deletePreference },
         { "deletePreferences", deletePreferences },
+        { "setSecureItem", setSecureItem },
+        { "getSecureItem", getSecureItem },
+        { "deleteSecureItem", deleteSecureItem },
         { "scheduleNotification", scheduleNotification },
         { "cancelNotification", cancelNotification },
         { "request", request },

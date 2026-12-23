@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+	<cloud-backup>
+		<exclude domain="file" path="big" />
+	</cloud-backup>
+	<device-transfer>
+		<include domain="root" path="data" />
+		<exclude domain="external" path="." />
+	</device-transfer>
+</data-extraction-rules>

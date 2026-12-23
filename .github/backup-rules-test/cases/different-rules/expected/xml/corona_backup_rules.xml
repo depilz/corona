@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+	<include domain="file" path="b" />
+	<exclude domain="file" path="a/tmp" />
+	<exclude domain="root" path="cache" />
+</full-backup-content>
