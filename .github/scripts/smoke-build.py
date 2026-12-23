@@ -5,11 +5,19 @@ Modes:
 
     run <dmg or dir>       copy `Corona Simulator.app` and `Native/` out of the Simulator DMG (or out of a
                            dir that holds both, such as an installed engine), then package
-                           .github/smoke-build/project as an Android APK and as an iOS simulator app with
-                           the copied CoronaBuilder, and check each package's contents.
+                           .github/smoke-build/project as an Android APK and AAB and as an iOS simulator
+                           app with the copied CoronaBuilder, and check each package's contents.
+        --expect-java V    also check the engine's bundled Java: its `release` names version V, bin/java
+                           and bin/jlink hold arm64 and x86_64, it has no CDS archive (.jsa), and
+                           `jlink --version` prints one line under each architecture this Mac runs.
+        --keep DIR         copy the packages out into DIR (new or empty), also when a check fails.
+        --project DIR      package DIR instead of .github/smoke-build/project, with the plugin archives
+                           of ~/Solar2DPlugins when there is one.
     selftest <dmg or dir>  plant broken templates in copies of that layout (the iOS simulator template
                            without its executable, Corona.aar without libcorona.so or without one ABI)
                            and check that `run` fails on each and passes on the unbroken layout.
+        --expect-java V    also pass that check on the unbroken layout, and fail it on copies whose
+                           Java has another version, a single-arch bin/java, a .jsa, or no bin/jlink.
 
 Needs JAVA_HOME (a JDK Gradle runs on) and ANDROID_HOME (an Android SDK). GRADLE_USER_HOME is passed
 through and defaults to ~/.gradle. Xcode is the active one (DEVELOPER_DIR); its iphoneos SDK must be
@@ -35,15 +43,18 @@ PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "smoke-
 APP_NAME = "Smoke"
 SIMULATOR_APP = "Corona Simulator.app"
 NATIVE = "Native"
+PLUGIN_STORAGE = "Solar2DPlugins"
 RESOURCES = os.path.join(SIMULATOR_APP, "Contents", "Resources")
 CORONA_BUILDER = os.path.join(NATIVE, "Corona", "mac", "bin", "CoronaBuilder.app", "Contents", "MacOS", "CoronaBuilder")
-ENGINE_JAVA = os.path.join(SIMULATOR_APP, "Contents", "jre", "jdk", "Contents", "Home", "bin", "java")
+ENGINE_JAVA_HOME = os.path.join(SIMULATOR_APP, "Contents", "jre", "jdk", "Contents", "Home")
+ENGINE_JAVA = os.path.join(ENGINE_JAVA_HOME, "bin", "java")
 CORONA_AAR = os.path.join(NATIVE, "Corona", "android", "lib", "gradle", "Corona.aar")
 MACHO_MAGICS = {
     bytes.fromhex(m) for m in ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "cafebabf")
 }
 ANDROID_ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 IOS_SIMULATOR_ARCHS = {"arm64", "x86_64"}
+JAVA_ARCHS = {"arm64", "x86_64"}
 OUTPUT_TAIL_LINES = 40
 
 
@@ -137,6 +148,13 @@ def build_env(work, layout):
     os.symlink(os.path.join(layout, NATIVE), os.path.join(corona_support, NATIVE))
     env["HOME"] = home
     return env
+
+
+def link_plugin_storage(env):
+    """CoronaBuilder takes local plugin archives from $HOME/Solar2DPlugins; another project may need the real ones."""
+    real = os.path.join(os.path.expanduser("~"), PLUGIN_STORAGE)
+    if os.path.isdir(real):
+        os.symlink(real, os.path.join(env["HOME"], PLUGIN_STORAGE))
 
 
 def active_ios_sdk():
@@ -234,6 +252,10 @@ def verify_apk(apk, layout, checks):
                 checks.record(f"android {name}", name in names and is_whole_elf(archive.read(name)))
 
 
+def lipo_archs(path):
+    return set(subprocess.run(["lipo", "-archs", path], capture_output=True, text=True).stdout.split())
+
+
 def is_macho(path):
     with open(path, "rb") as f:
         return f.read(4) in MACHO_MAGICS
@@ -253,13 +275,55 @@ def verify_app(app, layout, checks):
     if not checks.record("ios executable", bool(executable_name) and os.path.isfile(executable) and is_macho(executable),
                          executable_name or "no CFBundleExecutable"):
         return
-    lipo = subprocess.run(["lipo", "-archs", executable], capture_output=True, text=True)
-    archs = set(lipo.stdout.split())
+    archs = lipo_archs(executable)
     checks.record("ios arches", archs == IOS_SIMULATOR_ARCHS,
                   f"{' '.join(sorted(archs))}, expected {' '.join(sorted(IOS_SIMULATOR_ARCHS))}")
     checks.record("ios resource.corona-archive", os.path.isfile(os.path.join(app, "resource.corona-archive")))
     codesign = subprocess.run(["codesign", "-v", app], capture_output=True, text=True)
     checks.record("ios codesign", codesign.returncode == 0, codesign.stderr.strip())
+
+
+# ---------------------------------------------------------------- the engine's Java
+
+def java_release_versions(home):
+    """JAVA_VERSION and JAVA_RUNTIME_VERSION up to its first "-" (21.0.13.1 and 21.0.13.1+2 for 21.0.13.1+2-LTS)."""
+    try:
+        with open(os.path.join(home, "release"), encoding="utf-8") as f:
+            fields = dict(re.findall(r'^(\w+)="(.*)"$', f.read(), re.M))
+    except OSError:
+        return set()
+    return {fields.get("JAVA_VERSION", ""), fields.get("JAVA_RUNTIME_VERSION", "").split("-")[0]} - {""}
+
+
+def runnable_archs():
+    return sorted(a for a in JAVA_ARCHS
+                  if subprocess.run(["arch", f"-{a}", "/usr/bin/true"], capture_output=True).returncode == 0)
+
+
+def cds_archives(home):
+    return sorted(os.path.relpath(os.path.join(folder, name), home)
+                  for folder, _dirs, names in os.walk(home) for name in names if name.endswith(".jsa"))
+
+
+def check_java(layout, expected, checks):
+    """The bundled home is the expected universal Java. AGP reads all of `jlink --version`'s stdout as a version,
+    and a CDS archive of the other architecture adds a warning line there."""
+    home = os.path.join(layout, ENGINE_JAVA_HOME)
+    versions = java_release_versions(home)
+    checks.record("java version", expected in versions,
+                  f"release names {', '.join(sorted(versions)) or 'nothing'}, expected {expected}")
+    for tool in ("java", "jlink"):
+        archs = lipo_archs(os.path.join(home, "bin", tool))
+        checks.record(f"java bin/{tool} arches", archs == JAVA_ARCHS,
+                      f"{' '.join(sorted(archs)) or 'none'}, expected {' '.join(sorted(JAVA_ARCHS))}")
+    jsa = cds_archives(home)
+    checks.record("java no CDS archive", not jsa, ", ".join(jsa))
+    for arch in runnable_archs():
+        done = subprocess.run(["arch", f"-{arch}", os.path.join(home, "bin", "jlink"), "--version"],
+                              capture_output=True, text=True)
+        lines = done.stdout.splitlines()
+        checks.record(f"java jlink --version under {arch}", done.returncode == 0 and len(lines) == 1,
+                      " | ".join(lines) or f"exit {done.returncode}: {done.stderr.strip()}")
 
 
 # The packages the smoke builds: CoronaBuilder params beyond the common ones, the output, its checks.
@@ -275,18 +339,22 @@ PACKS = {
 
 # ---------------------------------------------------------------- run
 
-def smoke(layout, work):
+def smoke(layout, work, expect_java=None, project=None):
     """Package and check every entry of PACKS from a copied layout; return the failed check names."""
     checks = Checks()
     # CoronaBuilder falls back to JAVA_HOME when the engine has no Java of its own, which hides the loss.
     checks.record("engine Java", os.path.isfile(os.path.join(layout, ENGINE_JAVA)))
+    if expect_java:
+        check_java(layout, expect_java, checks)
     env = build_env(work, layout)
+    if project:
+        link_plugin_storage(env)
     sdk = active_ios_sdk()
     target_version, listed = ios_target_version(layout, sdk)
     if not checks.record("ios sdk listed", target_version is not None,
                          f"active iphoneos SDK {sdk}; iOS-SDKs.json lists {', '.join(listed)}"):
         return checks.failed
-    shutil.copytree(PROJECT, os.path.join(work, "project"))
+    shutil.copytree(project or PROJECT, os.path.join(work, "project"))
     for platform, spec in PACKS.items():
         output = package(platform, spec, layout, work, env, checks)
         if output:
@@ -294,12 +362,32 @@ def smoke(layout, work):
     return checks.failed
 
 
-def run(source):
+def check_run_options(expect_java, keep, project):
+    if expect_java is not None and not expect_java:
+        raise SmokeError("--expect-java needs a version")
+    if keep and os.path.exists(keep) and (not os.path.isdir(keep) or os.listdir(keep)):
+        raise SmokeError(f"--keep {keep} exists and is not an empty dir")
+    if project and not os.path.isdir(project):
+        raise SmokeError(f"no such project dir: {project}")
+
+
+def keep_packages(work, keep):
+    """Copy out/<platform>/ (the APK and AAB, the iOS app) into keep: what was made, also after a failed check."""
+    out = os.path.join(work, "out")
+    if os.path.isdir(out):
+        copy_tree(out, keep)
+        print(f"smoke-build: packages kept in {keep}")
+
+
+def run(source, expect_java=None, keep=None, project=None):
+    check_run_options(expect_java, keep, project)
     work = tempfile.mkdtemp(prefix="smoke-build-")
     try:
         layout = os.path.join(work, "layout")
         copy_engine(source, layout, work)
-        failed = smoke(layout, work)
+        failed = smoke(layout, work, expect_java, project)
+        if keep:
+            keep_packages(work, keep)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if failed:
@@ -343,6 +431,32 @@ def remove_one_abi(layout):
     remove_from_aar(layout, r"jni/arm64-v8a/.*")
 
 
+def java_bin(layout, tool):
+    return os.path.join(layout, ENGINE_JAVA_HOME, "bin", tool)
+
+
+def thin_java(layout):
+    path = java_bin(layout, "java")
+    done = subprocess.run(["lipo", path, "-thin", "arm64", "-output", path + ".thin"], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise SmokeError(f"cannot thin {path}: {done.stderr.strip()}")
+    os.replace(path + ".thin", path)
+
+
+def add_cds_archive(layout):
+    with open(os.path.join(layout, ENGINE_JAVA_HOME, "lib", "server", "classes.jsa"), "wb") as f:
+        f.write(b"\0" * 64)
+
+
+def other_java_version(layout):
+    with open(os.path.join(layout, ENGINE_JAVA_HOME, "release"), "w", encoding="utf-8") as f:
+        f.write('JAVA_VERSION="0"\nJAVA_RUNTIME_VERSION="0+0"\n')
+
+
+def remove_jlink(layout):
+    os.remove(java_bin(layout, "jlink"))
+
+
 SELFTEST_CASES = [
     ("unbroken layout passes", None, None),
     ("iOS simulator template without its executable fails", remove_template_executable, "ios executable"),
@@ -350,17 +464,34 @@ SELFTEST_CASES = [
     ("Corona.aar without one ABI fails", remove_one_abi, "android lib/arm64-v8a/"),
 ]
 
+# Checked with check_java alone: a planted Java changes nothing the packs check.
+JAVA_SELFTEST_CASES = [
+    ("Java of another version fails", other_java_version, "java version"),
+    ("single-arch bin/java fails", thin_java, "java bin/java arches"),
+    ("Java with a CDS archive fails", add_cds_archive, "java no CDS archive"),
+    ("Java without bin/jlink fails", remove_jlink, "java jlink --version"),
+]
 
-def selftest_case(base, plant, want_failed_prefix, work):
+
+def selftest_case(base, plant, want_failed_prefix, work, expect_java):
     """With no plant the layout must pass; with one, a check whose name starts with the prefix must fail."""
     layout = os.path.join(work, "layout")
     copy_tree(base, layout)
     if plant:
         plant(layout)
-    failed = smoke(layout, work)
+    failed = smoke(layout, work, expect_java)
     if not plant:
         return not failed
     return any(name.startswith(want_failed_prefix) for name in failed)
+
+
+def java_selftest_case(base, plant, want_failed_prefix, work, expect_java):
+    layout = os.path.join(work, "layout")
+    copy_tree(base, layout)
+    plant(layout)
+    checks = Checks()
+    check_java(layout, expect_java, checks)
+    return any(name.startswith(want_failed_prefix) for name in checks.failed)
 
 
 def selftest_missing_layout(work):
@@ -372,18 +503,22 @@ def selftest_missing_layout(work):
     return False
 
 
-def selftest(source):
+def selftest(source, expect_java=None):
+    check_run_options(expect_java, None, None)
     work = tempfile.mkdtemp(prefix="smoke-build-selftest-")
     failures = 0
+    cases = [(c, selftest_case) for c in SELFTEST_CASES]
+    if expect_java:
+        cases += [(c, java_selftest_case) for c in JAVA_SELFTEST_CASES]
     try:
         base = os.path.join(work, "base")
         copy_engine(source, base, work)
         results = []
-        for index, (title, plant, want_failed_prefix) in enumerate(SELFTEST_CASES):
+        for index, ((title, plant, want_failed_prefix), run_case) in enumerate(cases):
             print(f"smoke-build selftest: {title}", flush=True)
             case_work = os.path.join(work, f"case-{index}")
             os.makedirs(case_work)
-            results.append((title, selftest_case(base, plant, want_failed_prefix, case_work)))
+            results.append((title, run_case(base, plant, want_failed_prefix, case_work, expect_java)))
             shutil.rmtree(case_work, ignore_errors=True)
         empty = os.path.join(work, "empty")
         os.makedirs(empty)
@@ -402,13 +537,18 @@ def main(argv):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     modes = parser.add_subparsers(dest="mode", required=True)
     for mode in ("run", "selftest"):
-        modes.add_parser(mode).add_argument("source", help="the Simulator DMG, or a dir holding "
-                                                           f"{SIMULATOR_APP} and {NATIVE}/")
+        mode_parser = modes.add_parser(mode)
+        mode_parser.add_argument("source", help=f"the Simulator DMG, or a dir holding {SIMULATOR_APP} and {NATIVE}/")
+        mode_parser.add_argument("--expect-java", metavar="VERSION",
+                                 help="the version the engine's bundled Java must be, e.g. 21.0.13.1 or 21.0.13.1+2")
+    modes.choices["run"].add_argument("--keep", metavar="DIR", help="copy the packages out into DIR")
+    modes.choices["run"].add_argument("--project", metavar="DIR", help="the project to package instead of the smoke's own")
     args = parser.parse_args(argv)
     source = os.path.abspath(args.source)
     if args.mode == "selftest":
-        return selftest(source)
-    return run(source)
+        return selftest(source, args.expect_java)
+    return run(source, args.expect_java, args.keep and os.path.abspath(args.keep),
+               args.project and os.path.abspath(args.project))
 
 
 if __name__ == "__main__":
