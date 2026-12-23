@@ -25,8 +25,8 @@ Each case's project is a fresh temporary copy of its folder plus harness.lua and
 The Simulator runs with LC_ALL=C and TZ=UTC under a per-case alarm, and never with -skin.
 
 Outcomes: PASS; FAIL (a golden mismatch, a missing golden, a Lua error, a non-zero exit, no DONE line, a
-repeated or malformed CHECK line); CRASH (exit 139 or any signal); HANG (the alarm fired, exit 142);
-UNTESTED (the case cannot run on this platform; it never counts as PASS).
+repeated or malformed CHECK line; in a run of every case, also a golden with no case); CRASH (exit 139 or any
+signal); HANG (the alarm fired, exit 142); UNTESTED (the case cannot run on this platform; it never counts as PASS).
 
 Exit: 0 no case is FAIL, CRASH or HANG; 1 one is (or a selftest expectation was wrong); 2 cannot check
 (no Simulator binary, no cases, an unknown case, a failed --background copy, every case UNTESTED).
@@ -56,6 +56,7 @@ ALARM_SECONDS = 30
 # How long after the alarm the runner kills a Simulator that ignored SIGALRM.
 ALARM_GRACE_SECONDS = 15
 SIMULATOR_ARGS = ["-ApplePersistenceIgnoreState", "YES", "-no-console", "YES", "-allowLuaExit", "YES"]
+BACKGROUND_BUNDLE_ID = "com.example.lua-api-suite.simulator"
 SERVER_HOST = "127.0.0.1"
 FIXTURE_PATH = "/fixture.txt"
 FIXTURE_BODY = b"golden\n"
@@ -146,6 +147,13 @@ def list_cases(suite_dir, names):
     return list(dict.fromkeys(names))
 
 
+def goldens_without_case(suite_dir, platform, cases):
+    """The names of the golden files whose case is gone."""
+    folder = os.path.join(suite_dir, "golden", platform)
+    names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+    return [n[:-len(".txt")] for n in names if n.endswith(".txt") and n[:-len(".txt")] not in cases]
+
+
 def case_platforms(case_dir):
     """None when the case runs on every platform, else the platforms its case.lua names."""
     path = os.path.join(case_dir, "case.lua")
@@ -218,7 +226,8 @@ def remove_sandbox(output, project):
 
 
 def background_copy(binary, work):
-    """Clone the .app holding the binary, mark it LSUIElement and sign it ad hoc; return the clone's binary."""
+    """Clone the .app holding the binary, mark it LSUIElement, give it its own bundle id (so its own preferences)
+    and sign it ad hoc; return the clone's binary."""
     if sys.platform != "darwin":
         raise SuiteError("--background runs on macOS only")
     macos = os.path.dirname(binary)
@@ -231,8 +240,10 @@ def background_copy(binary, work):
     if subprocess.run(["cp", "-Rc", app, clone], capture_output=True).returncode != 0:
         shutil.rmtree(clone, ignore_errors=True)
         run_tool(["cp", "-R", app, clone], "cannot copy the app for --background")
-    run_tool(["plutil", "-replace", "LSUIElement", "-bool", "YES", os.path.join(clone, "Contents", "Info.plist")],
-             "cannot mark the app copy LSUIElement")
+    plist = os.path.join(clone, "Contents", "Info.plist")
+    run_tool(["plutil", "-replace", "LSUIElement", "-bool", "YES", plist], "cannot mark the app copy LSUIElement")
+    run_tool(["plutil", "-replace", "CFBundleIdentifier", "-string", BACKGROUND_BUNDLE_ID, plist],
+             "cannot rename the app copy")
     run_tool(["codesign", "-f", "-s", "-", "--deep", clone], "cannot sign the app copy")
     run_tool(["codesign", "-v", clone], "the app copy's signature does not verify")
     return os.path.join(clone, "Contents", "MacOS", os.path.basename(binary))
@@ -392,6 +403,9 @@ def run_suite(simulator, platform, cases, record=False, background=False, suite_
             for name in names:
                 results.append(run_case(name, ctx))
                 report(results[-1])
+        for name in [] if cases else goldens_without_case(suite_dir, platform, names):
+            results.append(Result(name, "FAIL", f"golden/{platform}/{name}.txt has no case"))
+            report(results[-1])
         write_goldens(results, suite_dir, platform)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -474,6 +488,18 @@ def check_record_run(work):
         ("a recorded golden is the sorted CHECK lines", recorded.get("pass.txt") == committed_pass),
         ("a run after --record passes", again_code == 0 and all(r.outcome == "PASS" for r in again)),
     ]
+
+
+def check_lost_case(work):
+    suite = selftest_suite(work, "lost")
+    shutil.rmtree(os.path.join(suite, "cases"))
+    shutil.copytree(os.path.join(SELFTEST_DIR, "cases", "pass"), os.path.join(suite, "cases", "pass"))
+    want = {name[:-len(".txt")]: "FAIL" for name in golden_files(suite)}
+    want["pass"] = "PASS"
+    code, results = run_suite(STUB, "mac", [], suite_dir=suite, alarm=SELFTEST_ALARM)
+    named_code, _results = run_suite(STUB, "mac", ["pass"], suite_dir=suite, alarm=SELFTEST_ALARM)
+    return [("a golden with no case fails a run of every case", code == 1 and outcomes(results) == want),
+            ("a run of named cases ignores the other goldens", named_code == 0)]
 
 
 def check_untested_only(work):
@@ -607,7 +633,7 @@ def check_background(work):
     return checks
 
 
-SELFTEST_CHECKS = [check_normal_run, check_record_run, check_untested_only, check_parallel_runs,
+SELFTEST_CHECKS = [check_normal_run, check_record_run, check_lost_case, check_untested_only, check_parallel_runs,
                    check_missing_simulator, check_killed_run, check_background]
 
 

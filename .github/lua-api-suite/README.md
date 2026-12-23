@@ -21,8 +21,8 @@ case:
 2. For each case, copies its folder into a temporary dir, with `harness.lua` and a generated `suite_env.lua` (the case
    name and the server's port).
 3. Launches the Simulator on that copy with `-ApplePersistenceIgnoreState YES -no-console YES -allowLuaExit YES`,
-   with `LC_ALL=C` and `TZ=UTC`, under a 30 s alarm (`--alarm` changes it). It never passes `-skin` and never writes
-   the Simulator's preferences.
+   with `LC_ALL=C` and `TZ=UTC`, under a 30 s alarm (`--alarm` changes it). It never passes `-skin`. Without
+   `--background`, the Simulator saves its window position in its preferences, as it always does.
 4. Reads the `SUITE` lines the case printed, and compares its `CHECK` lines with `golden/<platform>/<case>.txt`. A
    mismatch prints a diff.
 5. Removes the temporary dir and the sandbox folder the Simulator made for the copy, also on failure.
@@ -31,7 +31,7 @@ Each case ends with one outcome:
 
 - PASS: exit 0, a `DONE` line, and `CHECK` lines equal to the golden file;
 - FAIL: a golden mismatch, no golden file, a Lua error, a non-zero exit, no `DONE` line, or a repeated or malformed
-  `CHECK` line;
+  `CHECK` line. In a run of every case, a golden file whose case is gone is also a FAIL;
 - CRASH: exit 139, or any signal;
 - HANG: the alarm fired;
 - UNTESTED: the case cannot run on this platform. It is reported as "untested by this suite" and never counts as PASS.
@@ -63,17 +63,19 @@ python3 .github/scripts/lua-api-suite.py selftest
 On a Mac someone is using, run with `--background`. Without it, the Simulator comes to the front once per case.
 `--background` copies the Simulator's `.app` into the run's temporary dir, marks the copy `LSUIElement` (no Dock icon,
 not brought to the front at launch), signs it ad hoc, runs the copy and removes it at the end. Output and exit codes are
-the same as the app's. The copy keeps the app's bundle id, so it reads the same saved preferences. It runs on macOS
-only, and a copy or signature that fails stops the run with exit 2; it never falls back to the app itself.
+the same as the app's. The copy has its own bundle id, so it neither reads nor changes the Simulator's saved
+preferences. It runs on macOS only, and a copy or signature that fails stops the run with exit 2; it never falls back
+to the app itself.
 
-`selftest` checks every outcome, `--record`, a run where every case is UNTESTED, two runs at once, a missing Simulator,
-a run stopped midway and, on macOS, `--background`. It exits 0 when every expectation holds.
+`selftest` checks every outcome, `--record`, a golden with no case, a run where every case is UNTESTED, two runs at
+once, a missing Simulator, a run stopped midway and, on macOS, `--background`. It exits 0 when every expectation holds.
 
 ## Recording goldens
 
 `run --record` writes the golden files from the run instead of comparing them. It writes a golden only for a case
 that ended PASS-shaped (exit 0, a `DONE` line, well-formed `CHECK` lines), and only after the last case ended: a run
-stopped midway writes none. A run without `--record` never writes a golden.
+stopped midway writes none. A run without `--record` never writes a golden. A case with no `CHECK` lines gets an empty
+golden and passes from then on, which is right only for a crash case.
 
 Run `--record` only for a new case or a case you changed on purpose, and name those cases on the command line. Read
 the new golden before committing it. A golden that changes for an existing case is a change in what the engine
