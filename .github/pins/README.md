@@ -79,6 +79,34 @@ Where some hashes come from:
 - The two NuGet packages: nuget.org publishes SHA-512 only, in base64. The manifest holds it in hex:
   `echo <base64> | base64 -d | xxd -p -c 64`.
 
+## Android dependency verification
+
+`platform/android/gradle/verification-metadata.xml` turns on Gradle's dependency verification for the engine's own
+Android build. It is strict: every library, Gradle plugin and their `.pom` and `.module` files must match a sha256
+written there, or the build stops and names the file. `-sources.jar` and `-javadoc.jar` files are not checked.
+
+It checks the engine build only. The app template (`exportCoronaAppTemplate` in `platform/android/app/build.gradle.kts`)
+takes `gradle/wrapper/**` and not this file: plugins add their own libraries to each app, some at open versions, and a
+strict file would stop those builds. For the same reason, the engine's source tree fails verification when plugins are
+built inside it: their libraries are not listed. Build it with `--dependency-verification lenient`, or add them with the
+steps below.
+
+Regenerate it after a library or plugin version changes, from `platform/android`, with the tasks the release build runs:
+
+```
+./gradlew clean
+./gradlew --write-verification-metadata sha256 installAppTemplateAndAARToSim -PcoronaNativeOutputDir=<empty folder>
+```
+
+Gradle adds the new entries and keeps the old ones (delete those of versions no longer used by hand). Then read the
+diff before committing: each new entry should be a library or version you meant to bring in. A changed hash for a
+version already listed means the file changed at its origin: stop and find out why. If two repositories serve different
+bytes for one file, keep both hashes (Gradle's `also-trust`) with a comment saying why.
+
+Gradle writes only the `aapt2` jar of the system it runs on. The macOS, Windows and Linux jars of `aapt2` are all
+listed; after an Android Gradle Plugin bump, add the other two systems' jars of the new version by hand (`shasum -a 256`
+of each, fetched once from Google's Maven repository).
+
 ## Sample code
 
 The installers carry `coronalabs/samples-coronasdk` checked out at a fixed commit (`ref:` in the workflow), not its
