@@ -55,7 +55,7 @@ file(REMOVE_RECURSE ${RESOURCES}/homescreen)
 file(RENAME ${RESOURCES}/welcomescreen ${RESOURCES}/homescreen)
 
 # icon
-file(COPY "${CORONA_ROOT}/platform/linux/snapcraft/snap/gui/solar2d.png" DESTINATION ${RESOURCES}) 
+file(COPY "${CORONA_ROOT}/platform/linux/Resources/solar2d.png" DESTINATION ${RESOURCES})
 
 
 # resource from different artifacts
