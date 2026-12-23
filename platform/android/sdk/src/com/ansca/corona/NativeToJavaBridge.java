@@ -583,7 +583,7 @@ public class NativeToJavaBridge {
 		android.content.Context context = CoronaEnvironment.getApplicationContext();
 		if (context != null) {
 			java.io.File destinationFile = 
-				new java.io.File(context.getFileStreamPath("coronaResources"), runtime.getPath() + assetName);
+				new java.io.File(com.ansca.corona.storage.FileServices.getCoronaResourcesDirectory(context), runtime.getPath() + assetName);
 			exists = destinationFile.exists();
 		}
 		

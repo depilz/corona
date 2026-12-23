@@ -586,9 +586,27 @@ public final class CoronaEnvironment {
 				preferencesWriter.putLong(CORONA_PREFERENCES_LAST_INSTALL_TIME_KEY, currentTimestamp);
 				preferencesWriter.commit();
 
-				deleteDirectoryTree(context.getFileStreamPath("coronaResources"));
+				deleteDirectoryTree(com.ansca.corona.storage.FileServices.getCoronaResourcesDirectory(context));
 			}
 		} catch (Exception ex) { }		
+	}
+
+	/**
+	 * Deletes the "coronaResources" directory inside the files directory, where resource files were unpacked
+	 * before they moved to the no-backup directory. Does nothing below API Level 21, where it is still in use.
+	 * @param context The Context
+	 */
+	static void deleteOldCoronaResourcesDirectory(Context context) {
+		if (android.os.Build.VERSION.SDK_INT < 21) {
+			return;
+		}
+		try {
+			File oldDirectory = context.getFileStreamPath("coronaResources");
+			if (oldDirectory.exists()) {
+				deleteDirectoryTree(oldDirectory);
+			}
+		}
+		catch (Exception ex) { }
 	}
 
 	static void deleteTempDirectory(Context context) {
@@ -602,11 +620,31 @@ public final class CoronaEnvironment {
 	 * @param target Reference to a directory or file to be deleted. Cannot be null.
 	 */
 	private static void deleteDirectoryTree(java.io.File target) {
-		if (target.isDirectory()) {
+		// A link is deleted itself; following it would delete files outside the tree.
+		if (target.isDirectory() && !isSymbolicLink(target)) {
 			for (java.io.File file : target.listFiles()) {
 				deleteDirectoryTree(file);
 			}
 		}
 		target.delete();
+	}
+
+	/**
+	 * Determines if the given file is a symbolic link. Files.isSymbolicLink() needs API Level 26.
+	 * @param file The file to check. Cannot be null.
+	 * @return Returns true if the file is a link, or if that cannot be determined.
+	 */
+	private static boolean isSymbolicLink(java.io.File file) {
+		try {
+			java.io.File parent = file.getAbsoluteFile().getParentFile();
+			if (parent == null) {
+				return false;
+			}
+			java.io.File inCanonicalParent = new java.io.File(parent.getCanonicalFile(), file.getName());
+			return !inCanonicalParent.getCanonicalFile().equals(inCanonicalParent.getAbsoluteFile());
+		}
+		catch (Exception ex) {
+			return true;
+		}
 	}
 }
