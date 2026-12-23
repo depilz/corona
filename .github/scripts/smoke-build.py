@@ -17,7 +17,8 @@ Modes:
                            without its executable, Corona.aar without libcorona.so or without one ABI)
                            and check that `run` fails on each and passes on the unbroken layout.
         --expect-java V    also pass that check on the unbroken layout, and fail it on copies whose
-                           Java has another version, a single-arch bin/java, a .jsa, or no bin/jlink.
+                           Java has another version, a single-arch bin/java, a .jsa, no bin/jlink, or a
+                           bin/jlink whose --version prints a warning line before the version.
 
 Needs JAVA_HOME (a JDK Gradle runs on) and ANDROID_HOME (an Android SDK). GRADLE_USER_HOME is passed
 through and defaults to ~/.gradle. Xcode is the active one (DEVELOPER_DIR); its iphoneos SDK must be
@@ -456,6 +457,14 @@ def remove_jlink(layout):
     os.remove(java_bin(layout, "jlink"))
 
 
+def warning_jlink(layout):
+    path = java_bin(layout, "jlink")
+    os.rename(path, path + ".real")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write('#!/bin/sh\necho "[0.011s][warning][cds] planted warning"\nexec "$0.real" "$@"\n')
+    os.chmod(path, 0o755)
+
+
 SELFTEST_CASES = [
     ("unbroken layout passes", None, None),
     ("iOS simulator template without its executable fails", remove_template_executable, "ios executable"),
@@ -469,6 +478,7 @@ JAVA_SELFTEST_CASES = [
     ("single-arch bin/java fails", thin_java, "java bin/java arches"),
     ("Java with a CDS archive fails", add_cds_archive, "java no CDS archive"),
     ("Java without bin/jlink fails", remove_jlink, "java jlink --version"),
+    ("jlink --version printing a warning line first fails", warning_jlink, "java jlink --version"),
 ]
 
 

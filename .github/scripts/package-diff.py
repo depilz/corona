@@ -16,7 +16,8 @@ Modes:
 Needs ANDROID_HOME: aapt2 comes from its newest build-tools.
 
 Exit: 0 no difference beyond the allowed ones, 1 a difference (each one listed) or a selftest
-expectation was wrong, 2 cannot check (not a readable zip, no aapt2, aapt2 cannot decode an entry).
+expectation was wrong, 2 cannot check (not a readable zip, no aapt2, aapt2 cannot decode an entry,
+a DEX file it cannot read).
 """
 
 import argparse

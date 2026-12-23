@@ -10,8 +10,9 @@ Modes:
                         - bundle-jdk.sh: each Java row it fetches is a file row of the manifest, and
                           the rows share one version;
                         - .github/workflows/*.yml: every `uses:` names a full 40-hex commit SHA, and
-                          no line runs curl or wget, except a POST to one of the chat services in
-                          CHAT_POSTS (downloads go through fetch-pinned.sh);
+                          no line runs curl or wget, except a POST whose first URL is one of the
+                          chat services in CHAT_POSTS, with no output file and no second curl or
+                          wget (downloads go through fetch-pinned.sh);
                         - no Gradle file under platform/android calls jcenter();
                         - the app template tasks of platform/android/app/build.gradle.kts cannot
                           copy gradle/verification-metadata.xml (a from() of the source tree with
@@ -60,6 +61,8 @@ AGP_LINE = re.compile(r'classpath\("com\.android\.tools\.build:gradle:([^"]+)"\)
 USES_LINE = re.compile(r"^\s*(?:-\s+)?uses:\s*(.*?)\s*$")
 PINNED_ACTION = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 FETCH_COMMAND = re.compile(r"\b(curl|wget)\b")
+URL_START = re.compile(r"https?://")
+OUTPUT_OPTION = re.compile(r"(?<!\S)(-[A-Za-z]*[oO]|--output|--remote-name)")
 JCENTER = re.compile(r"\bjcenter\s*\(")
 ROWS_LINE = re.compile(r'^ROWS="([^"]*)"')
 TASK_START = re.compile(r'tasks\.register<\w+>\("(\w+)"\)')
@@ -175,6 +178,15 @@ def workflow_files(root):
     return [os.path.relpath(p, root) for p in paths]
 
 
+def chat_post(line, fetch):
+    """A curl that only posts to a chat service: its first URL is a CHAT_POSTS target, it writes no file."""
+    url = URL_START.search(line, fetch.end())
+    starts = [url.start()] if url else []
+    starts += [i for i in (line.find(target, fetch.end()) for target in CHAT_POSTS) if i >= 0]
+    return ("-X POST" in line and bool(starts) and line.startswith(CHAT_POSTS, min(starts))
+            and not OUTPUT_OPTION.search(line) and len(FETCH_COMMAND.findall(line)) == 1)
+
+
 def check_workflows(root):
     failures = []
     for path in workflow_files(root):
@@ -187,7 +199,7 @@ def check_workflows(root):
                 if not PINNED_ACTION.match(action):
                     failures.append(f"{where(path, n)}: uses {action}, not a full commit SHA")
             fetch = FETCH_COMMAND.search(line)
-            if fetch and not ("-X POST" in line and any(target in line for target in CHAT_POSTS)):
+            if fetch and not chat_post(line, fetch):
                 failures.append(f"{where(path, n)}: runs {fetch.group(1)}; fetch files with "
                                 f".github/scripts/fetch-pinned.sh")
     return failures
@@ -402,6 +414,22 @@ def selftest_cases(source, base):
              "\n      - run: ./tools/GHAction/daily_env.sh",
              "\n      - run: wget https://example.com/jre.tgz\n      - run: ./tools/GHAction/daily_env.sh",
              "wget https"),
+        case("a download on a chat post's line fails", "chat-download", f"{WORKFLOWS}/build.yml",
+             "\n      - run: ./tools/GHAction/daily_env.sh",
+             "\n      - run: curl -sL -o jre.tgz https://example.com/jre.tgz"
+             " -X POST https://slack.com/api/chat.postMessage"
+             "\n      - run: ./tools/GHAction/daily_env.sh",
+             "curl -sL -o jre.tgz"),
+        case("a chat post that writes a file fails", "chat-output", f"{WORKFLOWS}/build.yml",
+             "\n      - run: ./tools/GHAction/daily_env.sh",
+             "\n      - run: curl -X POST https://slack.com/api/chat.postMessage --output reply.json"
+             "\n      - run: ./tools/GHAction/daily_env.sh",
+             "--output reply.json"),
+        case("a chat post followed by a second fetch fails", "chat-second", f"{WORKFLOWS}/build.yml",
+             "\n      - run: ./tools/GHAction/daily_env.sh",
+             "\n      - run: curl -X POST https://slack.com/api/chat.postMessage; wget https://example.com/jre.tgz"
+             "\n      - run: ./tools/GHAction/daily_env.sh",
+             "; wget https"),
         case("jcenter() back in a Gradle file fails", "jcenter", f"{ANDROID}/settings.gradle.kts",
              "mavenCentral()", "jcenter()", "jcenter()"),
         case("a template include that matches the verification file fails", "include", APP_GRADLE,
