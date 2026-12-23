@@ -86,8 +86,8 @@ simulator template has no executable must fail the executable check, a copy whos
 must fail the `libcorona.so` check, and a copy whose `Corona.aar` has nothing for `arm64-v8a` must fail that ABI's
 checks. A dir with no engine layout must be reported as not checkable. With `--expect-java`, the unbroken copy must
 also pass the Java check, and that check alone must fail on copies whose Java has another version in `release`, a
-`bin/java` with only `arm64`, a `.jsa` file, or no `bin/jlink`. It exits 0 when every expectation holds. It packages
-eight times, so it takes a few minutes.
+`bin/java` with only `arm64`, a `.jsa` file, no `bin/jlink`, or a `bin/jlink` that prints a warning line before the
+version. It exits 0 when every expectation holds. It packages eight times, so it takes a few minutes.
 
 ## Comparing packages
 

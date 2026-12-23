@@ -13,6 +13,10 @@ Modes:
                           no line runs curl or wget, except a POST whose first URL is one of the
                           chat services in CHAT_POSTS, with no output file and no second curl or
                           wget (downloads go through fetch-pinned.sh);
+                        - .github/workflows/*.yml: a checkout of another repository (`repository:`)
+                          names a full commit SHA in its `ref:`;
+                        - platform/android/gradle/verification-metadata.xml, which turns on Gradle's
+                          dependency verification, is there;
                         - no Gradle file under platform/android calls jcenter();
                         - the app template tasks of platform/android/app/build.gradle.kts cannot
                           copy gradle/verification-metadata.xml (a from() of the source tree with
@@ -20,7 +24,8 @@ Modes:
                         Each failure names the file and, where there is one, the line.
     selftest            copy the inputs of this tree into a temporary dir, check that the copy
                         passes, then break one copy per rule and check that each fails naming its
-                        file, and that a missing or unreadable input cannot be checked.
+                        file, and that a missing or unreadable input cannot be checked. Then do
+                        the same on a copy with other plugin, Gradle and Java versions.
 
 Exit: 0 every rule passed, 1 a rule failed (each failure listed) or a selftest case failed,
 2 cannot check (a missing or unreadable input, a line the check needs not found).
@@ -60,6 +65,8 @@ CHAT_POSTS = (
 AGP_LINE = re.compile(r'classpath\("com\.android\.tools\.build:gradle:([^"]+)"\)')
 USES_LINE = re.compile(r"^\s*(?:-\s+)?uses:\s*(.*?)\s*$")
 PINNED_ACTION = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+REPOSITORY_LINE = re.compile(r"^(\s*)repository:\s*\S")
+PINNED_REF = re.compile(r"^ref:\s*['\"]?[0-9a-f]{40}['\"]?\s*(?:#.*)?$")
 FETCH_COMMAND = re.compile(r"\b(curl|wget)\b")
 URL_START = re.compile(r"https?://")
 OUTPUT_OPTION = re.compile(r"(?<!\S)(-[A-Za-z]*[oO]|--output|--remote-name)")
@@ -187,12 +194,31 @@ def chat_post(line, fetch):
             and not OUTPUT_OPTION.search(line) and len(FETCH_COMMAND.findall(line)) == 1)
 
 
+def sibling_lines(lines, index, indent):
+    """The lines of the YAML mapping that holds lines[index], whose keys start at column indent."""
+    def inside(line):
+        return not line.strip() or len(line) - len(line.lstrip()) >= indent
+
+    first, last = index, index
+    while first > 0 and inside(lines[first - 1]):
+        first -= 1
+    while last + 1 < len(lines) and inside(lines[last + 1]):
+        last += 1
+    return [line[indent:] for line in lines[first:last + 1]]
+
+
 def check_workflows(root):
     failures = []
     for path in workflow_files(root):
-        for n, line in enumerate(read_lines(root, path), 1):
+        lines = read_lines(root, path)
+        for n, line in enumerate(lines, 1):
             if line.lstrip().startswith("#"):
                 continue
+            repository = REPOSITORY_LINE.match(line)
+            if repository and not any(PINNED_REF.match(sibling)
+                                      for sibling in sibling_lines(lines, n - 1, len(repository.group(1)))):
+                failures.append(f"{where(path, n)}: checks out {line.split(':', 1)[1].strip()} without a full "
+                                f"commit SHA in ref:")
             uses = USES_LINE.match(line)
             if uses:
                 action = uses.group(1).split(" #")[0].strip().strip("'\"")
@@ -203,6 +229,12 @@ def check_workflows(root):
                 failures.append(f"{where(path, n)}: runs {fetch.group(1)}; fetch files with "
                                 f".github/scripts/fetch-pinned.sh")
     return failures
+
+
+def check_verification_file(root):
+    if os.path.isfile(os.path.join(root, VERIFICATION_FILE)):
+        return []
+    return [f"{VERIFICATION_FILE}: missing, so Gradle would check no library of the engine's Android build"]
 
 
 def gradle_files(root):
@@ -312,7 +344,7 @@ def check_template(root):
 def check(root):
     rows = load_manifest(root)
     failures = (check_android_plugin(root, rows) + check_wrapper(root, rows) + check_java(root, rows)
-                + check_workflows(root) + check_jcenter(root) + check_template(root))
+                + check_workflows(root) + check_verification_file(root) + check_jcenter(root) + check_template(root))
     for failure in failures:
         print(f"toolchain-check: {failure}")
     print(f"toolchain-check: {len(failures)} failures")
@@ -324,7 +356,7 @@ def check(root):
 def copy_inputs(source, base, name):
     """A copy of the files the check reads, under base/name."""
     root = os.path.join(base, name)
-    paths = [MANIFEST, BUNDLE_JDK, WRAPPER_PROPERTIES, WRAPPER_JAR]
+    paths = [MANIFEST, BUNDLE_JDK, WRAPPER_PROPERTIES, WRAPPER_JAR, VERIFICATION_FILE]
     paths += workflow_files(source) + gradle_files(source)
     for path in paths:
         os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
@@ -366,7 +398,8 @@ def selftest_cases(source, base):
     rows = load_manifest(source)
     agp = rows["android-gradle-plugin"]["version"]
     gradle_sum = rows["gradle-distribution"]["hash"]
-    java_version = rows["temurin-jdk-mac-x64"]["version"]
+    gradle_zip = rows["gradle-distribution"]["url"].rsplit("/", 1)[-1]
+    java = rows["temurin-jdk-mac-x64"]
 
     clean = copy_inputs(source, base, "clean")
     os.symlink(".", os.path.join(clean, ANDROID, "loop"))
@@ -387,24 +420,31 @@ def selftest_cases(source, base):
     os.chmod(unreadable_workflow, 0o644)
     no_manifest = copy_inputs(source, base, "no-manifest")
     os.remove(os.path.join(no_manifest, MANIFEST))
+    no_verification = copy_inputs(source, base, "no-verification")
+    os.remove(os.path.join(no_verification, VERIFICATION_FILE))
+    samples = "repository: coronalabs/samples-coronasdk"
 
     return [
         ("the tree's inputs pass, symlink loops under platform/android skipped", run_check(clean), 0, "0 failures"),
         case("another Android Gradle Plugin version fails", "agp", ROOT_GRADLE,
              f"gradle:{agp}\"", "gradle:8.0.0\"", "gradle:8.0.0"),
         case("another Gradle distribution fails", "gradle", WRAPPER_PROPERTIES,
-             "gradle-8.14.9-all.zip", "gradle-8.14.9-bin.zip", "-bin.zip"),
+             gradle_zip, "gradle-0.0-bin.zip", "gradle-0.0-bin.zip"),
         case("another distributionSha256Sum fails", "sum", WRAPPER_PROPERTIES,
              f"distributionSha256Sum={gradle_sum}", f"distributionSha256Sum={'0' * 64}", "0" * 64),
         ("a changed wrapper jar fails", run_check(jar), 1, f"{WRAPPER_JAR}: sha256"),
         case("a Java row bundle-jdk.sh fetches missing from the manifest fails", "java-row", BUNDLE_JDK,
              "temurin-jdk-mac-x64\"", "temurin-jdk-mac-x86\"", "temurin-jdk-mac-x86"),
         case("Java rows with different versions fail", "java-version", MANIFEST,
-             f"x64_mac_hotspot_21.0.13.1_2.tar.gz {java_version}", "x64_mac_hotspot_21.0.13.1_2.tar.gz 21.0.12+7",
+             f"{java['url']} {java['version']}", f"{java['url']} 0.0+0",
              "ROWS=", BUNDLE_JDK),
         case("a uses: by tag fails", "uses", f"{WORKFLOWS}/build.yml",
              "\n      - uses: actions/checkout@", "\n      - uses: actions/checkout@v4\n      - uses: x/y@",
              "actions/checkout@v4"),
+        case("a sample code checkout with no ref: fails", "no-ref", f"{WORKFLOWS}/build.yml",
+             f"{samples}\n          ref: ", f"{samples}\n          # ref: ", samples),
+        case("a sample code checkout at a branch fails", "branch-ref", f"{WORKFLOWS}/build.yml",
+             f"{samples}\n          ref: ", f"{samples}\n          ref: refs/heads/", samples),
         case("a curl download in a run step fails", "curl", f"{WORKFLOWS}/build.yml",
              "\n      - run: ./tools/GHAction/daily_env.sh",
              "\n      - run: curl -fsSLo jre.tgz https://example.com/jre.tgz"
@@ -438,21 +478,51 @@ def selftest_cases(source, base):
              "    from(android.sdkDirectory) {",
              "    from(\"$rootDir\") {\n        into(\"extra\")\n    }\n    from(android.sdkDirectory) {",
              "from(\"$rootDir\")"),
+        ("a missing dependency verification file fails", run_check(no_verification), 1,
+         f"{VERIFICATION_FILE}: missing"),
         ("an unreadable workflow cannot be checked", unreadable_run, 2, "cannot read .github/workflows/build.yml"),
         ("a missing manifest cannot be checked", run_check(no_manifest), 2, f"cannot read {MANIFEST}"),
     ]
 
 
+def run_cases(source, base, tree=""):
+    """Run every case on source's inputs, print each, and return how many failed."""
+    failures = 0
+    for title, (code, output), want_code, want_text in selftest_cases(source, base):
+        ok = code == want_code and want_text in output
+        failures += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {tree}{title} (exit {code})")
+        if not ok:
+            print(f"     wanted exit {want_code} and {want_text!r}; output:\n{output}")
+    return failures
+
+
+def bumped_inputs(source, base):
+    """A copy of the inputs with another version of the plugin, Gradle and Java in every file that names one."""
+    rows = load_manifest(source)
+    root = copy_inputs(source, base, "bumped")
+    for name, new, paths in (("android-gradle-plugin", "97.1.0", (MANIFEST, ROOT_GRADLE)),
+                             ("gradle-distribution", "98.2", (MANIFEST, WRAPPER_PROPERTIES)),
+                             ("temurin-jdk-mac-x64", "99.0.3", (MANIFEST,))):
+        old = rows[name]["version"].split("+")[0]
+        for path in paths:
+            full = os.path.join(root, path)
+            with open(full, encoding="utf-8") as f:
+                text = f.read()
+            with open(full, "w", encoding="utf-8") as f:
+                f.write(text.replace(old, new))
+    return root
+
+
 def selftest():
     base = tempfile.mkdtemp(prefix="toolchain-check-")
     try:
-        failures = 0
-        for title, (code, output), want_code, want_text in selftest_cases(DEFAULT_ROOT, base):
-            ok = code == want_code and want_text in output
-            failures += not ok
-            print(f"{'ok  ' if ok else 'FAIL'} {title} (exit {code})")
-            if not ok:
-                print(f"     wanted exit {want_code} and {want_text!r}; output:\n{output}")
+        failures = run_cases(DEFAULT_ROOT, base)
+        try:
+            failures += run_cases(bumped_inputs(DEFAULT_ROOT, base), os.path.join(base, "after-bump"), "after a bump: ")
+        except CheckError as e:
+            failures += 1
+            print(f"FAIL after a bump: {e}")
         print(f"toolchain-check selftest: {failures} failed")
         return 1 if failures else 0
     finally:

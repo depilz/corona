@@ -17,8 +17,8 @@
 # Exit: 0 written (or every selftest case passed), 1 the two homes cannot be merged as they are (a file in one home
 # only, an entry that is not a regular file, a Mach-O file whose twin is not one, a non-Mach-O file that differs
 # outside the expected ones) or a hash did not match (or a selftest case failed), 2 cannot bundle: bad usage, a
-# missing tool (lipo among them), an archive without one Contents/Home, a row fetch-pinned.sh cannot fetch; 3 a
-# download failed.
+# missing tool (lipo among them), an archive that does not unpack or is without one Contents/Home, a row
+# fetch-pinned.sh cannot fetch; 3 a download failed.
 
 set -euo pipefail
 
@@ -56,8 +56,8 @@ unpack() {
 	local code=0
 	bash "$FETCH" "$1" "$work/$1.tar.gz" >&2 || code=$?
 	[ "$code" = 0 ] || exit "$code"
-	mkdir "$work/$1"
-	tar -xzf "$work/$1.tar.gz" -C "$work/$1"
+	# set -e is off inside the $(...) this runs in.
+	mkdir "$work/$1" && tar -xzf "$work/$1.tar.gz" -C "$work/$1" || die 2 "$1: cannot unpack"
 	rm -f "$work/$1.tar.gz"
 	find_home "$work/$1"
 }
@@ -175,24 +175,32 @@ make_home() {
 	printf 'plist\n' >"$1/jdk/Contents/Info.plist"
 }
 
-# Pack homes $work/arm and $work/x64 and write a manifest of file:// rows for them.
+# Pack homes $work/arm and $work/x64 and write a manifest of file:// rows for them, with hash $1 when given; with $2
+# "cut", each archive ends inside a last file outside the home, so the homes themselves still unpack whole.
 pack() {
 	local side name
 	for side in arm x64; do
 		name="temurin-jdk-mac-aarch64"
 		[ "$side" = arm ] || name="temurin-jdk-mac-x64"
 		tar -czf "$work/$side.tar.gz" -C "$work/$side" .
+		if [ "${2:-}" = cut ]; then
+			head -c 65536 /dev/urandom >"$work/last"
+			tar -czf "$work/$side.tar.gz" -C "$work/$side" . -C "$work" last
+			head -c "$(($(stat -f %z "$work/$side.tar.gz") - 32768))" "$work/$side.tar.gz" >"$work/cut"
+			mv -f "$work/cut" "$work/$side.tar.gz"
+		fi
 		echo "$name file sha256 ${1:-$(shasum -a 256 <"$work/$side.tar.gz" | cut -d' ' -f1)} file://$work/$side.tar.gz 1"
 	done >"$work/manifest.txt"
 }
 
-# Rebuild both homes, apply the shell edit $1 to them, pack them, and run the bundle; leave its exit code in $code.
+# Rebuild both homes, apply the shell edit $1 to them, pack them (hash $2 and "cut" $4 as in pack), and run the bundle
+# with PATH $3 when given; leave its exit code in $code.
 run_case() {
 	rm -rf "$work/arm" "$work/x64" "$work/out.tgz" "$work/list"
 	make_home "$work/arm" "$work/half-arm64" aarch64
 	make_home "$work/x64" "$work/half-x86_64" x86_64
 	(cd "$work" && eval "$1")
-	pack "${2:-}"
+	pack "${2:-}" "${4:-}"
 	code=0
 	PINS_MANIFEST="$work/manifest.txt" PATH="${3:-$PATH}" "$BASH" "$SCRIPT" "$work/out.tgz" >/dev/null 2>"$work/err" ||
 		code=$?
@@ -252,6 +260,10 @@ selftest() {
 	run_case "cp old out.tgz" "$(printf '%064d' 0)"
 	[ "$code" = 1 ] && [[ "$err" == *"does not match"* ]] && cmp -s "$work/old" "$work/out.tgz"
 	result "a wrong hash exits 1 and leaves the output as it was" $?
+
+	run_case "cp old out.tgz" "" "" cut
+	[ "$code" = 2 ] && [[ "$err" == *"temurin-jdk-mac-aarch64: cannot unpack"* ]] && cmp -s "$work/old" "$work/out.tgz"
+	result "archives cut short exit 2 and leave the output as it was, although their hashes match" $?
 
 	mkdir "$work/bin"
 	local tool
