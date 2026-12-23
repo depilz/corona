@@ -64,6 +64,7 @@ API_AVAILABLE(tvos(13.0))
 @property (nonatomic, assign) int suspendCount;
 @property (nonatomic, assign) BOOL appEnteredBackground;
 @property (nonatomic, assign) BOOL appStarted;
+@property (nonatomic, assign) BOOL suspendedInBackground; // the one suspend taken at enter-background
 
 - (void)run;
 - (void)setLaunchArgs:(id<CoronaRuntime>)runtime with:(NSDictionary*)launchOptions;
@@ -231,11 +232,25 @@ API_AVAILABLE(tvos(13.0))
 	// If your application supports background execution, this method is called instead of applicationWillTerminate: when the user quits.
 	[[self appDelegateProxy] performSelector:_cmd withObject:application];
 	self.appEnteredBackground = YES;
+
+	// An app that never became active was never suspended by resign-active, so it is suspended while in the
+	// background. The view counts suspends: this one is undone exactly once, at enter-foreground.
+	if ( ! self.appStarted && [[self coronaView] runtime] && ! self.suspendedInBackground )
+	{
+		[[self coronaView] suspend];
+		self.suspendedInBackground = YES;
+	}
 }
 
 - (void)applicationWillEnterForeground:(UIApplication *)application {
 	// Called as part of the transition from the background to the inactive state; here you can undo many of the changes made on entering the background.
 	self.appEnteredBackground = NO;
+
+	if ( self.suspendedInBackground )
+	{
+		self.suspendedInBackground = NO;
+		[[self coronaView] resume];
+	}
 
 	[[self appDelegateProxy] performSelector:_cmd withObject:application];
 }

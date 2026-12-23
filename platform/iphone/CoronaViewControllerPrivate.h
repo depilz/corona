@@ -15,6 +15,7 @@
 @interface CoronaViewController()
 
 @property (strong, nonatomic) Rtt_EAGLContext *context;
+@property (nonatomic, assign) BOOL isCoronaViewShown; // from viewWillAppear: to viewWillDisappear:
 
 @end
 

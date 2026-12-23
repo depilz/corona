@@ -228,6 +228,8 @@ CoronaViewListenerAdapter( lua_State *L )
 	int fLastContentHeight;
 	bool fShouldInvalidate;
 	bool fBeganRunLoop;
+	bool fHasPresented; // never cleared
+	bool fSuspendedInBackground;
 
 	// Foldable devices (iOS 27.1+). The UIHingeInteraction is created through the ObjC runtime so
 	// this file also builds with older SDKs; it stays nil when the OS has no hinge support.
@@ -264,6 +266,8 @@ CoronaViewListenerAdapter( lua_State *L )
 - (void)removeApplicationObserver;
 - (void)applicationWillResignActive:(NSNotification *)notification;
 - (void)applicationDidBecomeActive:(NSNotification *)notification;
+- (void)applicationDidEnterBackground:(NSNotification *)notification;
+- (void)applicationWillEnterForeground:(NSNotification *)notification;
 
 - (void)dispatchTapEvent:(TapEventWrapper*)event;
 - (void)dispatchEvent:(Rtt::MEvent*)event;
@@ -337,6 +341,8 @@ CoronaViewListenerAdapter( lua_State *L )
 	_observeSuspendResume = YES;
 	fLastContentHeight = -1;
 	fShouldInvalidate = false;
+	fHasPresented = false;
+	fSuspendedInBackground = false;
 	fHingeInteraction = nil;
 	fHingeState = Rtt::FoldEvent::kUnknownState;
 	fHingeAngle = -1;
@@ -752,7 +758,28 @@ CoronaViewListenerAdapter( lua_State *L )
 				[_coronaViewDelegate coronaViewDidSuspend:self];
 			}
 		}
+
+		if ( UIApplicationStateBackground != [UIApplication sharedApplication].applicationState )
+		{
+			[self finishGPUWork];
+		}
 	}
+}
+
+// Lets the GPU finish the work already queued before the app can reach the background, where it may not run any.
+- (void)finishGPUWork
+{
+	Rtt_EAGLContext *context = self.context;
+	Rtt_EAGLContext *openGlContext = [Rtt_EAGLContext currentContext];
+
+	if ( openGlContext != context )
+	{
+		[Rtt_EAGLContext setCurrentContext:context];
+	}
+
+	glFinish();
+
+	[Rtt_EAGLContext setCurrentContext:openGlContext];
 }
 
 - (void)resume
@@ -859,12 +886,16 @@ CoronaViewListenerAdapter( lua_State *L )
 {
 	[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applicationWillResignActive:) name:UIApplicationWillResignActiveNotification object:nil];
 	[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applicationDidBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
+	[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applicationDidEnterBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
+	[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applicationWillEnterForeground:) name:UIApplicationWillEnterForegroundNotification object:nil];
 }
 
 - (void)removeApplicationObserver
 {
 	[[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationWillResignActiveNotification object:nil];
 	[[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidBecomeActiveNotification object:nil];
+	[[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidEnterBackgroundNotification object:nil];
+	[[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationWillEnterForegroundNotification object:nil];
 #ifdef Rtt_ORIENTATION
 	[[NSNotificationCenter defaultCenter] removeObserver:self.orientationObserver name:UIDeviceOrientationDidChangeNotification object:nil];
 #endif
@@ -882,6 +913,26 @@ CoronaViewListenerAdapter( lua_State *L )
 {
 	if ( _observeSuspendResume )
 	{
+		[self resume];
+	}
+}
+
+// An app that never became active was never suspended by resign-active, so it is suspended for its time in the
+// background. Only when nothing holds a suspend: one suspend here, one resume at enter-foreground.
+- (void)applicationDidEnterBackground:(NSNotification *)notification
+{
+	if ( _observeSuspendResume && _runtime && 0 == fSuspendCount )
+	{
+		[self suspend];
+		fSuspendedInBackground = true;
+	}
+}
+
+- (void)applicationWillEnterForeground:(NSNotification *)notification
+{
+	if ( fSuspendedInBackground )
+	{
+		fSuspendedInBackground = false;
 		[self resume];
 	}
 }
@@ -1390,6 +1441,40 @@ PrintTouches( NSSet *touches, const char *header )
 		}
 	}
 }
+
+// A frame presented from the background can get the app killed by the GPU driver. The first present always goes
+// through: a cold launch makes it while the app is still in the background, and with the splash screen while the
+// runtime is already suspended.
+- (BOOL)mayPresent
+{
+	if ( ! fHasPresented )
+	{
+		return YES;
+	}
+
+	bool isSuspended = _runtime && _runtime->IsSuspended();
+	return ! isSuspended && UIApplicationStateBackground != [UIApplication sharedApplication].applicationState;
+}
+
+- (void)display
+{
+	if ( [self mayPresent] )
+	{
+		[super display];
+		fHasPresented = true;
+	}
+}
+
+#ifndef Rtt_MetalANGLE
+- (void)displayLayer:(CALayer *)layer
+{
+	if ( [self mayPresent] )
+	{
+		[super displayLayer:layer];
+		fHasPresented = true;
+	}
+}
+#endif
 
 /*
 - (void)flush
