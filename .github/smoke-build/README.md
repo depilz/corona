@@ -25,8 +25,8 @@ side by side (an installed engine):
    - iOS for the simulator, with no certificate: CoronaBuilder signs the app ad hoc. This is the only iOS package
      CoronaBuilder makes with no signing identity, so the device templates are not packaged here.
 5. Checks each package:
-   - the APK has a `classes*.dex`, `AndroidManifest.xml`, `assets/resource.car`, and `lib/<abi>/libcorona.so` for
-     each ABI that `Corona.aar` ships native libraries for;
+   - the APK has a `classes*.dex`, `AndroidManifest.xml`, `assets/resource.car`, and, for each of `arm64-v8a`,
+     `armeabi-v7a`, `x86` and `x86_64`, every native library `Corona.aar` has for any of them, each a complete ELF file;
    - the app has an `Info.plist`; its `CFBundleExecutable` exists and is a Mach-O file built for `arm64` and `x86_64`
      (`lipo -archs`); `resource.corona-archive` exists; `codesign -v` passes.
 
@@ -42,7 +42,8 @@ Exit codes:
 
 ## What it needs
 
-- `JAVA_HOME`: a JDK the engine's Gradle build runs on.
+- `JAVA_HOME`: a JDK. The script requires it, but CoronaBuilder uses the Java bundled in `Corona Simulator.app` when
+  there is one.
 - `ANDROID_HOME`: an Android SDK. CoronaBuilder's Android setup writes the engine's licence file into
   `$ANDROID_HOME/licenses/`.
 - `GRADLE_USER_HOME` is passed through, and defaults to `~/.gradle` (the temporary home would otherwise give every run
@@ -63,6 +64,7 @@ JAVA_HOME=<a JDK> ANDROID_HOME=<an Android SDK> python3 .github/scripts/smoke-bu
 ```
 
 `selftest` copies the engine layout and runs the smoke on copies of it: the unbroken copy must pass, a copy whose iOS
-simulator template has no executable must fail the executable check, and a copy whose `Corona.aar` has no
-`libcorona.so` must fail the `libcorona.so` check. A dir with no engine layout must be reported as not checkable. It
-exits 0 when every expectation holds. It packages six times, so it takes a few minutes.
+simulator template has no executable must fail the executable check, a copy whose `Corona.aar` has no `libcorona.so`
+must fail the `libcorona.so` check, and a copy whose `Corona.aar` has nothing for `arm64-v8a` must fail that ABI's
+checks. A dir with no engine layout must be reported as not checkable. It exits 0 when every expectation holds. It
+packages eight times, so it takes a few minutes.

@@ -8,8 +8,8 @@ Modes:
                            .github/smoke-build/project as an Android APK and as an iOS simulator app with
                            the copied CoronaBuilder, and check each package's contents.
     selftest <dmg or dir>  plant broken templates in copies of that layout (the iOS simulator template
-                           without its executable, Corona.aar without libcorona.so) and check that `run`
-                           fails on each and passes on the unbroken layout.
+                           without its executable, Corona.aar without libcorona.so or without one ABI)
+                           and check that `run` fails on each and passes on the unbroken layout.
 
 Needs JAVA_HOME (a JDK Gradle runs on) and ANDROID_HOME (an Android SDK). GRADLE_USER_HOME is passed
 through and defaults to ~/.gradle. Xcode is the active one (DEVELOPER_DIR); its iphoneos SDK must be
@@ -37,10 +37,12 @@ SIMULATOR_APP = "Corona Simulator.app"
 NATIVE = "Native"
 RESOURCES = os.path.join(SIMULATOR_APP, "Contents", "Resources")
 CORONA_BUILDER = os.path.join(NATIVE, "Corona", "mac", "bin", "CoronaBuilder.app", "Contents", "MacOS", "CoronaBuilder")
+ENGINE_JAVA = os.path.join(SIMULATOR_APP, "Contents", "jre", "jdk", "Contents", "Home", "bin", "java")
 CORONA_AAR = os.path.join(NATIVE, "Corona", "android", "lib", "gradle", "Corona.aar")
 MACHO_MAGICS = {
     bytes.fromhex(m) for m in ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "cafebabf")
 }
+ANDROID_ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 IOS_SIMULATOR_ARCHS = {"arm64", "x86_64"}
 OUTPUT_TAIL_LINES = 40
 
@@ -198,10 +200,21 @@ def package(platform, spec, layout, work, env, checks):
 
 # ---------------------------------------------------------------- package checks
 
-def template_abis(layout):
-    """The ABIs Corona.aar ships native libraries for (jni/<abi>/*.so)."""
+def template_libs(layout):
+    """For each ABI the engine ships, every native library any ABI of Corona.aar has: one lost ABI or library fails."""
     with zipfile.ZipFile(os.path.join(layout, CORONA_AAR)) as aar:
-        return sorted({m.group(1) for m in (re.match(r"jni/([^/]+)/[^/]+\.so$", n) for n in aar.namelist()) if m})
+        found = {m.group(1) for m in (re.match(r"jni/[^/]+/([^/]+\.so)$", n) for n in aar.namelist()) if m}
+    return {abi: sorted(found | {"libcorona.so"}) for abi in ANDROID_ABIS}
+
+
+def is_whole_elf(data):
+    """An ELF file whose section header table, its last part, ends inside the file."""
+    if len(data) < 64 or data[:4] != b"\x7fELF":
+        return False
+    wide = data[4] == 2
+    offset = int.from_bytes(data[40:48] if wide else data[32:36], "little")
+    size, count = (int.from_bytes(data[i:i + 2], "little") for i in ((58, 60) if wide else (46, 48)))
+    return 0 < offset and offset + size * count <= len(data)
 
 
 def verify_apk(apk, layout, checks):
@@ -214,10 +227,11 @@ def verify_apk(apk, layout, checks):
     checks.record("android classes.dex", any(re.fullmatch(r"classes\d*\.dex", n) for n in names))
     for required in ("AndroidManifest.xml", "assets/resource.car"):
         checks.record(f"android {required}", required in names)
-    abis = template_abis(layout)
-    checks.record("android template ABIs", bool(abis), ", ".join(abis) or "Corona.aar has no jni/<abi>/*.so")
-    for abi in abis:
-        checks.record(f"android lib/{abi}/libcorona.so", f"lib/{abi}/libcorona.so" in names)
+    with zipfile.ZipFile(apk) as archive:
+        for abi, libs in template_libs(layout).items():
+            for lib in libs:
+                name = f"lib/{abi}/{lib}"
+                checks.record(f"android {name}", name in names and is_whole_elf(archive.read(name)))
 
 
 def is_macho(path):
@@ -264,6 +278,8 @@ PACKS = {
 def smoke(layout, work):
     """Package and check every entry of PACKS from a copied layout; return the failed check names."""
     checks = Checks()
+    # CoronaBuilder falls back to JAVA_HOME when the engine has no Java of its own, which hides the loss.
+    checks.record("engine Java", os.path.isfile(os.path.join(layout, ENGINE_JAVA)))
     env = build_env(work, layout)
     sdk = active_ios_sdk()
     target_version, listed = ios_target_version(layout, sdk)
@@ -309,20 +325,29 @@ def remove_template_executable(layout):
     os.replace(broken, path)
 
 
-def remove_libcorona(layout):
+def remove_from_aar(layout, pattern):
     path = os.path.join(layout, CORONA_AAR)
     broken = path + ".broken"
     with zipfile.ZipFile(path) as src, zipfile.ZipFile(broken, "w") as dst:
         for info in src.infolist():
-            if not re.fullmatch(r"jni/[^/]+/libcorona\.so", info.filename):
+            if not re.fullmatch(pattern, info.filename):
                 dst.writestr(info, src.read(info))
     os.replace(broken, path)
+
+
+def remove_libcorona(layout):
+    remove_from_aar(layout, r"jni/[^/]+/libcorona\.so")
+
+
+def remove_one_abi(layout):
+    remove_from_aar(layout, r"jni/arm64-v8a/.*")
 
 
 SELFTEST_CASES = [
     ("unbroken layout passes", None, None),
     ("iOS simulator template without its executable fails", remove_template_executable, "ios executable"),
     ("Corona.aar without libcorona.so fails", remove_libcorona, "android lib/"),
+    ("Corona.aar without one ABI fails", remove_one_abi, "android lib/arm64-v8a/"),
 ]
 
 
