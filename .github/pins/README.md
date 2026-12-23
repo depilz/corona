@@ -85,23 +85,46 @@ Where some hashes come from:
 Android build. It is strict: every library, Gradle plugin and their `.pom` and `.module` files must match a sha256
 written there, or the build stops and names the file. `-sources.jar` and `-javadoc.jar` files are not checked.
 
-It checks the engine build only. The app template (`exportCoronaAppTemplate` in `platform/android/app/build.gradle.kts`)
+It checks this source tree only. The app template (`exportCoronaAppTemplate` in `platform/android/app/build.gradle.kts`)
 takes `gradle/wrapper/**` and not this file: plugins add their own libraries to each app, some at open versions, and a
 strict file would stop those builds. For the same reason, the engine's source tree fails verification when plugins are
 built inside it: their libraries are not listed. Build it with `--dependency-verification lenient`, or add them with the
 steps below.
 
-Regenerate it after a library or plugin version changes, from `platform/android`, with the tasks the release build runs:
+An app built from the engine's source tree (the `:App` module, see `platform/android/README.md`) is checked too, and
+the libraries it needs with no plugins are listed. Not tried: an app with `android.supportsFoldables = true` in its
+`build.settings`, which needs `androidx.window` 1.5.1 and its dependencies; if it stops naming missing checksums, add
+them with the steps below, passing that app as `coronaSrcDir`.
+
+Regenerate it after a library or plugin version changes, from `platform/android`, with the tasks the release build runs
+and an app build. Start from an empty Gradle home: Gradle neither lists nor checks some parent files that are already in
+its cache, so a file written from a filled cache can stop the first build on a new machine or runner. The app build
+needs an installed Corona Native.
 
 ```
-./gradlew clean
+export GRADLE_USER_HOME="$(mktemp -d)"
+./gradlew --write-verification-metadata sha256 clean
 ./gradlew --write-verification-metadata sha256 installAppTemplateAndAARToSim -PcoronaNativeOutputDir=<empty folder>
+./gradlew --write-verification-metadata sha256 :App:assembleRelease -PcoronaSrcDir="$PWD/../../.github/smoke-build/project"
+```
+
+Then check the result from a second empty Gradle home, with the file in force:
+
+```
+export GRADLE_USER_HOME="$(mktemp -d)"
+./gradlew clean
+./gradlew installAppTemplateAndAARToSim -PcoronaNativeOutputDir=<empty folder>
+./gradlew :App:assembleRelease -PcoronaSrcDir="$PWD/../../.github/smoke-build/project"
 ```
 
 Gradle adds the new entries and keeps the old ones (delete those of versions no longer used by hand). Then read the
 diff before committing: each new entry should be a library or version you meant to bring in. A changed hash for a
 version already listed means the file changed at its origin: stop and find out why. If two repositories serve different
 bytes for one file, keep both hashes (Gradle's `also-trust`) with a comment saying why.
+
+The first run also adds libraries that only on-device tests use: `com.android.tools.utp`, `com.google.testing.platform`
+and `multidex-instrumentation`. They are not listed yet, because the file was written with no network from a machine
+that did not have them; no build above asks for them.
 
 Gradle writes only the `aapt2` jar of the system it runs on. The macOS, Windows and Linux jars of `aapt2` are all
 listed; after an Android Gradle Plugin bump, add the other two systems' jars of the new version by hand (`shasum -a 256`
