@@ -80,8 +80,9 @@ The collector prints a line that starts with:
 error: plugin lock:
 ```
 
-followed by the plugin (`<publisherId>/<plugin name>`), the platform, the expected and the actual
-sha256 where they apply, and the `Caches` folder of the plugin storage that holds downloaded copies.
+followed by the plugin (`<publisherId>/<plugin name>`) and the platform. For a refused archive it
+also gives the expected and the actual sha256 and the `Caches` folder of the plugin storage that
+holds downloaded copies.
 
 - If the lock is right and the cached copy is old, delete that `Caches` folder and build again.
 - If the archive changed on purpose, record the new sha256 in the lock.
