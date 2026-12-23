@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+	<cloud-backup>
+		<include domain="file" path="a" />
+		<include domain="file" path="b" />
+		<include domain="database" path="." />
+		<exclude domain="file" path="a/tmp" />
+	</cloud-backup>
+	<device-transfer>
+		<include domain="file" path="b" />
+		<include domain="sharedpref" path="." />
+		<exclude domain="root" path="cache" />
+		<exclude domain="file" path="a/tmp" />
+	</device-transfer>
+</data-extraction-rules>

@@ -22,6 +22,7 @@ stoplist = {
 	"onDemandResources",
 	"strings",
 	"coronaActivityFlags",
+	"backupRules",
 	"entitlements",
 	"xcassets",
 }
@@ -90,6 +91,7 @@ settings =
 		strings = { },
 		useGoogleServicesJson = true,
 		coronaActivityFlags = { },
+		backupRules = { },  -- checked by update_manifest.lua when building
 	},
 
 	androidPermissions = { "DEPRECATED" },
