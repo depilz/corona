@@ -1,0 +1,8 @@
+{
+  "name": "dmg-tools",
+  "private": true,
+  "description": "appdmg at a fixed version for the macOS release build; install with npm ci from its lockfile.",
+  "dependencies": {
+    "appdmg": "0.6.6"
+  }
+}
