@@ -7,6 +7,8 @@ so the exit code of CoronaBuilder is not enough: the smoke opens each package.
 Files:
 
 - `../scripts/smoke-build.py`: the script.
+- `../scripts/package-diff.py`: compares two APKs or two AABs by content, for example the packages two engines made of
+  one project (see "Comparing packages" below).
 - `project/`: the project it packages (a `main.lua` that prints one line, and a `build.settings` with no plugins).
 
 ## What `run` does
@@ -21,7 +23,7 @@ side by side (an installed engine):
 3. Checks that the active Xcode's iphoneos SDK is listed in the engine's `iOS-SDKs.json`, as CoronaBuilder needs. If it
    is not, it stops here, naming the SDK and the listed ones.
 4. Packages `project/` twice with the copied CoronaBuilder:
-   - Android, with no certificate: CoronaBuilder signs with the engine's debug keystore;
+   - Android, with no certificate: CoronaBuilder signs with the engine's debug keystore, and writes an APK and an AAB;
    - iOS for the simulator, with no certificate: CoronaBuilder signs the app ad hoc. This is the only iOS package
      CoronaBuilder makes with no signing identity, so the device templates are not packaged here.
 5. Checks each package:
@@ -29,6 +31,20 @@ side by side (an installed engine):
      `armeabi-v7a`, `x86` and `x86_64`, every native library `Corona.aar` has for any of them, each a complete ELF file;
    - the app has an `Info.plist`; its `CFBundleExecutable` exists and is a Mach-O file built for `arm64` and `x86_64`
      (`lipo -archs`); `resource.corona-archive` exists; `codesign -v` passes.
+
+Three options, all off by default:
+
+- `--expect-java <version>` also checks the Java bundled in `Corona Simulator.app` (`Contents/jre/jdk/Contents/Home`):
+  its `release` file names that version (`JAVA_VERSION`, such as `21.0.13.1`, or `JAVA_RUNTIME_VERSION` up to its
+  first `-`, such as `21.0.13.1+2`); `bin/java` and `bin/jlink` hold `arm64` and `x86_64`; there is no CDS archive
+  (`.jsa`); and `jlink --version` prints exactly one line on stdout under each architecture this Mac can run. The
+  Android Gradle Plugin reads all of that output as a version, and a CDS archive built for the other architecture
+  adds a warning line to it. The `smoke` job passes the version of the Temurin rows in `.github/pins/downloads.txt`.
+- `--keep <dir>` copies the packages out into `<dir>` (new or empty): `android/Smoke.apk`, `android/Smoke.aab` and
+  `ios/Smoke.app`, whatever was made, also when a check fails.
+- `--project <dir>` packages `<dir>` instead of `project/`. Its plugins come from the plugin archives in
+  `~/Solar2DPlugins` when that folder exists (the temporary home links to it); a plugin that is not there is fetched
+  as in any build.
 
 It prints one `smoke-build: ok:` or `smoke-build: FAIL:` line per check. When CoronaBuilder exits non-zero, it prints
 the end of its output. The temporary dir is removed at the end, also on failure, and nothing is written into the
@@ -38,7 +54,8 @@ Exit codes:
 
 - 0: both packages were made and every check passed;
 - 1: a check failed, the failed checks are named on the last line;
-- 2: it could not check: no JDK or Android SDK, a DMG that does not mount, no engine layout in the dir.
+- 2: it could not check: no JDK or Android SDK, a DMG that does not mount, no engine layout in the dir, an empty
+  `--expect-java`, a `--keep` dir that is not empty, a `--project` dir that does not exist.
 
 ## What it needs
 
@@ -58,13 +75,40 @@ From the repository root:
 ```sh
 JAVA_HOME=<a JDK> ANDROID_HOME=<an Android SDK> python3 .github/scripts/smoke-build.py run Corona-<year>.<build>.dmg
 JAVA_HOME=<a JDK> ANDROID_HOME=<an Android SDK> python3 .github/scripts/smoke-build.py run <dir with Corona Simulator.app and Native>
+JAVA_HOME=<a JDK> ANDROID_HOME=<an Android SDK> python3 .github/scripts/smoke-build.py run --expect-java 21.0.13.1 --keep <new dir> <dmg or dir>
 
 # the script's own test
-JAVA_HOME=<a JDK> ANDROID_HOME=<an Android SDK> python3 .github/scripts/smoke-build.py selftest <dmg or dir>
+JAVA_HOME=<a JDK> ANDROID_HOME=<an Android SDK> python3 .github/scripts/smoke-build.py selftest [--expect-java <version>] <dmg or dir>
 ```
 
 `selftest` copies the engine layout and runs the smoke on copies of it: the unbroken copy must pass, a copy whose iOS
 simulator template has no executable must fail the executable check, a copy whose `Corona.aar` has no `libcorona.so`
 must fail the `libcorona.so` check, and a copy whose `Corona.aar` has nothing for `arm64-v8a` must fail that ABI's
-checks. A dir with no engine layout must be reported as not checkable. It exits 0 when every expectation holds. It
-packages eight times, so it takes a few minutes.
+checks. A dir with no engine layout must be reported as not checkable. With `--expect-java`, the unbroken copy must
+also pass the Java check, and that check alone must fail on copies whose Java has another version in `release`, a
+`bin/java` with only `arm64`, a `.jsa` file, no `bin/jlink`, or a `bin/jlink` that prints a warning line before the
+version. It exits 0 when every expectation holds. It packages eight times, so it takes a few minutes.
+
+## Comparing packages
+
+`package-diff.py <old> <new>` compares two APKs, or two AABs, and lists every difference that is not allowed:
+
+- an entry in one package only;
+- an entry whose bytes differ (assets, resources, native libraries and every other file);
+- a manifest (`AndroidManifest.xml`, or `<module>/manifest/AndroidManifest.xml` in an AAB) or resource table
+  (`resources.arsc`, or `<module>/resources.pb`) that differs once decoded by `aapt2 dump xmltree` or
+  `aapt2 dump resources`;
+- a DEX file whose list of classes, or of the methods those classes define, differs.
+
+Allowed, and never listed: `BUNDLE-METADATA/**`, `BundleConfig.pb`, the JAR signature files (`META-INF/MANIFEST.MF`,
+`META-INF/*.SF`, `*.RSA`, `*.DSA`, `*.EC`), and DEX files whose bytes differ while their lists are equal. The APK
+signing block is not a zip entry, so it is never compared.
+
+It needs `ANDROID_HOME`, and takes `aapt2` from its newest `build-tools`. Exit codes: 0 no difference beyond the allowed
+ones; 1 differences, each on its own `package-diff:` line; 2 it could not check (not a readable zip, no `aapt2`, an
+entry `aapt2` cannot decode, a DEX file it cannot read).
+
+`package-diff.py selftest <apk or aab>` plants changes in copies of a package and checks that a copy of itself
+passes; a changed asset, a changed native library, an added and a removed entry, a DEX with one class fewer, a changed
+manifest and a changed resource table are each listed; changed signature files, a new `BUNDLE-METADATA` entry and DEX
+bytes with equal lists pass; and a truncated copy cannot be checked.

@@ -27,14 +27,16 @@ jobs:
     runs-on: macos-26
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: recursive
+      - name: Check toolchain pins
+        run: python3 .github/scripts/toolchain-check.py check
       - run: ./tools/GHAction/daily_env.sh
       - name: Set daily build
         run: ./tools/GHAction/process_sources.sh
       - name: Upload Source bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: SourceCode
           path: ./output
@@ -45,7 +47,7 @@ jobs:
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
       - name: Get processed code
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: SourceCode
           path: SourceCode
@@ -57,7 +59,7 @@ jobs:
         env:
           CERT_PASSWORD: ${{ secrets.CertPassword }}
       - name: Upload Corona Native
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Native
           path: ./output
@@ -84,7 +86,7 @@ jobs:
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
       - name: Get processed code
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: SourceCode
           path: SourceCode
@@ -99,7 +101,7 @@ jobs:
       - name: Build templates JSON spec
         run: ./tools/GHAction/generate_xcode_jsons.py
       - name: Upload templates
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Templates-${{ matrix.platform }}-${{ matrix.xcode }}-${{ matrix.target }}
           path: ./output
@@ -126,7 +128,7 @@ jobs:
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
       - name: Get processed code
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: SourceCode
           path: SourceCode
@@ -141,7 +143,7 @@ jobs:
       - name: Build templates JSON spec
         run: ./tools/GHAction/generate_xcode_jsons.py
       - name: Upload templates
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Templates-${{ matrix.platform }}-${{ matrix.xcode }}-${{ matrix.target }}
           path: ./output
@@ -169,7 +171,7 @@ jobs:
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
       - name: Get processed code
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: SourceCode
           path: SourceCode
@@ -184,7 +186,7 @@ jobs:
       - name: Build templates JSON spec
         run: ./tools/GHAction/generate_xcode_jsons.py
       - name: Upload templates
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Templates-${{ matrix.platform }}-${{ matrix.xcode }}-${{ matrix.target }}
           path: ./output
@@ -199,8 +201,8 @@ jobs:
     if: (! failure() && ! cancelled())
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
       - name: Collect templates together
         run: |
           mkdir -p output/iostemplate
@@ -211,7 +213,7 @@ jobs:
       - name: Generate template JSON
         run: find Templates-* -name '*_*-SDKs.json' -exec ./tools/GHAction/aggregate_xcode_jsons.py output {} \+
       - name: Upload templates
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Collected-ios-templates
           path: ./output
@@ -221,9 +223,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Get Native
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Native
           path: Native
@@ -237,7 +239,7 @@ jobs:
           mkdir -p output
           mv CoronaCardsAndroidAAR.zip output/
       - name: Upload Corona Cards Android AAR archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: CoronaCards-Android
           path: ./output
@@ -248,7 +250,7 @@ jobs:
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
       - name: Get processed code
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: SourceCode
           path: SourceCode
@@ -263,7 +265,7 @@ jobs:
           mkdir "${WORKSPACE}/output"
           zip -r -y -o "${WORKSPACE}/output"/CoronaCards.framework.zip CoronaCards.framework
       - name: Upload CoronaCards framework archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: CoronaCards-iOS
           path: ./output
@@ -274,7 +276,7 @@ jobs:
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
       - name: Get processed code
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: SourceCode
           path: SourceCode
@@ -292,7 +294,7 @@ jobs:
           mkdir "${WORKSPACE}/output"
           zip -r -y -o "${WORKSPACE}/output"/CoronaCards-angle.zip CoronaCards-angle.framework CoronaCards.framework
       - name: Upload CoronaCards framework archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: CoronaCards-iOS-angle
           path: ./output
@@ -308,7 +310,7 @@ jobs:
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
       - name: Get processed code
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: SourceCode
           path: SourceCode
@@ -318,14 +320,14 @@ jobs:
       - name: Check for macOS min supported version
         run: exit $( echo  $(cat platform/mac/AppDelegate.mm |  perl -ne 'print for /kosVersionCurrent = @"([0-9.]+)"/') ' < '  $(/usr/bin/xcrun --sdk macosx --show-sdk-version)  | bc )
       - name: Get collected templates
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Collected-ios-templates
           path: Collected-ios-templates
       - name: Put collected iOS templates in place
         run: cp -Rv Collected-ios-templates/* platform/resources/
       - name: Get Webtemplate
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Webtemplate
           path: Webtemplate
@@ -333,27 +335,39 @@ jobs:
         run: cp -v Webtemplate/webtemplate.zip platform/resources/
       - run: mkdir docs
       - name: Get Sample Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: coronalabs/samples-coronasdk
+          ref: 41a0c6af3f2c3cb0c836ef1d196af442dba3322e
           path: docs/SampleCode
       - name: Clean-up docs
         run: rm -rf docs/SampleCode/.git docs/SampleCode/.gitignore
       - name: Get Native
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Native
           path: Native
       - name: Put JRE in place
         shell: bash
-        run: |
-          curl -sL https://github.com/coronalabs/binary-data/releases/download/1.0/jre.macos.universal.tgz -o jre.macos.tgz
+        run: .github/scripts/bundle-jdk.sh jre.macos.tgz
       - name: required for appdmg
         run: brew install python-setuptools
       - name: install appdmg
-        run: npm install -g appdmg
+        run: |
+          NODE_PREFIX="$(dirname "$(dirname "$(command -v node)")")"
+          [ -f "$NODE_PREFIX/include/node/node.h" ] || { echo "Node's headers are missing from $NODE_PREFIX/include/node"; exit 1; }
+          # Homebrew's Node links a shared libuv, whose header sits in libuv's own prefix.
+          if [ ! -f "$NODE_PREFIX/include/node/uv.h" ]; then
+            UV_INCLUDE="$(brew --prefix libuv)/include"
+            [ -f "$UV_INCLUDE/uv.h" ] || { echo "libuv's header uv.h is missing from $NODE_PREFIX/include/node and $UV_INCLUDE"; exit 1; }
+            export CPATH="$UV_INCLUDE"
+          fi
+          npm_config_nodedir="$NODE_PREFIX" npm ci --prefix .github/appdmg
+          APPDMG_BIN="$PWD/.github/appdmg/node_modules/.bin"
+          [ -x "$APPDMG_BIN/appdmg" ] || { echo "appdmg is missing from $APPDMG_BIN after npm ci"; exit 1; }
+          echo "$APPDMG_BIN" >> "$GITHUB_PATH"
       - name: install imagemagick
-        run: brew install imagemagick gs || true
+        run: brew install imagemagick || true
       - name: freshen icu4c for node
         run: brew upgrade icu4c || brew install icu4c
       - name: Build DMG
@@ -380,7 +394,7 @@ jobs:
           APPLE_KEY_ID: ${{ secrets.AppleKeyId }}
           APPLE_ISSUER: ${{ secrets.AppleIssuer }}
       - name: Upload macOS Daily build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Simulator-macOS
           path: ./output
@@ -397,7 +411,7 @@ jobs:
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
       - name: Get processed code
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: SourceCode
           path: SourceCode
@@ -405,12 +419,14 @@ jobs:
         run: tar -xzf SourceCode/corona.tgz
       - run: ./tools/GHAction/daily_env.sh
       - name: Get macOS Simulator
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Simulator-macOS
           path: Simulator-macOS
       - name: Package and check an Android APK and an iOS simulator app
-        run: JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME_17_arm64}" ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" python3 .github/scripts/smoke-build.py run Simulator-macOS/*.dmg
+        run: |
+          BUNDLED_JAVA="$(awk '$1 == "temurin-jdk-mac-aarch64" { print $6 }' .github/pins/downloads.txt)"
+          JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME_17_arm64}" ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" python3 .github/scripts/smoke-build.py run --expect-java "$BUNDLED_JAVA" Simulator-macOS/*.dmg
 
   check-notarization:
     runs-on: xcode-27
@@ -442,18 +458,18 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.4.app/Contents/Developer
     steps:
       - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
-      - name: Set up emsdk
-        run: |
-          wget -q --header='Accept:application/octet-stream' https://github.com/coronalabs/emsdk/releases/download/e2.0.34/emsdk.tar.xz -O emsdk.tar.xz
-          tar -xjf emsdk.tar.xz -C ~/
-          xattr -r -d com.apple.quarantine ~/emsdk || true
       - name: Get processed code
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: SourceCode
           path: SourceCode
       - name: Unpack source code
         run: tar -xzf SourceCode/corona.tgz
+      - name: Set up emsdk
+        run: |
+          .github/scripts/fetch-pinned.sh emsdk.tar.xz emsdk.tar.xz
+          tar -xjf emsdk.tar.xz -C ~/
+          xattr -r -d com.apple.quarantine ~/emsdk || true
       - run: ./tools/GHAction/daily_env.sh
       - name: Build webtemplate
         working-directory: ./platform/emscripten/gmake
@@ -465,7 +481,7 @@ jobs:
           mkdir -p output
           cp -v platform/emscripten/webtemplate.zip output
       - name: Upload webtemplate artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Webtemplate
           path: ./output
@@ -479,7 +495,7 @@ jobs:
     runs-on: windows-2022
     steps:
       - name: Get processed code
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: SourceCode
           path: SourceCode
@@ -493,9 +509,10 @@ jobs:
         shell: bash
       - run: mkdir -f docs
       - name: Get Sample Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: coronalabs/samples-coronasdk
+          ref: 41a0c6af3f2c3cb0c836ef1d196af442dba3322e
           path: docs/SampleCode
       - name: Clean-up docs
         run: rm -rf docs/SampleCode/.git docs/SampleCode/.gitignore
@@ -503,7 +520,7 @@ jobs:
       - name: Move docs outside the directory
         run: mv docs ../docs
       - name: Get Webtemplate
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Webtemplate
           path: Webtemplate
@@ -513,9 +530,9 @@ jobs:
       - name: Get NX Template
         shell: bash
         run: |
-          curl -sL https://github.com/coronalabs/binary-data/releases/download/1.0/nxtemplate > platform/resources/nxtemplate
+          .github/scripts/fetch-pinned.sh nxtemplate platform/resources/nxtemplate
       - name: Get Corona Native
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Native
           path: Native
@@ -535,19 +552,28 @@ jobs:
       - name: Put JRE in place
         shell: bash
         run: |
-          curl -sL https://github.com/coronalabs/binary-data/releases/download/1.0/jre.win32.7z -o jre.win32.7z
+          .github/scripts/fetch-pinned.sh jre.win32.7z jre.win32.7z
           7z x jre.win32.7z -o"platform/windows/Bin" -y
       - name: Put redistributables in place
         shell: bash
         run: |
-          curl -sL https://github.com/coronalabs/binary-data/releases/download/1.0/redist.win32.7z -o redist.win32.7z
+          .github/scripts/fetch-pinned.sh redist.win32.7z redist.win32.7z
           7z x redist.win32.7z -o"platform/windows/Bin/redist" -y
-      - name: Install Codesigning Tools
+      - name: Install the .NET runtime for codesigning
         shell: cmd
+        run: choco install dotnet-8.0-runtime --version 8.0.34 --no-progress
+      - name: Get Codesigning Tools
+        shell: bash
         run: |
-          choco install dotnet-8.0-runtime --no-progress
-          nuget install Microsoft.Windows.SDK.BuildTools -Version 10.0.22621.3233 -x
-          nuget install Microsoft.Trusted.Signing.Client -Version 1.0.53 -x
+          mkdir -p nupkgs
+          .github/scripts/fetch-pinned.sh microsoft.windows.sdk.buildtools nupkgs/microsoft.windows.sdk.buildtools.10.0.22621.3233.nupkg
+          .github/scripts/fetch-pinned.sh microsoft.trusted.signing.client nupkgs/microsoft.trusted.signing.client.1.0.53.nupkg
+      - name: Install Windows SDK Build Tools
+        shell: cmd
+        run: nuget install Microsoft.Windows.SDK.BuildTools -Version 10.0.22621.3233 -x -Source "%CD%\nupkgs"
+      - name: Install Trusted Signing Client
+        shell: cmd
+        run: nuget install Microsoft.Trusted.Signing.Client -Version 1.0.53 -x -Source "%CD%\nupkgs"
       - name: Missing VC Components
         shell: powershell
         run: |
@@ -585,7 +611,7 @@ jobs:
           cp -v ./platform/windows/Bin/Corona.SDK.Installer/Corona.msi output/Corona-$BUILD.msi
         shell: bash
       - name: Upload Widnows Corona artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Simulator-Windows
           path: ./output
@@ -604,29 +630,29 @@ jobs:
       - native
       - smoke
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: ./tools/GHAction/daily_env.sh
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Simulator-macOS
           path: Simulator-macOS
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Simulator-Windows
           path: Simulator-Windows
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: CoronaCards-iOS
           path: CoronaCards-iOS
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: CoronaCards-iOS-angle
           path: CoronaCards-iOS-angle
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: CoronaCards-Android
           path: CoronaCards-Android
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Native
           path: Native
@@ -641,7 +667,7 @@ jobs:
           mv CoronaCards-Android/CoronaCardsAndroidAAR.zip artifacts/CoronaCards-Android-${{ env.YEAR }}.${{ env.BUILD }}.zip
           mv Native/AndroidDebugSymbols.zip artifacts/AndroidDebugSymbols-${{ env.YEAR }}.${{ env.BUILD }}.zip
       - name: Create Release
-        uses: softprops/action-gh-release@v2.1.0
+        uses: softprops/action-gh-release@01570a1f39cb168c169c802c3bceb9e93fb10974 # v2.1.0
         with:
           files: artifacts/*
           name: Solar2D ${{ env.YEAR }}.${{ env.BUILD }}
@@ -700,8 +726,8 @@ jobs:
     runs-on: ubuntu-latest
     if: (success() || failure()) && !cancelled() && (!contains(github.ref, 'refs/tags/') || github.repository == 'coronalabs/corona')
     steps:
-      - uses: technote-space/workflow-conclusion-action@v1
-      - uses: actions/checkout@v4
+      - uses: technote-space/workflow-conclusion-action@eaf170fcdb9148aed7b9e01dc916c3018f79cfe4 # v1.3.1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: ./tools/GHAction/daily_env.sh
       - name: notify
         run: |
