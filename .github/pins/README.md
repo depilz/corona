@@ -25,8 +25,11 @@ name kind algorithm hash url version
     itself.
 - `version`: the publisher's version of the file, for people and checks to read.
 
-Lines that start with `#` and blank lines are skipped; Windows line ends are read too. Today every row is a `file` row,
-so the helper fetches all of them.
+Lines that start with `#` and blank lines are skipped; Windows line ends are read too.
+
+The `record` rows are the Android build's toolchain: the Gradle distribution (the wrapper downloads it and checks it
+against `distributionSha256Sum` in `platform/android/gradle/wrapper/gradle-wrapper.properties`), the committed wrapper
+jar, and the Android Gradle Plugin version in `platform/android/build.gradle.kts`. Those files must agree with the rows.
 
 ## The helper
 
@@ -58,7 +61,12 @@ every row of `downloads.txt` is well formed and named once. `PINS_MANIFEST` poin
    changes, so the workflow steps need no edit.
 3. Run `.github/scripts/fetch-pinned.sh selftest`, and fetch the row once with the helper to see it pass.
 
-An action is bumped the same way: write the full commit SHA that the new tag names, with the tag in the trailing
+Gradle is bumped in `platform/android`: take the `-all` checksum from gradle.org's release checksums page, then run
+`./gradlew wrapper --gradle-version <v> --distribution-type all --gradle-distribution-sha256-sum <sum>` twice (the
+second run writes the new version's own jar and scripts). Check the jar against the page's wrapper checksum and write
+both hashes in the `record` rows. The Android Gradle Plugin row follows `build.gradle.kts`.
+
+An action is bumped by its SHA: write the full commit SHA that the new tag names, with the tag in the trailing
 comment.
 
 Where some hashes come from:
