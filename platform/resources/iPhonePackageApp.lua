@@ -626,7 +626,7 @@ local function generateXcprivacy( options )
 
 	local generatedPrivacy = CoronaPListSupport.generateXcprivacy( options.settings, 'iphone')
 	if(  generatedPrivacy and generatedPrivacy ~= "" ) then
-		data, numMatches = string.gsub( data, "{{CUSTOM_XCPRIVACY}}", generatedPrivacy )
+		data, numMatches = string.gsub( data, "{{CUSTOM_XCPRIVACY}}", function() return generatedPrivacy end )
 		assert( numMatches == 1 )
 	end
 
@@ -1150,6 +1150,11 @@ local function packageApp( options )
 		runScript("cp -v " .. quoteString(options.tmpDir .. "/PrivacyInfo.xcprivacy") .. " " .. quoteString(makepath(appBundleFileUnquoted, "PrivacyInfo.xcprivacy")))
 	end
 	
+	--add MetalANGLE.framework's own privacy manifest before the frameworks are signed
+	local errMsg = CoronaPListSupport.addMetalANGLEXcprivacy( appBundleFileUnquoted, not options.signingIdentity )
+	if errMsg then
+		return "ERROR: adding the MetalANGLE privacy manifest failed: "..tostring(errMsg)
+	end
 
 	-- bundle is now ready to be signed (don't sign if we don't have a signingIdentity, e.g. Xcode Simulator)
 	if options.signingIdentity then
