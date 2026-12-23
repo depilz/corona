@@ -1,0 +1,12 @@
+freeChannels=32
+getDuration=500
+getVolume=0
+loadSound.loaded=true
+play.channel=3
+play.completed=true
+play.freeChannels=32
+reserveChannels.freeChannels=32
+reserveChannels.reservedChannels=2
+reserveChannels=2
+reservedChannels=0
+totalChannels=32

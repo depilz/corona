@@ -1,0 +1,1 @@
+-- A selftest case: the stub simulator prints stub.txt instead of running this file.

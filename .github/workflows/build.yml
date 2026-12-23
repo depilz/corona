@@ -489,6 +489,28 @@ jobs:
           echo "Notarization failed"
           exit 1
 
+  smoke:
+    needs: [macOS-Simulator]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: xcode-27
+    steps:
+      - run: CDR="$(basename "$(pwd)")" ; cd .. ; rm -rf "$CDR" ; mkdir -p "$CDR" ; cd "$CDR"
+      - name: Get processed code
+        uses: actions/download-artifact@v4
+        with:
+          name: SourceCode
+          path: SourceCode
+      - name: Unpack source code
+        run: tar -xzf SourceCode/corona.tgz
+      - run: ./tools/GHAction/daily_env.sh
+      - name: Get macOS Simulator
+        uses: actions/download-artifact@v4
+        with:
+          name: Simulator-macOS
+          path: Simulator-macOS
+      - name: Package and check an Android APK and an iOS simulator app
+        run: JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME_17_arm64}" ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" python3 .github/scripts/smoke-build.py run Simulator-macOS/*.dmg
+
   check-notarization:
     runs-on: xcode-27
     steps:
@@ -719,6 +741,7 @@ jobs:
       - CoronaCards-iOS
       - CoronaCards-iOS-angle
       - native
+      - smoke
     steps:
       - uses: actions/checkout@v4
       - run: ./tools/GHAction/daily_env.sh

@@ -1,0 +1,11 @@
+alpha.b=2
+alpha=1
+args=-ApplePersistenceIgnoreState YES -no-console YES -allowLuaExit YES -project main.lua
+env.LC_ALL=C
+env.TZ=UTC
+files=harness.lua,main.lua,stub.txt,suite_env.lua
+fixture.body=golden\n
+fixture.status=200
+missing.status=404
+text=a\nb=c
+zeta=last

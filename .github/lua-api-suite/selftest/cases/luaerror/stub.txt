@@ -1,0 +1,4 @@
+!start
+SUITE CHECK value=1
+SUITE INFO error: main.lua:3: attempt to call a nil value
+!exit 1

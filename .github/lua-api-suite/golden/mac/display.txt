@@ -1,0 +1,4 @@
+display.contentCenterX=160
+display.contentCenterY=240
+display.contentHeight=480
+display.contentWidth=320

@@ -1,0 +1,14 @@
+cancel.fired=false
+cancel.iterationsLeft=4
+cancel.leftInRange=true
+cancel.resume=0
+delay0.fired=1
+iterations0.cancelAt3.fired=3
+iterations5.counts=1,2,3,4,5
+order=delay0,delay10,delay20,delay40
+pause.again=0
+pause.firedWhilePaused=false
+pause.leftInRange=true
+resume.again=0
+resume.fired=true
+resume.leftInRange=true

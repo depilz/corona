@@ -1,0 +1,4 @@
+!start
+SUITE CHECK value=1
+SUITE CHECK value=1
+SUITE DONE
