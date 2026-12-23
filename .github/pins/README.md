@@ -1,8 +1,9 @@
 # Pins
 
-What the release build (`.github/workflows/build.yml`) fetches is pinned: each file is checked against a hash committed
-here before anything uses it, and each action is named by its full commit SHA. A file that changes at its address fails
-the job instead of reaching a release.
+The files the release build (`.github/workflows/build.yml`) downloads by address are pinned: each is checked against a
+hash committed here before anything uses it, the libraries of the engine's own Android build too, and each action is
+named by its full commit SHA. A file that changes at its address fails the job instead of reaching a release. What the
+build fetches without a hash of ours is listed under "Not pinned".
 
 Files:
 
@@ -137,18 +138,28 @@ newest one. The sample code in the installers changes only when someone bumps th
 
 ## Not pinned
 
-Six installs keep no checksum of ours. Their installers fetch what is current or check it their own way:
+Seven installs keep no checksum of ours. Each is checked by its own installer, or not at all:
 
-- `imagemagick` (Homebrew): draws the build number on the DMG background. Homebrew has no real version pin.
-- `python-setuptools` (Homebrew): kept for npm's native module builds. Homebrew has no real version pin.
-- `icu4c` (Homebrew): kept current for Homebrew's Node after the other installs. Homebrew has no real version pin.
-- The Visual Studio MFC component: Visual Studio's own installer fetches it from Microsoft.
+- `imagemagick` (Homebrew): draws the build number on the DMG background.
+- `python-setuptools` (Homebrew): kept for npm's native module builds.
+- `icu4c` (Homebrew): kept current for Homebrew's Node after the other installs. Homebrew has no real version pin for
+  these three; it checks each package against the sha256 in its own formula.
+- The Visual Studio MFC component: Visual Studio's own installer fetches it from Microsoft, and any check is that
+  installer's.
 - The .NET 8 runtime from Chocolatey, at exact version 8.0.34, which the Windows signing tool runs on: the version is
-  fixed, the bytes are whatever Chocolatey's package fetches.
-- The Android NDK that the Android Gradle Plugin fetches: Google's installer checks it against Google's own list.
+  fixed, and Chocolatey checks Microsoft's installer against the SHA-512 written in its own package.
+- The Android NDK and CMake 3.22.1, two installs that the Android Gradle Plugin fetches from Google for the engine's
+  native libraries: Google's installer checks them against Google's own list.
 
-This is accepted: if one of those publishers were compromised, this build would not notice. Everything else the release
-build fetches is pinned.
+Two more fetches are not in the manifest:
+
+- The SDL2 port (`version_24`, from GitHub) of the HTML5 build: the pinned Emscripten SDK fetches it and checks it
+  against a hash of its own.
+- The Android Gradle Plugin and the libraries that the smoke job's test app resolves: nobody checks them, because the
+  app template carries no verification file. They are never shipped.
+
+If one of these publishers were compromised, this build would not notice, except for the SDL2 port, whose hash is
+inside the pinned SDK.
 
 Ghostscript (`gs`) is no longer installed: no script calls it. Whether ImageMagick needs it is untested until a runner
 builds the DMG; to put it back, add `gs` to the `brew install imagemagick` line.
@@ -166,6 +177,6 @@ of the following has run on a GitHub runner yet; each stays untested until the r
 - the Windows steps: `nxtemplate`, `jre.win32.7z`, `redist.win32.7z`, the NuGet packages installed from a local folder,
   the .NET runtime at 8.0.34, and each install in its own step;
 - the Android jobs on the runner: Gradle 8.14.9 fetched and checked by the wrapper, dependency verification on the
-  runner's first build, and the NDK that the Android Gradle Plugin fetches there;
+  runner's first build, and the NDK and CMake that the Android Gradle Plugin fetches there;
 - the smoke job with `--expect-java`;
 - ImageMagick without Ghostscript (see above).
