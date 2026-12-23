@@ -63,8 +63,7 @@ find_row() {
 	printf '%s\n' "$found"
 }
 
-# Print the hex digest of file $2 under algorithm $1 (sha256 or sha512). The file goes on stdin, so no tool
-# escapes its name in the output.
+# Hex digest of $2 under $1; the file goes on stdin so no tool escapes its name.
 digest() {
 	local bits="${1#sha}" out
 	if command -v "sha${bits}sum" >/dev/null 2>&1; then

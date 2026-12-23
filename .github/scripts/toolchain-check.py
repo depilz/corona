@@ -49,8 +49,7 @@ TEMPLATE_TASKS = ("exportCoronaAppTemplate", "exportToNativeAppTemplate")
 # Gradle's folders for build output and caches; never part of the source tree.
 SKIPPED_DIRS = {"build", ".gradle", ".cxx", ".idea"}
 
-# The only curl or wget lines a workflow may carry: build notices posted to chat services. Each entry is the
-# target as the line writes it; the Discord webhook's address is the DISCORD_WEBHOOK_BUILDS secret.
+# The only curl/wget lines allowed: build notices posted to chat services (Discord's address is a secret).
 CHAT_POSTS = (
     "https://maker.ifttt.com/trigger/",
     "https://slack.com/api/chat.postMessage",
@@ -345,8 +344,7 @@ def run_check(root):
 
 
 def broken(source, base, name, path, old, new, marker, place=None):
-    """Run the check on a copy with one change; return the result and the file:line the failure must name,
-    the line of place (default: the changed file) that holds marker."""
+    """Check a copy with one edit; return the result and the file:line the failure must name."""
     root = copy_inputs(source, base, name)
     edit(root, path, old, new)
     return run_check(root), line_of(root, place or path, marker)

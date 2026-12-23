@@ -306,8 +306,7 @@ def cds_archives(home):
 
 
 def check_java(layout, expected, checks):
-    """The bundled home is the expected universal Java. AGP reads all of `jlink --version`'s stdout as a version,
-    and a CDS archive of the other architecture adds a warning line there."""
+    """The bundled home is the expected universal Java; a foreign-arch CDS archive breaks AGP's read of `jlink --version`."""
     home = os.path.join(layout, ENGINE_JAVA_HOME)
     versions = java_release_versions(home)
     checks.record("java version", expected in versions,
