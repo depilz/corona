@@ -635,6 +635,11 @@ local function mergeEngineAccessedAPITypes( xcprivacy )
 		return xcprivacy
 	end
 
+	-- a single entry written without its list is read as a list of one
+	if appTypes and appTypes.NSPrivacyAccessedAPIType ~= nil then
+		appTypes = { appTypes }
+	end
+
 	local mergedTypes = asList(appTypes)
 	local indexByType = {}
 	for i, entry in ipairs(mergedTypes) do
