@@ -39,6 +39,10 @@
 #import "CoronaLuaObjC.h"
 #include <sys/xattr.h> // Extended attributes (for iCloud backups, etc)
 
+#ifdef Rtt_IPHONE_ENV
+    #import <Security/Security.h>
+#endif
+
 // #include <AudioToolbox/AudioServices.h>
 
 #include <string.h>
@@ -1089,6 +1093,95 @@ ApplePlatform::DeletePreferences( const char* categoryName, const char** keyName
     // We've successfully deleted the given preferences.
     return OperationResult::kSucceeded;
 }
+
+// ----------------------------------------------------------------------------
+
+#ifdef Rtt_IPHONE_ENV
+
+// Secure items are generic passwords: service "<bundle id>.securestore", account = the item's name, never synchronized.
+static NSMutableDictionary*
+CreateSecureItemQuery( const char* name )
+{
+    NSString* bundleId = [[NSBundle mainBundle] bundleIdentifier] ?: @"";
+    return [NSMutableDictionary dictionaryWithDictionary:@{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: [bundleId stringByAppendingString:@".securestore"],
+        (__bridge id)kSecAttrAccount: [NSString stringWithUTF8String:name],
+        (__bridge id)kSecAttrSynchronizable: (__bridge id)kCFBooleanFalse,
+    }];
+}
+
+// The message holds the Keychain's status number, never the item's value.
+static OperationResult
+CreateSecureItemFailure( OSStatus status )
+{
+    std::string message( "keychain error " );
+    message += std::to_string( (long)status );
+    return OperationResult::FailedWith( message.c_str() );
+}
+
+OperationResult
+ApplePlatform::SetSecureItem( const char* name, const std::string& value, bool movesToNewDevice ) const
+{
+    NSDictionary* attributes = @{
+        (__bridge id)kSecValueData: [NSData dataWithBytes:value.data() length:value.size()],
+        (__bridge id)kSecAttrAccessible: movesToNewDevice
+            ? (__bridge id)kSecAttrAccessibleAfterFirstUnlock
+            : (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+    };
+    NSMutableDictionary* query = CreateSecureItemQuery( name );
+
+    // Update an existing item, its accessibility included; add it when there is none.
+    OSStatus status = SecItemUpdate( (__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attributes );
+    if ( errSecItemNotFound == status )
+    {
+        [query addEntriesFromDictionary:attributes];
+        status = SecItemAdd( (__bridge CFDictionaryRef)query, NULL );
+    }
+    return ( errSecSuccess == status ) ? OperationResult::kSucceeded : CreateSecureItemFailure( status );
+}
+
+OperationResult
+ApplePlatform::GetSecureItem( const char* name, std::string& outValue, bool& outFound ) const
+{
+    NSMutableDictionary* query = CreateSecureItemQuery( name );
+    query[(__bridge id)kSecReturnData] = (__bridge id)kCFBooleanTrue;
+    query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
+
+    CFTypeRef data = NULL;
+    OSStatus status = SecItemCopyMatching( (__bridge CFDictionaryRef)query, &data );
+    if ( errSecItemNotFound == status )
+    {
+        outFound = false;
+        return OperationResult::kSucceeded;
+    }
+    if ( errSecSuccess != status )
+    {
+        return CreateSecureItemFailure( status );
+    }
+
+    outFound = true;
+    outValue.clear();
+    if ( data )
+    {
+        outValue.assign( (const char*)CFDataGetBytePtr( (CFDataRef)data ), (size_t)CFDataGetLength( (CFDataRef)data ) );
+        CFRelease( data );
+    }
+    return OperationResult::kSucceeded;
+}
+
+OperationResult
+ApplePlatform::DeleteSecureItem( const char* name ) const
+{
+    OSStatus status = SecItemDelete( (__bridge CFDictionaryRef)CreateSecureItemQuery( name ) );
+    if ( errSecSuccess == status || errSecItemNotFound == status )
+    {
+        return OperationResult::kSucceeded;
+    }
+    return CreateSecureItemFailure( status );
+}
+
+#endif // Rtt_IPHONE_ENV
 
 // ----------------------------------------------------------------------------
     
