@@ -2044,16 +2044,26 @@ ApplePlatform::SetSynciCloud( NSString* filepath, bool value, NSString** errorst
         return false;
     }
     
-    // Our notion of the boolean is backwards compared to Apple.
-    // Apple is 'DoNotBackup=true'
-    bool donotbackup = ! value;
-    
-    int result = setxattr( [filepath fileSystemRepresentation], "com.apple.MobileBackup", &donotbackup, sizeof(donotbackup), 0, 0);
-    if ( 0 != result && nil != errorstr )
+    // iOS honours NSURLIsExcludedFromBackupKey, not the com.apple.MobileBackup attribute older versions wrote.
+    // Excluding sets only the flag; including also removes the old attribute, so neither one excludes the item.
+    NSError* error = nil;
+    if ( ! [[NSURL fileURLWithPath:filepath] setResourceValue:[NSNumber numberWithBool:! value] forKey:NSURLIsExcludedFromBackupKey error:&error] )
     {
-        *errorstr = [NSString stringWithFormat:@"errno %d: %s", errno, strerror(errno)];
+        if ( nil != errorstr )
+        {
+            *errorstr = [error localizedDescription];
+        }
+        return false;
     }
-    return ( 0 == result );
+    if ( value && 0 != removexattr( [filepath fileSystemRepresentation], "com.apple.MobileBackup", 0 ) && ENOATTR != errno )
+    {
+        if ( nil != errorstr )
+        {
+            *errorstr = [NSString stringWithFormat:@"errno %d: %s", errno, strerror(errno)];
+        }
+        return false;
+    }
+    return true;
 }
 
 
@@ -2065,31 +2075,39 @@ ApplePlatform::GetSynciCloud( NSString* filepath, bool& value, NSString** errors
         return false;
     }
     
-    bool donotbackup;
-    
-    ssize_t result = getxattr( [filepath fileSystemRepresentation], "com.apple.MobileBackup", &donotbackup, sizeof(donotbackup), 0, 0);
-    if ( result <= 0 )
+    NSNumber* excluded = nil;
+    NSError* error = nil;
+    if ( ! [[NSURL fileURLWithPath:filepath] getResourceValue:&excluded forKey:NSURLIsExcludedFromBackupKey error:&error] )
     {
-        // Special case for 'Attribute not found'
-        // This means no attributes have been set at all.
-        // Instead of passing an error, just pretend it is 'DoNotBackup=true'
-        if ( ENOATTR == errno )
+        if ( nil != errorstr )
         {
-            result = sizeof(donotbackup);
-            donotbackup = false;
-            errno = 0;
+            *errorstr = [error localizedDescription];
         }
-        else if ( nil != errorstr )
+        return false;
+    }
+    if ( [excluded boolValue] )
+    {
+        value = false;
+        return true;
+    }
+    
+    // Not excluded by the flag: fall back to the attribute older versions wrote. No attribute means backed up.
+    bool donotbackup = false;
+    ssize_t result = getxattr( [filepath fileSystemRepresentation], "com.apple.MobileBackup", &donotbackup, sizeof(donotbackup), 0, 0);
+    if ( result < 0 && ENOATTR != errno )
+    {
+        if ( nil != errorstr )
         {
             *errorstr = [NSString stringWithFormat:@"errno %d: %s", errno, strerror(errno)];
         }
+        return false;
     }
     
     // Our notion of the boolean is backwards compared to Apple.
     // Apple is 'DoNotBackup=true'
     value = ! donotbackup;
     
-    return (result > 0);
+    return true;
 }
 
 
@@ -2180,18 +2198,19 @@ ApplePlatform::GetSync( lua_State* L ) const
         lua_getfield( L, paramindex, "key");
         if ( lua_isstring( L, -1 ) && 0 == strcmp( "iCloudBackup", lua_tostring( L, -1) ) )
         {
-            bool value;
+            bool value = false;
             lua_pop( L, 1 ); // pop iCloudBackup
             NSString* nsfilepath = [NSString stringWithExternalString:fullpath.GetString()];
             NSString* errorstr = nil;
             bool retflag = GetSynciCloud( nsfilepath, value, &errorstr );
-            lua_pushboolean( L, value );
             if ( ! retflag )
             {
+                lua_pushnil( L );
                 lua_pushstring( L, [errorstr UTF8String] );
             }
             else
             {
+                lua_pushboolean( L, value );
                 lua_pushnil( L );
             }
             numret = 2;
