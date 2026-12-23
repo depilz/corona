@@ -671,6 +671,66 @@ function CoronaPListSupport.generateXcprivacy( settings, platform )
 	return ret
 end
 
+-- MetalANGLE.framework's own privacy manifest: the required-reason APIs the framework itself calls.
+-- platform/iphone/enterprise/MetalANGLE-PrivacyInfo.xcprivacy holds the same text for Native builds.
+local metalANGLEXcprivacy = [[
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
+]]
+
+-- Writes MetalANGLE.framework's privacy manifest into an app bundle that embeds the framework; does nothing
+-- when it doesn't. Call it before the frameworks are signed. Without a signing identity nothing signs the
+-- framework later, so it is re-signed ad hoc when the new file broke the template's signature.
+-- Returns an error message or nil on success
+function CoronaPListSupport.addMetalANGLEXcprivacy( appBundleDir, withoutSigningIdentity )
+	local lfs = require("lfs")
+	local frameworkDir = appBundleDir .. "/Frameworks/MetalANGLE.framework"
+	if lfs.attributes(frameworkDir, "mode") ~= "directory" then
+		return nil
+	end
+
+	local outFile, errMsg = io.open(frameworkDir .. "/PrivacyInfo.xcprivacy", "wb")
+	if not outFile then
+		return errMsg
+	end
+	local written, writeErr = outFile:write(metalANGLEXcprivacy)
+	local closed, closeErr = outFile:close()
+	if not written or not closed then
+		return writeErr or closeErr
+	end
+
+	if withoutSigningIdentity and os.execute("/usr/bin/codesign --verify " .. quoteString(frameworkDir) .. " 2>/dev/null") ~= 0 then
+		if os.execute("/usr/bin/codesign --force --sign - --timestamp=none " .. quoteString(frameworkDir)) ~= 0 then
+			return "ad hoc signing " .. frameworkDir .. " failed"
+		end
+	end
+
+	return nil
+end
+
 function CoronaPListSupport.generateEntitlements( settings, platform, provisionProfile )
 	local platformSettings = settings[platform]
 	local includeProvisioning = false
