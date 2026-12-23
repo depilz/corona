@@ -17,6 +17,11 @@ Commands:
                     suspended, and Lua frames running again on return.
     lifecycle --judge SCENARIO LOG
                     judge a saved log (scenario 8: its screenshot, with its log beside it); needs no device.
+    link <template folder> ...
+                    relink each built iOS template (a folder holding template.app and libtemplate/libtemplate.a)
+                    with the tree's own tools/buildsys-ios/libtemplate Builder.lua and Defaults.lua and no
+                    plugins, as the packager does for an app with a plugin; an -angle output must load no GLKit
+                    and have no undefined GLK symbol, a normal output must still load GLKit.
     selftest        check the runner against a stub simulator and the judge against made-up logs (selftest/);
                     needs no Simulator.
 
@@ -24,7 +29,7 @@ Output: one line per result, then a summary line.
 
 Exit: 0 every result passed; 1 one failed (or a selftest expectation was wrong); 2 cannot check (no binary,
 a binary outside an .app, a failed copy or signature of the .app, a failed simctl step, a log that cannot be
-judged).
+judged, a template folder that cannot be relinked).
 """
 
 import argparse
@@ -67,6 +72,7 @@ def run_tool(command, message):
         raise CheckError(f"{message}: {e}")
     if done.returncode != 0:
         raise CheckError(f"{message}: {(done.stderr or done.stdout).strip()}")
+    return done.stdout
 
 
 def app_of(binary):
@@ -701,6 +707,90 @@ def run_lifecycle(template, scenarios, runtime=RUNTIME, device_type=DEVICE_TYPE,
     return lifecycle_exit(outcomes)
 
 
+# ---------------------------------------------------------------- link: what a packaged iOS app loads
+
+LIBTEMPLATE_DIR = os.path.join(REPO, "tools", "buildsys-ios", "libtemplate")
+LUA = os.path.join(REPO, "bin", "mac", "lua")
+# Relinks the app as the packager's buildExe does when the app has a plugin: Builder with a .build folder that
+# holds only libtemplate, so no plugin adds a framework.
+LINK_LUA = """
+local app = os.getenv("LINK_APP")
+local builder = require "Builder"
+local status = builder:build{ dstDir = app, dstName = "template", dstPath = app .. "/template",
+    librarySearchPaths = { app .. "/.build/libtemplate" }, pluginsDir = app .. "/.build",
+    tmpDir = os.getenv("LINK_TMP"), sdkType = os.getenv("LINK_SDK") }
+os.exit(status == 0 and 0 or 1)
+"""
+GLK_SYMBOL = re.compile(r"(^|[_$])GLK")
+
+
+def loads_glkit(load_commands):
+    return any("/GLKit.framework/" in line for line in load_commands.splitlines())
+
+
+def judge_link(angle, load_commands, undefined):
+    """The results for one relinked executable, from its `otool -L` and `nm -u` output."""
+    glkit = loads_glkit(load_commands)
+    if not angle:
+        return [(PASS if glkit else FAIL, "loads GLKit" if glkit else "does not load GLKit")]
+    glk = [s for s in undefined.split() if GLK_SYMBOL.search(s)]
+    return [(FAIL if glkit else PASS, "loads GLKit" if glkit else "does not load GLKit"),
+            (FAIL if glk else PASS, f"undefined GLK symbols: {', '.join(glk)}" if glk else "no undefined GLK symbol")]
+
+
+def relink(folder, work, lua):
+    """Copy the folder's template.app into work, relink it; return (is -angle, SDK, the relinked executable)."""
+    app, library = os.path.join(folder, "template.app"), os.path.join(folder, "libtemplate", "libtemplate.a")
+    for path in (os.path.join(app, "template"), library):
+        if not os.path.isfile(path):
+            raise CheckError(f"not a built template folder (no {os.path.relpath(path, folder)}): {folder}")
+    sdk = run_tool(["plutil", "-extract", "DTPlatformName", "raw", os.path.join(app, "Info.plist")],
+                   f"cannot read the SDK of {app}").strip()
+    angle = "/MetalANGLE.framework/" in run_tool(["xcrun", "otool", "-L", os.path.join(app, "template")],
+                                                  f"cannot read {app}")
+    copy = os.path.join(work, "template.app")
+    shutil.copytree(app, copy, symlinks=True)
+    os.makedirs(os.path.join(copy, ".build", "libtemplate"))
+    shutil.copy(library, os.path.join(copy, ".build", "libtemplate"))
+    os.makedirs(os.path.join(work, "tmp"))
+    lua_dirs = (LIBTEMPLATE_DIR, os.path.join(REPO, "platform", "resources"))
+    lua_path = ";".join(os.path.join(d, "?.lua") for d in lua_dirs)
+    env = dict(os.environ, LINK_APP=copy, LINK_TMP=os.path.join(work, "tmp"), LINK_SDK=sdk, LUA_PATH=lua_path,
+               LUA_CPATH=os.path.join(os.path.dirname(LUA), "?.so"))
+    try:
+        done = subprocess.run([lua, "-e", LINK_LUA], capture_output=True, text=True, env=env)
+    except OSError as e:
+        raise CheckError(f"cannot run Builder.lua: {e}")
+    if done.returncode != 0:
+        raise CheckError(f"Builder.lua failed on {folder}: {(done.stderr or done.stdout).strip()}")
+    return angle, sdk, os.path.join(copy, "template")
+
+
+def run_link(folders, lua=LUA):
+    """Relink each template folder and judge what the output loads; return the exit code."""
+    outcomes = []
+    for folder in folders:
+        work = tempfile.mkdtemp(prefix="rendering-checks-")
+        try:
+            angle, sdk, exe = relink(folder, work, lua)
+            results = judge_link(angle, run_tool(["xcrun", "otool", "-L", exe], "cannot read the relinked app"),
+                                 run_tool(["xcrun", "nm", "-u", exe], "cannot read the relinked app"))
+        except CheckError as e:
+            print(f"rendering-checks link: {UNKNOWN} {folder}: cannot check: {e}", flush=True)
+            outcomes.append(UNKNOWN)
+            continue
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        variant = f"{'-angle' if angle else 'normal'} {sdk}"
+        for status, text in results:
+            print(f"rendering-checks link: {status} {variant} {folder}: {text}", flush=True)
+        outcomes.append(scenario_outcome(results))
+    print(f"rendering-checks link: {outcomes.count(PASS)} of {len(outcomes)} templates passed", flush=True)
+    if FAIL in outcomes:
+        return 1
+    return 2 if UNKNOWN in outcomes else 0
+
+
 # ---------------------------------------------------------------- selftest
 
 SELFTEST_DIR = os.path.join(CHECKS_DIR, "selftest")
@@ -961,6 +1051,43 @@ def check_screenshot_judge(work):
              outcome("no-log", scene, None) == UNKNOWN)]
 
 
+def check_link_judge():
+    angle = "\t@rpath/MetalANGLE.framework/MetalANGLE (compatibility version 0.0.0)\n"
+    glkit = "\t/System/Library/Frameworks/GLKit.framework/GLKit (compatibility version 1.0.0)\n"
+    glk = "_glClear\n_OBJC_CLASS_$_GLKView\n"
+
+    def outcome(*args):
+        return scenario_outcome(judge_link(*args))
+
+    return [("an -angle output with no GLKit and no GLK symbol passes", outcome(True, angle, "_glClear\n") == PASS),
+            ("an -angle output that loads GLKit fails", outcome(True, angle + glkit, "_glClear\n") == FAIL),
+            ("an -angle output with an undefined GLK symbol fails", outcome(True, angle, glk) == FAIL),
+            ("a normal output that loads GLKit passes", outcome(False, glkit, glk) == PASS),
+            ("a normal output that lost GLKit fails", outcome(False, "", glk) == FAIL)]
+
+
+def check_link_cannot_check(work):
+    folder = os.path.join(work, "template-folder")
+    app = os.path.join(folder, "template.app")
+    os.makedirs(os.path.join(folder, "libtemplate"))
+    os.makedirs(app)
+    shutil.copy("/usr/bin/true", os.path.join(app, "template"))
+    run_tool(["plutil", "-create", "xml1", os.path.join(app, "Info.plist")], "cannot make the template folder")
+    run_tool(["plutil", "-insert", "DTPlatformName", "-string", "iphonesimulator", os.path.join(app, "Info.plist")],
+             "cannot make the template folder")
+
+    def code(lua):
+        return "cannot check" if run_link([folder], lua) == 2 else "checked"
+
+    checks = [("a template folder with no libtemplate.a cannot check", code("/usr/bin/false") == "cannot check")]
+    with open(os.path.join(folder, "libtemplate", "libtemplate.a"), "w"):
+        pass
+    checks.append(("a failed relink cannot check", code("/usr/bin/false") == "cannot check"))
+    checks.append(("a relink that cannot start cannot check",
+                   code(os.path.join(work, "missing", "lua")) == "cannot check"))
+    return checks
+
+
 def selftest():
     if sys.platform != "darwin":
         print("rendering-checks selftest: untested by this suite (the Simulator copy runs on macOS only)")
@@ -970,7 +1097,8 @@ def selftest():
         app = stub_app(work)
         binary = os.path.join(app, "Contents", "MacOS", "Stub")
         results = (check_modes(work, binary) + check_copy(work, binary, app) + check_link_to_binary(work, binary)
-                   + check_cannot_check(work, binary, app) + check_judge(work))
+                   + check_cannot_check(work, binary, app) + check_judge(work) + check_link_judge()
+                   + check_link_cannot_check(work))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     failures = 0
@@ -1023,6 +1151,8 @@ def main(argv):
     lifecycle.add_argument("--logs", help="folder for the probe logs (default: a new temporary folder)")
     lifecycle.add_argument("--judge", nargs=2, metavar=("SCENARIO", "LOG"),
                            help="judge a saved probe log (scenario 8: its screenshot, with its log beside it)")
+    link = commands.add_parser("link")
+    link.add_argument("templates", nargs="+", help="built template folders (template.app and libtemplate/)")
     commands.add_parser("selftest")
     args = parser.parse_args(argv)
     for signum in (signal.SIGTERM, signal.SIGHUP):
@@ -1031,6 +1161,8 @@ def main(argv):
         return selftest()
     if args.command == "lifecycle":
         return lifecycle_command(args)
+    if args.command == "link":
+        return run_link([os.path.abspath(t) for t in args.templates])
     return run_capture(os.path.abspath(args.simulator), args.passes, args.background)
 
 

@@ -67,3 +67,21 @@ and run under it in a second one. A launch straight into the background cannot b
 `--judge` reads a saved log with no device (scenario 8: its screenshot, with the log of the same name beside it). A
 scenario the log cannot settle (a step missing, no Lua report, no closing totals because the log is cut or the app
 died, an alert that never came up) reads `UNKNOWN` and exits 2, never a pass.
+
+## link
+
+```
+python3 .github/scripts/rendering-checks.py link <template folder> ...
+```
+
+Checks which frameworks a packaged iOS app loads. When an app has at least one plugin, the packager links its
+executable again from the template's `libtemplate.a`, with `Builder.lua` and the framework list in `Defaults.lua`.
+For each template folder (as `platform/iphone/build_templates.sh` lays it out: `template.app` and
+`libtemplate/libtemplate.a`), the check copies `template.app`, relinks it with this tree's own
+`tools/buildsys-ios/libtemplate` files and `bin/mac/lua`, with no plugin, and reads the result with `otool -L` and
+`nm -u`. It tells `-angle` from normal by whether the template's own executable loads MetalANGLE, and the SDK from
+its `Info.plist`.
+
+An `-angle` output must not load GLKit and must have no undefined `GLK` symbol; a normal output must still load
+GLKit. A successful link proves nothing alone: the link allows undefined symbols. Run it on the four templates:
+normal and `-angle`, device and simulator. It needs Xcode (`DEVELOPER_DIR` picks one) and no signing.
