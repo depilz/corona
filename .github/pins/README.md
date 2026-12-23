@@ -1,0 +1,95 @@
+# Pins
+
+What the release build (`.github/workflows/build.yml`) fetches is pinned: each file is checked against a hash committed
+here before anything uses it, and each action is named by its full commit SHA. A file that changes at its address fails
+the job instead of reaching a release.
+
+Files:
+
+- `downloads.txt`: the manifest, one row per pinned item.
+- `../scripts/fetch-pinned.sh`: the helper that downloads a `file` row and checks it.
+
+## The manifest
+
+One row per line, six fields separated by spaces:
+
+```
+name kind algorithm hash url version
+```
+
+- `name`: unique in the file. The helper and the workflow steps refer to a row by it.
+- `kind`:
+  - `file`: the helper downloads it. `algorithm` is `sha256` or `sha512`, `hash` is hex, `url` is where it comes from.
+  - `record`: the helper never downloads it. The row only records a value that another file must agree with: a version
+    alone (`-` in the fields it does not use), or the hash and address of a file another tool downloads and checks
+    itself.
+- `version`: the publisher's version of the file, for people and checks to read.
+
+Lines that start with `#` and blank lines are skipped; Windows line ends are read too. Today every row is a `file` row,
+so the helper fetches all of them.
+
+## The helper
+
+```
+.github/scripts/fetch-pinned.sh <name> <destination>
+.github/scripts/fetch-pinned.sh selftest
+```
+
+It downloads the row's `url` with `curl -fL` and retries to a temporary file beside `<destination>`, checks its hash
+(`sha256sum`/`sha512sum`, else `shasum -a`), and only then moves it onto `<destination>`. On any failure the temporary
+file is removed and `<destination>` is left as it was. Two runs at once each use their own temporary file.
+
+Exit codes:
+
+- 0: the file is in place and matched its hash;
+- 1: the hash did not match; `expected` and `actual` are printed;
+- 2: it could not fetch: bad usage, a name missing from the manifest or listed twice (named), a `record` row, a
+  malformed row, no hash tool, no destination folder;
+- 3: the download failed (an HTTP error, no network, an incomplete transfer).
+
+`selftest` runs every case above against a scratch manifest of `file://` addresses, with no network, and checks that
+every row of `downloads.txt` is well formed and named once. `PINS_MANIFEST` points the helper at another manifest.
+
+## Bumping a pin
+
+1. Download the new file once and compare it with the checksum its publisher gives. Where there is none, say so in the
+   comment above the row.
+2. Write its hash (`shasum -a 256 <file>`), address and version in the row. Keep the name unless the file's purpose
+   changes, so the workflow steps need no edit.
+3. Run `.github/scripts/fetch-pinned.sh selftest`, and fetch the row once with the helper to see it pass.
+
+An action is bumped the same way: write the full commit SHA that the new tag names, with the tag in the trailing
+comment.
+
+Where some hashes come from:
+
+- `emsdk.tar.xz`: its publisher gives no checksum. The hash was computed from an older copy of the same size
+  (238481477 bytes; the release file has not changed since 2021). The first fetch on a runner confirms it.
+- `jre.win32.7z` and `redist.win32.7z`: no checksum is published. Each was downloaded once and its hash computed. The
+  Java inside `jre.win32.7z` is JetBrains Runtime 17.0.6 (its `release` file). `redist.win32.7z` holds Microsoft's
+  Visual C++ runtime DLLs.
+- The two NuGet packages: nuget.org publishes SHA-512 only, in base64. The manifest holds it in hex:
+  `echo <base64> | base64 -d | xxd -p -c 64`.
+
+## Sample code
+
+The installers carry `coronalabs/samples-coronasdk` checked out at a fixed commit (`ref:` in the workflow), not its
+newest one. The sample code in the installers changes only when someone bumps that commit.
+
+## Not pinned
+
+Six installs keep no checksum of ours. Their installers fetch what is current or check it their own way:
+
+- `imagemagick` (Homebrew): draws the build number on the DMG background. Homebrew has no real version pin.
+- `python-setuptools` (Homebrew): kept for npm's native module builds. Homebrew has no real version pin.
+- `icu4c` (Homebrew): kept current for Homebrew's Node after the other installs. Homebrew has no real version pin.
+- The Visual Studio MFC component: Visual Studio's own installer fetches it from Microsoft.
+- The .NET 8 runtime from Chocolatey, at exact version 8.0.34, which the Windows signing tool runs on: the version is
+  fixed, the bytes are whatever Chocolatey's package fetches.
+- The Android NDK that the Android Gradle Plugin fetches: Google's installer checks it against Google's own list.
+
+This is accepted: if one of those publishers were compromised, this build would not notice. Everything else the release
+build fetches is pinned.
+
+Ghostscript (`gs`) is no longer installed: no script calls it. Whether ImageMagick needs it is untested until a runner
+builds the DMG; to put it back, add `gs` to the `brew install imagemagick` line.
