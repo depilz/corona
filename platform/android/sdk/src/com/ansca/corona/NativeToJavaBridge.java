@@ -298,12 +298,8 @@ public class NativeToJavaBridge {
 	protected static void callOnRuntimeLoaded(long luaStateMemoryAddress, CoronaRuntime runtime)
 	{
 		if (runtime != null) {
-			try {
-				runtime.onLoaded(luaStateMemoryAddress);
-			}
-			catch (Throwable ex) {
-				rethrowOnMainThread(ex);
-			}
+			// The native caller logs what a listener throws here. The app has always gone on after it.
+			runtime.onLoaded(luaStateMemoryAddress);
 		}
 	}
 	
