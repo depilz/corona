@@ -129,3 +129,20 @@ build fetches is pinned.
 
 Ghostscript (`gs`) is no longer installed: no script calls it. Whether ImageMagick needs it is untested until a runner
 builds the DMG; to put it back, add `gs` to the `brew install imagemagick` line.
+
+## Untested on a runner
+
+The scripts here were run on a Mac, and the workflow steps were run outside GitHub Actions where they could be. None
+of the following has run on a GitHub runner yet; each stays untested until the release workflow runs there once:
+
+- every edit of `build.yml` and `public-text-selftest.yml`: the action SHAs, the steps that fetch through the helper,
+  the `emsdk` step's new place after the source is unpacked, and the `toolchain-check.py` step of the source-code job;
+- the first fetch of `emsdk.tar.xz`, which confirms its hash;
+- the macOS Java step (`bundle-jdk.sh` on the runner's own `lipo`) and the DMG built with it;
+- appdmg from its lockfile on the runner's Node;
+- the Windows steps: `nxtemplate`, `jre.win32.7z`, `redist.win32.7z`, the NuGet packages installed from a local folder,
+  the .NET runtime at 8.0.34, and each install in its own step;
+- the Android jobs on the runner: Gradle 8.14.9 fetched and checked by the wrapper, dependency verification on the
+  runner's first build, and the NDK that the Android Gradle Plugin fetches there;
+- the smoke job with `--expect-java`;
+- ImageMagick without Ghostscript (see above).
