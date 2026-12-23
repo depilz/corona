@@ -13,6 +13,7 @@
 #import "CoronaRuntime.h"
 #import "CoronaViewPluginContext.h"
 #include "Rtt_MetalAngleTypes.h"
+#include "Rtt_Runtime.h"
 
 // ----------------------------------------------------------------------------
 
@@ -95,6 +96,37 @@
 
 	view.context = self.context;
 	view.drawableDepthFormat = Rtt_DrawableDepth24;
+}
+
+// GLKit unpauses the display link when the view appears, and MetalANGLE once it has appeared, even while the
+// runtime is suspended or the app is in the background. Never unpause here: resuming the runtime does that.
+- (void)pauseIfRuntimeSuspended
+{
+	Rtt::Runtime *runtime = ((CoronaView *)self.view).runtime;
+
+	if ( runtime && runtime->IsSuspended() )
+	{
+		self.paused = YES;
+	}
+}
+
+- (void)viewWillAppear:(BOOL)animated
+{
+	[super viewWillAppear:animated];
+	self.isCoronaViewShown = YES;
+	[self pauseIfRuntimeSuspended];
+}
+
+- (void)viewWillDisappear:(BOOL)animated
+{
+	self.isCoronaViewShown = NO;
+	[super viewWillDisappear:animated];
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+	[super viewDidAppear:animated];
+	[self pauseIfRuntimeSuspended];
 }
 
 #if Rtt_DEBUG_VIEWCONTROLLER
