@@ -20,7 +20,8 @@ The variable is read by the collector itself. That way it covers every build tha
 including Android builds run through Gradle.
 
 - **Unset:** no hashing, no deleting, no extra output. The collector works as before.
-- **Set, but the file cannot be read or parsed, or its `format` is not `1`:** the build fails.
+- **Set, but the file cannot be read or parsed, its `format` is not `1`, its `plugins` is not an
+  object, or the engine build cannot hash archives:** the build fails.
 
 ## The lock file, format 1
 
@@ -59,7 +60,8 @@ For each plugin a build asks for:
    earlier build.
 2. As soon as a source delivers the archive, it hashes the file. When the lock has a hash for
    that platform and the file differs from it, the collector deletes the file and stops the whole
-   collection. It tries no other source and no fallback platform.
+   collection. It tries no other source and no fallback platform. An archive it must hash but
+   cannot read is deleted and stops the collection the same way.
 3. With `"strict": true` it also stops when:
    - a gathered archive has no hash in the lock for its platform, or the plugin has no entry at
      all;
@@ -80,9 +82,12 @@ The collector prints a line that starts with:
 error: plugin lock:
 ```
 
-followed by the plugin (`<publisherId>/<plugin name>`) and the platform. For a refused archive it
-also gives the expected and the actual sha256 and the `Caches` folder of the plugin storage that
-holds downloaded copies.
+followed by the plugin (`<publisherId>/<plugin name>`) and the platform. For an archive that does
+not match, it also gives the expected and the actual sha256; for one it cannot read, the read error.
 
-- If the lock is right and the cached copy is old, delete that `Caches` folder and build again.
-- If the archive changed on purpose, record the new sha256 in the lock.
+- When the lock has a hash for the archive, the line also names the `Caches` folder of the plugin
+  storage that holds downloaded copies. If the lock is right and the cached copy is old, delete
+  that folder and build again. If the archive changed on purpose, record the new sha256 in the
+  lock.
+- When the lock is strict and has no hash for the archive, the line ends with a hint to add the
+  archive's sha256 to the lock, if the archive is right.

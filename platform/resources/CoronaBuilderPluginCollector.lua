@@ -669,7 +669,11 @@ local function verifyArchive(archive, plugin, pluginTable, pluginPlatform, param
     if not actual then
         return lockStop(key .. ": cannot hash " .. archive .. ": " .. tostring(err))
     end
-    return lockStop(key .. ": expected sha256 " .. tostring(expected or "none, the lock is strict") .. ", got " .. actual
+    if expected == nil then
+        return lockStop(key .. ": expected sha256 none, the lock is strict, got " .. actual
+            .. ". If the archive is right, add its sha256 to the lock")
+    end
+    return lockStop(key .. ": expected sha256 " .. expected .. ", got " .. actual
         .. ". If the lock is right, delete " .. pathJoin(params.pluginStorage, "Caches") .. " and build again")
 end
 

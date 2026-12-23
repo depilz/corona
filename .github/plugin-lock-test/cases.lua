@@ -197,7 +197,12 @@ test("unlisted dependency: refused when strict, accepted when not", function(cas
     local good = storageArchive(case, "iphone", "good", { [dep] = P })
     local depHash = makeArchive(case.storage .. "/" .. P .. "/" .. dep .. "/iphone/data.tgz", "dependency")
     writeLock(case, true, { [P .. "/" .. A] = { sha256 = { iphone = good } } })
-    refused(collect(case, sample(P, A)), P .. "/" .. dep .. " (iphone)", "none, the lock is strict", "got " .. depHash)
+    local result = collect(case, sample(P, A))
+    refused(result, P .. "/" .. dep .. " (iphone)", "none, the lock is strict", "got " .. depHash)
+    local hint = ". If the archive is right, add its sha256 to the lock"
+    result = tostring(result)
+    check(result:sub(-#hint) == hint, "refusal does not end with '" .. hint .. "': " .. result)
+    check(not result:find("Caches", 1, true), "refusal names the Caches folder: " .. result)
     check(not exists(case.dst .. "/" .. dep .. "/data.tgz"), "refused dependency left in place")
     writeLock(case, false, { [P .. "/" .. A] = { sha256 = { iphone = good } } })
     passed(collect(case, sample(P, A)))
