@@ -4015,7 +4015,7 @@ NativeToJavaBridge::RequestNearestAddressFromCoordinates( lua_State *L )
 		if (mid)
 		{
 			bridge.getEnv()->CallStaticVoidMethod(bridge.getClass(), mid, fCoronaRuntime, (jlong)(uintptr_t)L);
-			HandleJavaException();
+			HandleJavaExceptionUsing(L);
 		}
 	}
 }
@@ -4032,7 +4032,7 @@ NativeToJavaBridge::RequestLocationAsync( lua_State *L)
 		if (mid)
 		{
 			bridge.getEnv()->CallStaticVoidMethod(bridge.getClass(), mid, fCoronaRuntime, (jlong)(uintptr_t)L);
-			HandleJavaException();
+			HandleJavaExceptionUsing(L);
 		}
 	}
 }

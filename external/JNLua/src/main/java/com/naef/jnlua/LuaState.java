@@ -137,8 +137,8 @@ public class LuaState {
 
 	/**
 	 * The <code>lua_State</code> pointer on the JNI side for the running
-	 * coroutine. This field is modified exclusively on the JNI side and must
-	 * not be touched on the Java side.
+	 * coroutine. On the Java side, this field is modified exclusively by
+	 * {@link #setThread(long)}.
 	 */
 	private long luaThread;
 
@@ -373,6 +373,39 @@ public class LuaState {
 	 */
 	public final synchronized boolean isOpen() {
 		return isOpenInternal();
+	}
+
+	/**
+	 * Sets the Lua thread (the main one or a coroutine) whose stack this Lua
+	 * state operates on. Calls nest, so the caller must restore the returned
+	 * thread when done, also when an exception is thrown.
+	 * 
+	 * <p>
+	 * The method may be invoked on a closed Lua state.
+	 * </p>
+	 * 
+	 * @param luaThread
+	 *            the <code>lua_State</code> pointer of a thread of this Lua
+	 *            state
+	 * @return the <code>lua_State</code> pointer of the previous thread
+	 */
+	public synchronized long setThread(long luaThread) {
+		long previousThread = this.luaThread;
+		this.luaThread = luaThread;
+		return previousThread;
+	}
+
+	/**
+	 * Returns the existing instance for the specified <code>lua_State</code>,
+	 * which may be the main thread or a coroutine. The instance may be
+	 * operating on another thread. See {@link #setThread(long)}.
+	 * 
+	 * @param luaState
+	 *            the <code>lua_State</code> pointer
+	 * @return the instance, or <code>null</code> if there is none
+	 */
+	public static LuaState getExisting(long luaState) {
+		return lua_getjavastate(luaState);
 	}
 
 	// -- Life cycle
@@ -2132,6 +2165,8 @@ public class LuaState {
 	private static native String lua_version();
 
 	private native void lua_newstate(int apiversion, long luaState);
+
+	private static native LuaState lua_getjavastate(long luaState);
 
 	private native void lua_close(boolean ownState);
 
