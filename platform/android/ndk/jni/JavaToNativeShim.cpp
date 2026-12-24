@@ -551,6 +551,13 @@ Java_com_ansca_corona_JavaToNativeShim_nativeMemoryWarningEvent(JNIEnv * env, jc
 }
 
 JNIEXPORT void JNICALL
+Java_com_ansca_corona_JavaToNativeShim_nativeConfigurationChangedEvent(
+	JNIEnv * env, jclass cd, jlong bridgeAddress, jboolean isDarkMode, jstring localeId, jdouble fontScale)
+{
+	JavaToNativeBridgeFromMemoryAddress(bridgeAddress)->ConfigurationChangedEvent(env, isDarkMode, localeId, fontScale);
+}
+
+JNIEXPORT void JNICALL
 Java_com_ansca_corona_JavaToNativeShim_nativePopupClosedEvent(JNIEnv * env, jclass cd, jlong bridgeAddress, jstring popupName, jboolean wasCanceled )
 {
 	JavaToNativeBridgeFromMemoryAddress(bridgeAddress)->PopupClosedEvent(env, popupName, wasCanceled);
