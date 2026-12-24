@@ -172,6 +172,7 @@ typedef struct MatchState {
   const char *src_end;  /* end (`\0') of source string */
   lua_State *L;
   int level;  /* total number of captures (finished or unfinished) */
+  int depth;  /* calls to `match' still allowed */
   struct {
     const char *init;
     ptrdiff_t len;
@@ -275,6 +276,19 @@ static int singlematch (int c, const char *p, const char *ep) {
 }
 
 
+/*
+** Maximum number of repeat signs (`*', `+', `-', `?') that a match can go
+** through, because each one keeps a call to `match' in the C stack. Lua 5.2
+** has a limit like this one; the number is our own.
+*/
+#if !defined(LUA_MAXREPEATS)
+#define LUA_MAXREPEATS	2000
+#endif
+
+/* the first call to `match' needs a level too */
+#define MAXMATCHDEPTH	(LUA_MAXREPEATS + 1)
+
+
 static const char *match (MatchState *ms, const char *s, const char *p);
 
 
@@ -334,7 +348,10 @@ static const char *start_capture (MatchState *ms, const char *s,
   ms->capture[level].init = s;
   ms->capture[level].len = what;
   ms->level = level+1;
-  if ((res=match(ms, s, p)) == NULL)  /* match failed? */
+  ms->depth++;  /* captures do not count */
+  res = match(ms, s, p);
+  ms->depth--;
+  if (res == NULL)  /* match failed? */
     ms->level--;  /* undo capture */
   return res;
 }
@@ -345,7 +362,10 @@ static const char *end_capture (MatchState *ms, const char *s,
   int l = capture_to_close(ms);
   const char *res;
   ms->capture[l].len = s - ms->capture[l].init;  /* close capture */
-  if ((res = match(ms, s, p)) == NULL)  /* match failed? */
+  ms->depth++;  /* captures do not count */
+  res = match(ms, s, p);
+  ms->depth--;
+  if (res == NULL)  /* match failed? */
     ms->capture[l].len = CAP_UNFINISHED;  /* undo capture */
   return res;
 }
@@ -362,7 +382,7 @@ static const char *match_capture (MatchState *ms, const char *s, int l) {
 }
 
 
-static const char *match (MatchState *ms, const char *s, const char *p) {
+static const char *domatch (MatchState *ms, const char *s, const char *p) {
   init: /* using goto's to optimize tail recursion */
   switch (*p) {
     case '(': {  /* start capture */
@@ -440,6 +460,16 @@ static const char *match (MatchState *ms, const char *s, const char *p) {
 }
 
 
+static const char *match (MatchState *ms, const char *s, const char *p) {
+  const char *res;
+  if (ms->depth-- == 0)
+    luaL_error(ms->L, "pattern too complex");
+  res = domatch(ms, s, p);
+  ms->depth++;
+  return res;
+}
+
+
 
 static const char *lmemfind (const char *s1, size_t l1,
                                const char *s2, size_t l2) {
@@ -514,6 +544,7 @@ static int str_find_aux (lua_State *L, int find) {
     int anchor = (*p == '^') ? (p++, 1) : 0;
     const char *s1=s+init;
     ms.L = L;
+    ms.depth = MAXMATCHDEPTH;
     ms.src_init = s;
     ms.src_end = s+l1;
     do {
@@ -552,6 +583,7 @@ static int gmatch_aux (lua_State *L) {
   const char *p = lua_tostring(L, lua_upvalueindex(2));
   const char *src;
   ms.L = L;
+  ms.depth = MAXMATCHDEPTH;
   ms.src_init = s;
   ms.src_end = s+ls;
   for (src = s + (size_t)lua_tointeger(L, lua_upvalueindex(3));
@@ -656,6 +688,7 @@ static int str_gsub (lua_State *L) {
                       "string/function/table expected");
   luaL_buffinit(L, &b);
   ms.L = L;
+  ms.depth = MAXMATCHDEPTH;
   ms.src_init = src;
   ms.src_end = src+srcl;
   while (n < max_s) {
