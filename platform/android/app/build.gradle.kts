@@ -72,8 +72,11 @@ fun execCaptured(configure: ExecSpec.() -> Unit): ExecOutput = providers.exec {
     isIgnoreExitValue = true
 }
 
-fun logStandardError(output: ExecOutput) {
-    output.standardError.asText.get().takeIf { it.isNotEmpty() }?.let { logger.error(it.trimEnd()) }
+// asText decodes with the JVM's default charset; build.settings output is read as UTF-8 whatever that charset is.
+fun ExecOutput.StandardStreamContent.utf8(): String = String(asBytes.get(), Charsets.UTF_8)
+
+fun logStandardError(text: String) {
+    text.takeIf { it.isNotEmpty() }?.let { logger.error(it.trimEnd()) }
 }
 
 // Shows the command's output in the build log like Gradle's default exec streams (stdout as plain output, stderr as an
@@ -81,7 +84,7 @@ fun logStandardError(output: ExecOutput) {
 fun execLogged(configure: ExecSpec.() -> Unit) {
     val output = execCaptured(configure)
     output.standardOutput.asText.get().takeIf { it.isNotEmpty() }?.let { logger.quiet(it.trimEnd()) }
-    logStandardError(output)
+    logStandardError(output.standardError.asText.get())
     output.result.get().assertNormalExitValue()
 }
 
@@ -145,12 +148,12 @@ val parsedBuildProperties: JsonObject = run {
                     """.trimIndent()
         )
     }
-    val settingsJson = output.standardOutput.asText.get()
+    val settingsJson = output.standardOutput.utf8()
+    val settingsErrors = output.standardError.utf8()
     if (output.result.get().exitValue != 0) {
-        val streams = settingsJson + output.standardError.asText.get()
-        throw InvalidUserDataException("Build.settings file could not be parsed: ${streams.replace(luaCmd, "")}")
+        throw InvalidUserDataException("Build.settings file could not be parsed: ${(settingsJson + settingsErrors).replace(luaCmd, "")}")
     }
-    logStandardError(output)
+    logStandardError(settingsErrors)
     val parsedBuildSettingsFile = Parser.default().parse(StringBuilder(settingsJson)) as? JsonObject
     return@run JsonObject(mapOf("buildSettings" to parsedBuildSettingsFile, "packageName" to coronaAppPackage, "targetedAppStore" to coronaTargetStore))
 }
@@ -446,8 +449,6 @@ androidComponents.onVariants { variant ->
     val isRelease = (baseName == "release")
     val generatedAssetsDir = "$buildDirectory/generated/corona_assets/$baseName"
     val compiledLuaArchive = "$buildDirectory/intermediates/compiled_lua_archive/$baseName/resource.car"
-    // fix assets not been merge when lua file changed
-    val luaArchiveInMergedAssets = "$buildDirectory/intermediates/assets/$baseName/resource.car"
 
     val compileLuaTask = tasks.create("compileLua$baseNameCapitalized") {
         description = "If required, compiles Lua and archives it into resource.car"
@@ -566,7 +567,6 @@ androidComponents.onVariants { variant ->
 
         doFirst {
             delete(generatedAssetsDir)
-            delete(luaArchiveInMergedAssets)
             mkdir(generatedAssetsDir)
 
             if (!file(coronaSrcDir).isDirectory) {
