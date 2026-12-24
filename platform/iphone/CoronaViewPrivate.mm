@@ -824,6 +824,24 @@ CoronaViewListenerAdapter( lua_State *L )
 	[Rtt_EAGLContext setCurrentContext:openGlContext];
 }
 
+- (void)exitWithoutTeardown
+{
+	Rtt_EAGLContext *context = self.context;
+	Rtt_EAGLContext *openGlContext = [Rtt_EAGLContext currentContext];
+
+	if ( openGlContext != context )
+	{
+		[Rtt_EAGLContext setCurrentContext:context];
+	}
+
+	_runtime->ExitWithoutTeardown();
+
+	// iOS ends the process without flushing C files, and lua_close() is not there to close those of Lua's io library.
+	fflush( NULL );
+
+	[Rtt_EAGLContext setCurrentContext:openGlContext];
+}
+
 - (id)sendEvent:(NSDictionary *)event
 {
 	using namespace Rtt;

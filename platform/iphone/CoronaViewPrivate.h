@@ -77,6 +77,9 @@ class IPhonePlatformBase;
 
 - (void)terminate;
 
+// Instead of terminate, when the process is about to end: only sends applicationExit and stops audio.
+- (void)exitWithoutTeardown;
+
 #ifdef Rtt_ORIENTATION
 - (void)didOrientationChange:(id)sender;
 - (void)notifyRuntimeAboutOrientationChange:(UIInterfaceOrientation)toInterfaceOrientation;

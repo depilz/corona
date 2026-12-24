@@ -246,6 +246,12 @@ class Runtime : public MCallback,
 	protected:
 		void OnSystemEvent( SystemEvent::Type t );
 		void OnInternalSystemEvent( SystemEvent::Type t );
+		void ShutDownAudio();
+
+	public:
+		// For a process about to end: sends applicationExit and stops audio, then ignores every later frame and event.
+		// Deletes nothing and leaves the Lua state open, so no Lua finalizer runs.
+		void ExitWithoutTeardown();
 
 	public:
 		// Pauses run loop. If already suspended, then no-op.
@@ -392,6 +398,8 @@ class Runtime : public MCallback,
 		int fDownloadablePluginsCount;
 		const MRuntimeDelegate *fDelegate;
 		mutable bool fShowingTrialMessages;
+		bool fIsExiting;
+		bool fIsHalted;
 
 	private:
 		friend class LoadMainTask;
