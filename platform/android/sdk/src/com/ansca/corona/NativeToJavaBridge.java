@@ -1458,6 +1458,11 @@ public class NativeToJavaBridge {
 		}
 
 		// Get the horizontal alignment type.
+		// The engine sends the two "physical" words when "left" and "right" must not follow the text's direction.
+		boolean isPhysical = "physicalLeft".equals(alignment) || "physicalRight".equals(alignment);
+		if (isPhysical) {
+			alignment = "physicalRight".equals(alignment) ? "right" : "left";
+		}
 		com.ansca.corona.graphics.HorizontalAlignment horizontalAlignment;
 		horizontalAlignment = com.ansca.corona.graphics.HorizontalAlignment.fromCoronaStringId(alignment);
 		if (horizontalAlignment == null) {
@@ -1472,6 +1477,7 @@ public class NativeToJavaBridge {
 		textRenderer.getFontSettings().setIsBold(isBold);
 		textRenderer.setText(text);
 		textRenderer.setHorizontalAlignment(horizontalAlignment);
+		textRenderer.setHorizontalAlignmentPhysical(isPhysical);
 		textRenderer.setWrapWidth(wrapWidth);
 		textRenderer.setClipWidth(clipWidth);
 		textRenderer.setClipHeight(clipHeight);
