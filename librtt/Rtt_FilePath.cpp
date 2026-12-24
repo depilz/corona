@@ -43,7 +43,8 @@ FilePath::CreateAndPush(
 int
 FilePath::Finalizer( lua_State *L )
 {
-	Self **ud = (Self **)luaL_checkudata( L, 1, Self::kMetatableName );
+	static bool sDidLog = false;
+	Self **ud = (Self **)Lua::UserdataToFinalize( L, Self::kMetatableName, sDidLog );
 	if ( ud )
 	{
 		Rtt_DELETE( *ud );

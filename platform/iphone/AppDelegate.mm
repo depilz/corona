@@ -1082,7 +1082,15 @@ SetLaunchArgs( UIApplication *application, NSDictionary *launchOptions, Rtt::Run
 		// fCoronaDelegate is in the fCoronaDelegatesArray so it was released there
 		fCoronaDelegate = nil;
 		
-		[view terminate];
+		id skipLuaClose = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CoronaSkipLuaCloseOnExit"];
+		if ( skipLuaClose == (id)kCFBooleanTrue )
+		{
+			[view exitWithoutTeardown];
+		}
+		else
+		{
+			[view terminate];
+		}
 
 //		Rtt_DELETE( runtime );
 //		runtime = NULL;

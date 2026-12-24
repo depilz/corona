@@ -75,6 +75,8 @@ PlatformModalInteraction::DidDismiss( AddPropertiesCallback callback, void * use
 
 		if ( L )
 		{
+			LuaErrorScope scope( L, "DispatchEvent" );
+
 			lua_rawgeti( L, LUA_REGISTRYINDEX, GetListenerRef() );
 			int t = lua_type( L, -1 );
 			int numArgs = 1;

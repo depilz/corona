@@ -22,6 +22,11 @@ Rtt_EXPORT_BEGIN
 
 Rtt_EXPORT_END
 
+// Device apps end in a crash that carries the Lua error when nothing catches it. Everything else prints it and exits.
+#if ( defined( Rtt_ANDROID_ENV ) || defined( Rtt_IPHONE_ENV ) || defined( Rtt_TVOS_ENV ) ) && ! defined( Rtt_AUTHORING_SIMULATOR )
+	#define Rtt_LUA_ERROR_ABORTS
+#endif
+
 // ----------------------------------------------------------------------------
 
 namespace Rtt
@@ -93,6 +98,9 @@ class Lua
 		//! it doesn't generate a lua error when it fails.
 		static void* ToUserdata( lua_State* L, int ud, const char *tname );
 		static void* CheckUserdata( lua_State* L, int index, const char metatableName[] );
+		//! For a __gc metamethod, which must not raise: the userdata block at index 1, or NULL if it is not
+		//! of the given type. Logs the first mismatch and sets didLog, a static of the caller.
+		static void* UserdataToFinalize( lua_State* L, const char metatableName[], bool& didLog );
 
 	public:
 		static void RegisterModuleLoader( lua_State *L, const char *name, lua_CFunction loader, int nupvalues = 0 );
@@ -117,6 +125,9 @@ class Lua
 		static int DoCall( lua_State* L, int narg, int nresults );
 		static int DoBuffer( lua_State *L, lua_CFunction loader, lua_CFunction pushargs );
 		static int DoFile( lua_State *L, const char* file, int narg, bool clear, String *errorMesg = NULL );
+
+		// A full collect in protected mode: an error raised by a finalizer is logged.
+		static void CollectProtected( lua_State *L );
 
 	public:
 		static int PushModule( lua_State *L, const char *name );
@@ -162,6 +173,37 @@ class LuaStackGuard
 		lua_State *fL;
 		int fTop;
 		const char *fLabel;
+};
+
+// ----------------------------------------------------------------------------
+
+// Surrounds a frame or the delivery of an event. In device apps, an error raised inside it that nothing would catch is
+// logged with the step's name and a Lua traceback before it ends the app. Elsewhere it does nothing.
+class LuaErrorScope
+{
+	Rtt_CLASS_NO_COPIES( LuaErrorScope )
+	Rtt_CLASS_NO_DYNAMIC_ALLOCATION
+
+	public:
+#if defined( Rtt_LUA_ERROR_ABORTS )
+		// 'numConsumed' is how many values at the top of the stack the code inside pops: the handler goes below them.
+		// Otherwise it takes one slot at the top, so read stack indexes after this. L can be NULL.
+		LuaErrorScope( lua_State *L, const char *step, int numConsumed = 0 );
+		~LuaErrorScope();
+
+		void SetStep( const char *step );
+
+	private:
+		lua_State *fL;
+		ptrdiff_t fHandlerSlot;
+		const char *fPreviousStep;
+		bool fIsStepOwner;
+#else
+		LuaErrorScope( lua_State *, const char *, int = 0 ) {}
+		~LuaErrorScope() {}
+
+		void SetStep( const char * ) {}
+#endif
 };
 
 // ----------------------------------------------------------------------------

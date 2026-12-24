@@ -60,10 +60,14 @@
 
 #include "CoronaLibrary.h"
 
+#if defined( Rtt_ANDROID_ENV )
+	#include <android/log.h>
+#endif
+
 Rtt_EXPORT_BEGIN
 	#define lua_c
 
-	#ifdef Rtt_DEBUGGER
+	#if defined( Rtt_DEBUGGER ) || defined( Rtt_LUA_ERROR_ABORTS )
 		#include "ldo.h"
 	#endif
 
@@ -212,12 +216,153 @@ LuaContext::Alloc(void *ud, void *ptr, size_t osize, size_t nsize)
 	}
 }
 
+#if defined( Rtt_LUA_ERROR_ABORTS )
+
+static const size_t kMaxErrorLength = 4000;
+
+static const char *sStep = NULL;
+
+// The error that ends the app. Once sFatalStep is set, sFatalError holds the first one and stays as it is.
+static char sFatalError[kMaxErrorLength];
+static const char *sFatalStep = NULL;
+
+// Never uses the Lua allocator: lua_tostring() on a number does, and could raise again.
+static void
+CopyErrorMessage( lua_State *L, int index, char *outText, size_t size )
+{
+	switch ( lua_type( L, index ) )
+	{
+		case LUA_TSTRING:
+			snprintf( outText, size, "%s", lua_tostring( L, index ) );
+			break;
+		case LUA_TNUMBER:
+			snprintf( outText, size, LUA_NUMBER_FMT, lua_tonumber( L, index ) );
+			break;
+		default:
+			snprintf( outText, size, "(error object is a %s value)", luaL_typename( L, index ) );
+			break;
+	}
+}
+
+void
+LuaContext::AbortWithLuaError( const char *where, const char *text )
+{
+	static char sLog[kMaxErrorLength];
+	snprintf( sLog, sizeof( sLog ), "Unprotected Lua error%s%s: %s",
+		( where ? " in " : "" ), ( where ? where : "" ), ( text ? text : "(no message)" ) );
+
+#if defined( Rtt_ANDROID_ENV )
+	// Only a FATAL line reaches the crash report, and the printf-style calls cut the text at 1023 bytes.
+	__android_log_write( ANDROID_LOG_FATAL, "Corona", sLog );
+#else
+	// The system log cuts an entry at about 1000 characters, so each line is its own entry.
+	for ( const char *line = strtok( sLog, "\n" ); line; line = strtok( NULL, "\n" ) )
+	{
+		Rtt_LogException( "%s", line );
+	}
+#endif
+
+	abort();
+}
+
+static void
+AppendTraceback( lua_State *L, char *text, size_t size )
+{
+	lua_pushliteral( L, "debug" );
+	lua_rawget( L, LUA_GLOBALSINDEX );
+	if ( ! lua_istable( L, -1 ) )
+	{
+		return;
+	}
+
+	lua_pushliteral( L, "traceback" );
+	lua_rawget( L, -2 );
+	lua_pushliteral( L, "" );
+	lua_pushinteger( L, 2 ); // skip traceback and the handler
+	if ( 0 == lua_pcall( L, 2, 1, 0 ) && LUA_TSTRING == lua_type( L, -1 ) )
+	{
+		size_t length = strlen( text );
+		snprintf( text + length, size - length, "%s", lua_tostring( L, -1 ) );
+	}
+}
+
+static int
+AbortOnUncaughtError( lua_State *L )
+{
+	if ( L->errorJmp )
+	{
+		return 1; // lua_load() passes this handler on, and its caller gets the error.
+	}
+
+	L->errfunc = 0; // An error raised in here goes to the panic function.
+	CopyErrorMessage( L, 1, sFatalError, sizeof( sFatalError ) );
+	sFatalStep = sStep;
+
+	lua_gc( L, LUA_GCSTOP, 0 ); // The error may come from a finalizer, and others may raise too.
+	AppendTraceback( L, sFatalError, sizeof( sFatalError ) );
+
+	LuaContext::AbortWithLuaError( sFatalStep, sFatalError );
+	return 0;
+}
+
+LuaErrorScope::LuaErrorScope( lua_State *L, const char *step, int numConsumed )
+:	fL( L ),
+	fHandlerSlot( 0 ),
+	fPreviousStep( sStep ),
+	fIsStepOwner( L && ! L->errorJmp ) // A caught error can jump over the destructor, which would leave a stale step.
+{
+	SetStep( step );
+
+	if ( L && ! L->errorJmp && 0 == L->errfunc )
+	{
+		Lua::PushCachedFunction( L, & AbortOnUncaughtError ); // allocates once only: an allocation can run a finalizer that raises
+		lua_insert( L, -1 - numConsumed );
+		fHandlerSlot = savestack( L, L->top - 1 - numConsumed );
+		L->errfunc = fHandlerSlot;
+	}
+}
+
+LuaErrorScope::~LuaErrorScope()
+{
+	if ( fHandlerSlot )
+	{
+		fL->errfunc = 0;
+
+		// The code inside may have emptied the stack, so the slot can hold something else or be gone.
+		int index = (int)( restorestack( fL, fHandlerSlot ) - fL->base ) + 1;
+		if ( index > 0 && index <= lua_gettop( fL ) && & AbortOnUncaughtError == lua_tocfunction( fL, index ) )
+		{
+			lua_remove( fL, index );
+		}
+	}
+
+	SetStep( fPreviousStep );
+}
+
+void
+LuaErrorScope::SetStep( const char *step )
+{
+	if ( fIsStepOwner )
+	{
+		sStep = step;
+	}
+}
+
+#endif // Rtt_LUA_ERROR_ABORTS
+
 int
 LuaContext::Panic( ::lua_State* L )
 {
 	Rtt_TRACE( ( "PANIC: unprotected error in call to Lua API (%s)\n", lua_tostring(L, -1) ) );
 #if defined( Rtt_DEBUG )
 	LuaContext::stackdump(L);
+#endif
+#if defined( Rtt_LUA_ERROR_ABORTS )
+	if ( ! sFatalStep )
+	{
+		CopyErrorMessage( L, -1, sFatalError, sizeof( sFatalError ) );
+	}
+	AbortWithLuaError( sFatalStep, sFatalError );
 #endif
 	Rtt_ASSERT_NOT_REACHED( );
 
@@ -973,7 +1118,7 @@ LuaContext::DoCall( lua_State* L, int narg, int nresults )
 			Rtt_LogException("Lua Runtime Error: lua_pcall failed with status: %d, error message is: %s\n", status, lua_tostring( L, -1) );
 		}
 		
-		lua_gc(L, LUA_GCCOLLECT, 0);
+		Lua::CollectProtected( L );
 
 #ifndef Rtt_AUTHORING_SIMULATOR
 		// Trigger the unhandledError mechanism
@@ -1316,7 +1461,7 @@ void
 LuaContext::Collect()
 {
 	Rtt_TRACE( ( "Lua is currently using %d KB", lua_gc( fL, LUA_GCCOUNT, 0 ) ) );
-	lua_gc( fL, LUA_GCCOLLECT, 0 );
+	Lua::CollectProtected( fL );
 }
 
 int

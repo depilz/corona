@@ -150,6 +150,8 @@ PlatformNotifier::CallListener( const char * eventName, VirtualEvent & e )
 		Rtt_ASSERT( L );
 		if ( L )
 		{
+			LuaErrorScope scope( L, "DispatchEvent" );
+
 			lua_rawgeti( L, LUA_REGISTRYINDEX, fListenerRef );
 
 			int t = lua_type( L, -1 );

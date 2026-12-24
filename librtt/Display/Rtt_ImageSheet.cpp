@@ -115,7 +115,8 @@ ImageSheet::ToUserdata( lua_State *L, int index )
 int
 ImageSheet::Finalizer( lua_State *L )
 {
-	ImageSheetUserdata **ud = (ImageSheetUserdata **)luaL_checkudata( L, 1, Self::kMetatableName );
+	static bool sDidLog = false;
+	ImageSheetUserdata **ud = (ImageSheetUserdata **)Lua::UserdataToFinalize( L, Self::kMetatableName, sDidLog );
 	if ( ud )
 	{
 		Rtt_DELETE( *ud );

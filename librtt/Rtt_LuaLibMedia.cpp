@@ -44,7 +44,8 @@ static const char kEventSound[] = "media.EventSound";
 static int
 gcEventSound( lua_State *L )
 {
-	PlatformEventSound ** pSoundID = (PlatformEventSound **)luaL_checkudata( L, 1, kEventSound );
+	static bool sDidLog = false;
+	PlatformEventSound ** pSoundID = (PlatformEventSound **)Lua::UserdataToFinalize( L, kEventSound, sDidLog );
 	if ( pSoundID )
 	{
 		const MPlatform& platform = LuaContext::GetRuntime( L )->Platform();
@@ -693,7 +694,8 @@ static const char kAudioRecorder[] = "media.AudioRecorder";
 static int
 gcAudioRecorder( lua_State * L )
 {
-	PlatformAudioRecorder ** pRecorder = (PlatformAudioRecorder **)luaL_checkudata( L, 1, kAudioRecorder );
+	static bool sDidLog = false;
+	PlatformAudioRecorder ** pRecorder = (PlatformAudioRecorder **)Lua::UserdataToFinalize( L, kAudioRecorder, sDidLog );
 	if ( pRecorder )
 	{
 		Rtt_DELETE( *pRecorder );

@@ -48,8 +48,12 @@ static const char kNativeFont[] = "native.Font";
 static int
 gcFontWrapper( lua_State *L )
 {
-	PlatformFont *p = LuaLibNative::ToFont( L, 1 );
-	Rtt_DELETE( p );
+	static bool sDidLog = false;
+	PlatformFont **p = (PlatformFont **)Lua::UserdataToFinalize( L, kNativeFont, sDidLog );
+	if ( p )
+	{
+		Rtt_DELETE( *p );
+	}
 
 	return 0;
 }
@@ -955,6 +959,8 @@ LuaLibNative::IsFont( lua_State *L, int index )
 void
 LuaLibNative::AlertComplete( LuaResource& resource, S32 buttonIndex, bool cancelled )
 {
+	LuaErrorScope scope( resource.L(), "DispatchEvent" );
+
 	CompletionEvent e;
 	int nargs = resource.PushListenerAndEvent( e );
 	if ( nargs > 0 )
@@ -1017,6 +1023,8 @@ LuaLibNative::AlertComplete( LuaResource& resource, S32 buttonIndex, bool cancel
 void
 LuaLibNative::PopupClosed( LuaResource& resource, const char *popupName, bool wasCanceled )
 {
+	LuaErrorScope scope( resource.L(), "DispatchEvent" );
+
 	PopupClosedEvent e(popupName, wasCanceled);
 	int nargs = resource.PushListenerAndEvent( e );
 	if ( nargs > 0 )

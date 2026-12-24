@@ -206,9 +206,12 @@ LuaProxyConstant::__index( lua_State *L )
 int
 LuaProxyConstant::__gcMeta( lua_State *L )
 {
-	LuaProxyConstant* p = GetProxy( L, 1 );
-
-	Rtt_DELETE( p );
+	static bool sDidLog = false;
+	LuaProxyConstant** p = (LuaProxyConstant**)Lua::UserdataToFinalize( L, kProxyKey, sDidLog );
+	if ( p )
+	{
+		Rtt_DELETE( *p );
+	}
 
 	return 0;
 }
@@ -348,13 +351,6 @@ LuaProxy::GetProxy( lua_State *L, int index )
 
 
 	return result;
-}
-
-LuaProxy*
-LuaProxy::GetProxyMeta( lua_State *L, int index )
-{
-	LuaProxy** p = (LuaProxy**)luaL_checkudata( L, index, kProxyKey );
-	return ( p ? *p : NULL );
 }
 
 MLuaProxyable*
@@ -619,10 +615,12 @@ int
 LuaProxy::__gcMeta( lua_State *L )
 {
 // Rtt_TRACE( ( "__gcMeta( %x )\n", lua_topointer( L, 1 ) ) );
-	LuaProxy* p = GetProxyMeta( L, 1 );
+	static bool sDidLog = false;
+	LuaProxy** ud = (LuaProxy**)Lua::UserdataToFinalize( L, kProxyKey, sDidLog );
 
-	if ( Rtt_VERIFY( p ) )
+	if ( ud && Rtt_VERIFY( *ud ) )
 	{
+		LuaProxy* p = *ud;
 		p->Release();
 		Rtt_DELETE( p );
 	}

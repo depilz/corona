@@ -111,7 +111,8 @@ LuaUserdataProxy::NewIndex( lua_State *L )
 int
 LuaUserdataProxy::GC( lua_State *L )
 {
-	LuaUserdataProxy **ud = (LuaUserdataProxy **)luaL_checkudata( L, 1, kMetatableName );
+	static bool sDidLog = false;
+	LuaUserdataProxy **ud = (LuaUserdataProxy **)Lua::UserdataToFinalize( L, kMetatableName, sDidLog );
 	if ( ud )
 	{
 		LuaUserdataProxy *proxy = ( *ud );

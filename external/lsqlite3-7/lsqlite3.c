@@ -146,6 +146,26 @@ static const char *sqlite_bu_meta   = ":sqlite3:bu";
 static const char *sqlite_ctx_meta  = ":sqlite3:ctx";
 static int sqlite_ctx_meta_ref;
 
+int Rtt_LogException(const char *format, ...);
+
+/* For __gc, which must not raise: the userdata at index 1, or NULL if it is not a tname. Logs the first mismatch. */
+static void *lsqlite_togc(lua_State *L, const char *tname, int *didlog) {
+    void *ud = lua_touserdata(L, 1);
+    if (ud != NULL && lua_getmetatable(L, 1)) {
+        int expected;
+        lua_pushstring(L, tname);
+        lua_rawget(L, LUA_REGISTRYINDEX);
+        expected = lua_rawequal(L, -1, -2);
+        lua_pop(L, 2);
+        if (expected) return ud;
+    }
+    if (!*didlog) {
+        *didlog = 1;
+        Rtt_LogException("ERROR: Lua finalizer: %s expected, got %s. It is not released.\n", tname, luaL_typename(L, 1));
+    }
+    return NULL;
+}
+
 /* Lua 5.3 introduced an integer type, but depending on the implementation, it could be 32 
 ** or 64 bits (or something else?). This helper macro tries to do "the right thing."
 */
@@ -293,8 +313,9 @@ static int dbvm_tostring(lua_State *L) {
 }
 
 static int dbvm_gc(lua_State *L) {
-    sdb_vm *svm = lsqlite_getvm(L, 1);
-    if (svm->vm != NULL)  /* ignore closed vms */
+    static int didlog = 0;
+    sdb_vm *svm = (sdb_vm*)lsqlite_togc(L, sqlite_vm_meta, &didlog);
+    if (svm != NULL && svm->vm != NULL)  /* ignore closed vms */
         cleanupvm(L, svm);
     return 0;
 }
@@ -1685,8 +1706,9 @@ static sdb_bu *lsqlite_checkbu(lua_State *L, int index) {
 }
 
 static int dbbu_gc(lua_State *L) {
-    sdb_bu *sbu = lsqlite_getbu(L, 1);
-    if (sbu->bu != NULL) {
+    static int didlog = 0;
+    sdb_bu *sbu = (sdb_bu*)lsqlite_togc(L, sqlite_bu_meta, &didlog);
+    if (sbu != NULL && sbu->bu != NULL) {
         cleanupbu(L, sbu);
         lua_pop(L, 1);
     }
@@ -2092,8 +2114,9 @@ static int db_get_ptr(lua_State *L) {
 }
 
 static int db_gc(lua_State *L) {
-    sdb *db = lsqlite_getdb(L, 1);
-    if (db->db != NULL)  /* ignore closed databases */
+    static int didlog = 0;
+    sdb *db = (sdb*)lsqlite_togc(L, sqlite_meta, &didlog);
+    if (db != NULL && db->db != NULL)  /* ignore closed databases */
         cleanupdb(L, db);
     return 0;
 }

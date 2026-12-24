@@ -183,6 +183,8 @@ Runtime::Runtime(const MPlatform& platform, MCallback* viewCallback)
 	fDownloadablePluginsCount(0),
 	fDelegate(NULL),
 	fShowingTrialMessages(false),
+	fIsExiting(false),
+	fIsHalted(false),
 #ifdef Rtt_AUTHORING_SIMULATOR
 	m_fAsyncListener(nullptr),
 	m_fAsyncResultStr(nullptr),
@@ -221,14 +223,7 @@ Runtime::~Runtime()
 
 	OnSystemEvent( SystemEvent::kOnAppExit );
 
-#ifdef Rtt_USE_ALMIXER
-	if ( fOpenALPlayer )
-	{
-		PlatformOpenALPlayer::SharedInstance()->RuntimeWillTerminate( * this );
-		PlatformOpenALPlayer::ReleaseInstance();
-		fOpenALPlayer = NULL;
-	}	
-#endif
+	ShutDownAudio();
 
 	Rtt_DELETE( fArchive );
 	Rtt_DELETE( fScheduler );
@@ -1426,6 +1421,36 @@ Runtime::BeginRunLoop()
 }
 
 void
+Runtime::ShutDownAudio()
+{
+#ifdef Rtt_USE_ALMIXER
+	if ( fOpenALPlayer )
+	{
+		PlatformOpenALPlayer::SharedInstance()->RuntimeWillTerminate( * this );
+		PlatformOpenALPlayer::ReleaseInstance();
+		fOpenALPlayer = NULL;
+	}	
+#endif
+}
+
+void
+Runtime::ExitWithoutTeardown()
+{
+	if ( fIsExiting )
+	{
+		return;
+	}
+	fIsExiting = true;
+
+	OnSystemEvent( SystemEvent::kOnAppExit );
+
+	ShutDownAudio();
+
+	// Only now: DispatchEvent() does nothing once this is set.
+	fIsHalted = true;
+}
+
+void
 Runtime::OnSystemEvent( SystemEvent::Type t )
 {
 	// Do not dispatch a system event if the Corona application has not been loaded yet.
@@ -1518,6 +1543,11 @@ Runtime::CoronaCoreSuspend()
 void
 Runtime::Suspend(bool sendApplicationEvents /* = true */)
 {
+	if ( fIsHalted )
+	{
+		return;
+	}
+
 	// Determine if the runtime is currently running.
 	// Note: -1 means not started. 0 means running. 1 means suspended.
 	bool wasRunning = (0 == fIsSuspended);
@@ -1673,6 +1703,11 @@ Runtime::CoronaResumeAll()
 void
 Runtime::Resume(bool sendApplicationEvents /* = true */)
 {
+	if ( fIsHalted )
+	{
+		return;
+	}
+
 	CoronaResumeAll();
 	// reset for the next time
 	fSuspendOverrideProperties = kSuspendAll;
@@ -1689,6 +1724,12 @@ Runtime::Resume(bool sendApplicationEvents /* = true */)
 void
 Runtime::DispatchEvent( const MEvent& e )
 {
+	if ( fIsHalted )
+	{
+		return;
+	}
+
+	LuaErrorScope scope( fVMContext->L(), "DispatchEvent" );
 	RuntimeGuard guard( * this );
 
 	e.Dispatch( fVMContext->L(), * this );
@@ -1720,6 +1761,11 @@ Runtime::GetElapsedTime() const
 void
 Runtime::Collect()
 {
+	if ( fIsHalted )
+	{
+		return;
+	}
+
 	LuaContext& vm = VMContext();
 	
 	// Lua
@@ -1967,6 +2013,12 @@ Runtime::EndOrientationListener()
 void
 Runtime::operator()()
 {
+	if ( fIsHalted )
+	{
+		return;
+	}
+
+	LuaErrorScope scope( fVMContext->L(), "frame" );
 	RuntimeGuard guard( * this );
 
 	if ( ! Rtt_VERIFY( fDisplay ) )
@@ -1975,6 +2027,7 @@ Runtime::operator()()
 	}
 
 	const bool wasSuspended = IsSuspended();
+	scope.SetStep( "Scheduler" );
 	fScheduler->Run();
 	const bool isSuspended = IsSuspended();
 	if( wasSuspended != isSuspended && isSuspended )
@@ -1990,6 +2043,7 @@ Runtime::operator()()
 			FinalizeWorkingThreadWithEvent(this, fVMContext->L());
 		}
 #endif
+		scope.SetStep( "Update" );
 		fDisplay->Update();
 
 		++fFrame;
@@ -1997,9 +2051,11 @@ Runtime::operator()()
 
 	if ( ! IsProperty( kRenderAsync ) )
 	{
+		scope.SetStep( "Render" );
 		fDisplay->Render();
 	}
-	
+
+	scope.SetStep( "Collect" ); // the collect at the end of the guard
 }
 void
 Runtime::Render()

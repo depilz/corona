@@ -173,6 +173,7 @@ settings =
 			CoronaUseIOS6IPadPhotoPickerLandscapeOnlyWorkaround = true,
 			UIBackgroundModes = {'remote-notification'},
 			CoronaWindowMovesWhenKeyboardAppears = false,
+			CoronaSkipLuaCloseOnExit = false,
 			CFBundleLocalizations = {
 				"en",
 			},

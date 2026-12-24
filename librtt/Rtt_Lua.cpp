@@ -258,6 +258,8 @@ Lua::DispatchEvent( lua_State *L, Ref listenerRef, int nresults )
 		return;
 	}
 
+	LuaErrorScope scope( L, "DispatchEvent", 1 );
+
 	int eventIndex = lua_gettop( L ); // event is at top of stack
 
 	lua_getfield( L, eventIndex, kNameKey ); // push event.name
@@ -322,6 +324,8 @@ void
 Lua::DispatchRuntimeEvent( lua_State *L, int nresults )
 {
 	nresults = Max( 0, nresults ); // Ensure nresults >= 0
+
+	LuaErrorScope scope( L, "DispatchEvent", 1 );
 
 	int eventIndex = lua_gettop( L ); // event is at top of stack
 
@@ -537,6 +541,30 @@ Lua::CheckUserdata( lua_State* L, int index, const char metatableName[] )
 	}
 
 	return result;
+}
+
+void*
+Lua::UserdataToFinalize( lua_State* L, const char metatableName[], bool& didLog )
+{
+	void *result = lua_touserdata( L, 1 );
+	if ( result && lua_getmetatable( L, 1 ) )
+	{
+		lua_pushstring( L, metatableName );
+		lua_rawget( L, LUA_REGISTRYINDEX );
+		bool isExpectedType = ( 0 != lua_rawequal( L, -1, -2 ) );
+		lua_pop( L, 2 );
+		if ( isExpectedType )
+		{
+			return result;
+		}
+	}
+
+	if ( ! didLog )
+	{
+		didLog = true;
+		Rtt_LogException( "ERROR: Lua finalizer: %s expected, got %s. It is not released.\n", metatableName, luaL_typename( L, 1 ) );
+	}
+	return NULL;
 }
 
 void
@@ -823,13 +851,35 @@ Lua::DoCall( lua_State* L, int narg, int nresults )
 			Rtt_LogException("Lua Runtime Error: lua_pcall failed with status: %d, error message: %s\n", status, lua_tostring( L, -1) );
 		}
 		
-		lua_gc(L, LUA_GCCOLLECT, 0);
+		CollectProtected( L );
 
 		// Trigger the unhandledError mechanism
 		LuaReport( L, status );
 	}
 
 	return status;
+}
+
+// The Mac project builds this file with unwind tables, because there a finalizer's error is an Objective-C exception.
+static int
+CollectGarbage( lua_State *L )
+{
+	lua_gc( L, LUA_GCCOLLECT, 0 );
+	return 0;
+}
+
+void
+Lua::CollectProtected( lua_State *L )
+{
+	Rtt_LUA_STACK_GUARD( L );
+
+	if ( 0 != lua_cpcall( L, & CollectGarbage, NULL ) )
+	{
+		// Only a string is read: lua_tostring() on a number allocates, which could raise outside the protected call.
+		const char *message = ( LUA_TSTRING == lua_type( L, -1 ) ) ? lua_tostring( L, -1 ) : "(error object is not a string)";
+		Rtt_LogException( "ERROR: Lua garbage collection: %s\n", message );
+		lua_pop( L, 1 );
+	}
 }
 
 int
@@ -1003,7 +1053,10 @@ Lua::RuntimeDispatchEvent( lua_State* L, int index, int nresults )
 
 	int top = lua_gettop( L );
 	int indexNormalized = ( index > 0 ? index : top + index + 1 );
-	
+
+	LuaErrorScope scope( L, "DispatchEvent" );
+	top = lua_gettop( L );
+
 	PushRuntime( L ); Rtt_ASSERT( lua_istable( L, -1 ) );
     
     if ( ! lua_istable( L, -1 ) )
