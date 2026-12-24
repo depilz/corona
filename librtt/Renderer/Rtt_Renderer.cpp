@@ -33,6 +33,7 @@
 
 #include "Rtt_GPUStream.h"
 #include "Corona/CoronaGraphics.h"
+#include "Corona/CoronaLog.h"
 
 #include "Rtt_Profiling.h"
 
@@ -178,6 +179,7 @@ Renderer::Renderer( Rtt_Allocator* allocator )
     fMaskCountIndex( 0 ),
     fMaskCount( allocator ),
     fCurrentProgramMaskCount( 0 ),
+    fHasWarnedMaskIgnored( false ),
     fWireframeEnabled( false ),
     fStatisticsEnabled( false ),
     fScissorEnabled( false ),
@@ -490,9 +492,14 @@ Renderer::Clear( Real r, Real g, Real b, Real a, const ExtraClearOptions * extra
     DEBUG_PRINT( "Clear: r=%f, g=%f, b=%f, a=%f\n", r, g, b, a );
 }
 
-void
+bool
 Renderer::PushMask( Texture* maskTexture, Uniform* maskMatrix )
 {
+    if( !CanPushMask() )
+    {
+        return false;
+    }
+
     CheckAndInsertDrawCommand();
     
     ++MaskCount();
@@ -503,6 +510,30 @@ Renderer::PushMask( Texture* maskTexture, Uniform* maskMatrix )
     fPrevious.fMaskUniform = maskMatrix;
     
     DEBUG_PRINT( "Push mask: texture=%p, uniform=%p\n", maskTexture, maskMatrix );
+
+    return true;
+}
+
+bool
+Renderer::CanPushMask() const
+{
+    return MaskCount() < Program::kMaximumMaskCount;
+}
+
+void
+Renderer::WarnMaskIgnored( const char* objectDesc, const char* whereDefined )
+{
+    if( fHasWarnedMaskIgnored )
+    {
+        return;
+    }
+    fHasWarnedMaskIgnored = true;
+
+    CORONA_LOG_WARNING( "%s%s is drawn without its mask, because %d masks already apply to it and that is the limit. "
+        "Each container, each mask and each text object counts as one mask. This is logged only once.",
+        whereDefined ? whereDefined : "",
+        objectDesc ? objectDesc : "An object",
+        (int)Program::kMaximumMaskCount );
 }
 
 void
@@ -562,8 +593,22 @@ Renderer::Insert( const RenderData* data, const ShaderData * shaderData )
 	bool blendEquationDirty = data->fBlendEquation != fPrevious.fBlendEquation;
 	bool fillDirty0 = data->fFillTexture0 != fPrevious.fFillTexture0 && data->fFillTexture0;
 	bool fillDirty1 = data->fFillTexture1 != fPrevious.fFillTexture1 && data->fFillTexture1;
-	bool maskTextureDirty = data->fMaskTexture != fPrevious.fMaskTexture; // since PushMask() can stomp on the previous texture, a "not NULL" check here is unreliable
-	bool maskUniformDirty = data->fMaskUniform != fPrevious.fMaskUniform; // ...ditto
+
+	// The mask that really applies: none when there is no room for it.
+	Texture* maskTexture = data->fMaskTexture;
+	Uniform* maskUniform = data->fMaskUniform;
+	if( !CanPushMask() )
+	{
+		if( maskTexture )
+		{
+			WarnMaskIgnored( NULL, NULL );
+		}
+		maskTexture = NULL;
+		maskUniform = NULL;
+	}
+
+	bool maskTextureDirty = maskTexture != fPrevious.fMaskTexture; // since PushMask() can stomp on the previous texture, a "not NULL" check here is unreliable
+	bool maskUniformDirty = maskUniform != fPrevious.fMaskUniform; // ...ditto
 	bool programDirty = data->fProgram != fPrevious.fProgram || MaskCount() != fCurrentProgramMaskCount;
 	bool userUniformDirty0 = data->fUserUniform0 != fPrevious.fUserUniform0 && data->fUserUniform0;
 	bool userUniformDirty1 = data->fUserUniform1 != fPrevious.fUserUniform1 && data->fUserUniform1;
@@ -857,7 +902,7 @@ Renderer::Insert( const RenderData* data, const ShaderData * shaderData )
     }
 
     // Program
-    if( data->fMaskTexture )
+    if( maskTexture )
     {
         ++MaskCount();
     }
@@ -926,19 +971,19 @@ Renderer::Insert( const RenderData* data, const ShaderData * shaderData )
     }
 
 	// Mask texture
-	if( maskTextureDirty && data->fMaskTexture )
+	if( maskTextureDirty && maskTexture )
 	{
-		BindTexture( data->fMaskTexture, Texture::kMask0 + MaskCount() - 1 );
+		BindTexture( maskTexture, Texture::kMask0 + MaskCount() - 1 );
 	}
-	fPrevious.fMaskTexture = data->fMaskTexture; // avoid NULL textures keeping this value dirty...
+	fPrevious.fMaskTexture = maskTexture; // avoid NULL textures keeping this value dirty...
 
-	if( maskUniformDirty && data->fMaskUniform )
+	if( maskUniformDirty && maskUniform )
 	{
-		BindUniform( data->fMaskUniform, Uniform::kMaskMatrix0 + MaskCount() - 1 );
+		BindUniform( maskUniform, Uniform::kMaskMatrix0 + MaskCount() - 1 );
 	}
-	fPrevious.fMaskUniform = data->fMaskUniform; // ...as with textures
+	fPrevious.fMaskUniform = maskUniform; // ...as with textures
 
-    if( data->fMaskTexture )
+    if( maskTexture )
     {
         --MaskCount();
     }
@@ -2077,7 +2122,8 @@ Renderer::GetVersionCode( bool addingMask ) const
             ++count;
         }
         
-        return count <= 3 ? static_cast<Program::Version>( count ) : -1;
+        // Signed, because PopMask() can leave a count of -1.
+        return Min<int>( count, Program::kMaximumMaskCount );
     }
 }
 

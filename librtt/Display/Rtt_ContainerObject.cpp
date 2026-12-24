@@ -125,17 +125,19 @@ ContainerObject::Draw( Renderer& renderer ) const
 		Rtt_ASSERT( ! IsOffScreen() );
 
 		const BitmapMask *mask = fContainerMask;
+		bool pushed = false;
 
 		if ( mask )
 		{
 			Texture *texture = const_cast< BitmapPaint * >( mask->GetPaint() )->GetTexture();
 			Uniform *uniform = const_cast< Uniform * >( fContainerMaskUniform );
-			renderer.PushMask( texture, uniform );
+			WarnIfMaskIgnored( renderer, mask );
+			pushed = renderer.PushMask( texture, uniform );
 		}
 
 		Super::Draw( renderer );
 
-		if ( mask )
+		if ( pushed )
 		{
 			renderer.PopMask();
 		}

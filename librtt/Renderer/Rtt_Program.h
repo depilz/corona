@@ -57,6 +57,8 @@ class Program : public CPUResource
 		}
 		Version;
 
+		static const U32 kMaximumMaskCount = kMaskCount3;
+
 		static const char *HeaderForLanguage( Language language, const ProgramHeader& headerData );
 
 		static int CountLines( const char *str );
