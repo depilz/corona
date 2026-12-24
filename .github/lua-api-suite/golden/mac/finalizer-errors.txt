@@ -1,0 +1,5 @@
+fontType=table
+raisingFinalizer.appRuns=true
+raisingFinalizer.ran=true
+wrongType.appRuns=true
+wrongType.collectReturns=true
