@@ -298,6 +298,8 @@ EmbossedTextObject::Draw( Renderer& renderer ) const
 	{
 		SUMMED_TIMING( etd, "EmbossedText: Draw" );
 
+		WarnIfMaskIgnored( renderer, GetMask() );
+
 		// Draw the highlight text.
 		RenderData highlightData = GetFillData();
 		highlightData.fGeometry = fHighlightGeometry;

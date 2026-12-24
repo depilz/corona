@@ -460,6 +460,8 @@ TextObject::Draw( Renderer& renderer ) const
 	{
 		SUMMED_TIMING( td, "Text: Draw" );
 
+		WarnIfMaskIgnored( renderer, GetMask() );
+
 		RenderData fillData = GetFillData();
 		fillData.fGeometry = fGeometry;
 		fillData.fMaskUniform = fMaskUniform;

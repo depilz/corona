@@ -305,6 +305,8 @@ class DisplayObject : public MDrawable, public MLuaProxyable
         void UpdateMask();
         Uniform *GetMaskUniform() { return fMaskUniform; }
         virtual void DidSetMask( BitmapMask *mask, Uniform *uniform );
+        // Call before drawing with the mask (which may be NULL)
+        void WarnIfMaskIgnored( Renderer& renderer, const BitmapMask *mask ) const;
 
     public:
         BitmapMask *GetMask() { return fMask; }

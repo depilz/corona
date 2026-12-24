@@ -95,6 +95,19 @@
 
 	view.context = self.context;
 	view.drawableDepthFormat = Rtt_DrawableDepth24;
+
+	// Only an explicit false turns the depth buffer off: without the key the app keeps it.
+	id wantsDepthBuffer = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CoronaWantsDepthBuffer"];
+	if ( wantsDepthBuffer == (id)kCFBooleanFalse || [wantsDepthBuffer isEqual:@"false"] )
+	{
+		view.drawableDepthFormat = Rtt_DrawableDepthNone;
+	}
+
+	id multisample = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CoronaMultisample"];
+	if ( multisample == (id)kCFBooleanTrue || [multisample isEqual:@"true"] )
+	{
+		view.drawableMultisample = Rtt_DrawableMultisample4X;
+	}
 }
 
 #if Rtt_DEBUG_VIEWCONTROLLER

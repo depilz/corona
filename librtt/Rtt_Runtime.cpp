@@ -905,6 +905,11 @@ Runtime::ReadConfig( lua_State *L )
 	Rtt_ASSERT( lua_istable( L, -1 ) );
 
 	lua_getfield( L, -1, "multisample" );
+	if ( lua_isnil( L, -1 ) )
+	{
+		lua_pop( L, 1 );
+		lua_getfield( L, -1, "antialias" ); // another name for the same setting
+	}
 	if ( lua_toboolean( L, -1 ) != 0 )
 	{
 		fDisplay->SetAntialiased( true );

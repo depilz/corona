@@ -1,0 +1,17 @@
+depth3.inside=red
+depth3.outside=blue
+depth4.inside=red
+depth4.outside=blue
+depth5.inside=red
+depth5.outside=blue
+depth6.inside=red
+depth6.outside=blue
+ownMask.applied.rest=red
+ownMask.applied.strip=green
+ownMask.refused.rest=red
+ownMask.refused.strip=red
+sibling.inside=green
+sibling.outside=blue
+sibling.refused.inside=red
+sibling.refused.outside=blue
+text.white=false

@@ -168,11 +168,13 @@ ShapeObject::Draw( Renderer& renderer ) const
 
 		if ( fPath->IsFillVisible() )
 		{
+			WarnIfMaskIgnored( renderer, GetMask() );
 			fFillShader->Draw( renderer, fFillData );
 		}
 
 		if ( fPath->IsStrokeVisible() )
 		{
+			WarnIfMaskIgnored( renderer, GetMask() );
 			fStrokeShader->Draw( renderer, fStrokeData );
 		}
 	}

@@ -225,12 +225,14 @@ GroupObject::Draw( Renderer& renderer ) const
 ///        U8 oldAlpha = renderer.SetAlpha( Alpha(), true );
 
         const BitmapMask *mask = GetMask();
+        bool pushed = false;
 
         if ( mask )
         {
             Texture *texture = const_cast< BitmapPaint * >( mask->GetPaint() )->GetTexture();
             Uniform *uniform = const_cast< Self * >( this )->GetMaskUniform();
-            renderer.PushMask( texture, uniform );
+            WarnIfMaskIgnored( renderer, mask );
+            pushed = renderer.PushMask( texture, uniform );
         }
 
         for ( S32 i = 0, iMax = fChildren.Length(); i < iMax; i++ )
@@ -245,7 +247,7 @@ GroupObject::Draw( Renderer& renderer ) const
             }
         }
 
-        if ( mask )
+        if ( pushed )
         {
             renderer.PopMask();
         }

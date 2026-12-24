@@ -131,7 +131,15 @@ class Renderer
 
         // Push a new mask onto the stack. The given matrix describes a 2D
         // transformation and is expected to be of type Uniform::kMat3.
-        void PushMask( Texture* maskTexture, Uniform* maskMatrix );
+        // Returns false if Program::kMaximumMaskCount masks already apply: the
+        // mask is then ignored and must not be popped.
+        bool PushMask( Texture* maskTexture, Uniform* maskMatrix );
+
+        bool CanPushMask() const;
+
+        // Log that an object's mask was ignored. Only the first call logs.
+        // Both strings may be NULL.
+        void WarnMaskIgnored( const char* objectDesc, const char* whereDefined );
 
         // Pop the most recently added mask from the stack. This mask will not
         // be applied to any RenderData inserted after this call.
@@ -348,6 +356,7 @@ class Renderer
         int fMaskCountIndex;
         Array< U32 > fMaskCount; // "Stack" of mask counts
         U32 fCurrentProgramMaskCount;
+        bool fHasWarnedMaskIgnored;
 
         bool fWireframeEnabled;
         bool fStatisticsEnabled;

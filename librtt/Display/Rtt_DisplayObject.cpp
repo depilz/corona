@@ -26,6 +26,7 @@
 #include "Rtt_PhysicsWorld.h"
 #include "Rtt_RenderingStream.h"
 #include "Core/Rtt_StringHash.h"
+#include "Renderer/Rtt_Renderer.h"
 #include "Renderer/Rtt_Uniform.h"
 
 #ifdef Rtt_PHYSICS
@@ -1348,6 +1349,15 @@ DisplayObject::UpdateMask()
 void
 DisplayObject::DidSetMask( BitmapMask *mask, Uniform *newValue )
 {
+}
+
+void
+DisplayObject::WarnIfMaskIgnored( Renderer& renderer, const BitmapMask *mask ) const
+{
+    if ( mask && ! renderer.CanPushMask() )
+    {
+        renderer.WarnMaskIgnored( fObjectDesc, fWhereDefined );
+    }
 }
 
 void
