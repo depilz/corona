@@ -54,7 +54,7 @@ TMPPATH="$1/$DSTDIR"
 DOCSRC="$2/SDK"
 
 INPUT_DIR="${BUILT_DIR:+$BUILT_DIR/Corona Simulator.app}"
-if [ ! -d "$1" ] || [ ! -d "${INPUT_DIR:-$2}" ]
+if [ ! -d "$1" ] || [ ! -d "${INPUT_DIR:-$2}" ] || [ -L "$INPUT_DIR" ]
 then
         echo "USAGE: $0 [-d] [-r] -b FULL_BUILD_NUM [-c CUSTOM_ID] [-s S3_BUCKET] [-e ENTERPRISE_TARBALL] destdir docsroot"
         echo "       $0 [-d] [-r] -b FULL_BUILD_NUM -a BUILT_CORONA_DIR destdir"
@@ -95,6 +95,8 @@ if [ -n "$BUILT_DIR" ]
 then
 	BUILT_PATH="$(CDPATH= cd -P "$BUILT_DIR" ; /bin/pwd -P)/"
 	DELETED_PATH="$(CDPATH= cd -P "$DSTBASE" ; /bin/pwd -P)/$DSTDIR/"
+	# On disk its name can differ in letter case. If it is a link, only the link is deleted.
+	[ ! -d "$TMPPATH" ] || [ -L "$TMPPATH" ] || DELETED_PATH="$(CDPATH= cd -P "$TMPPATH" ; /bin/pwd -P)/"
 	if [[ "$BUILT_PATH" == "$DELETED_PATH"* || "$DELETED_PATH" == "$BUILT_PATH"* ]]
 	then
 		echo "ERROR: '$BUILT_DIR' is inside the folder this script deletes, or holds it. Move it first."
@@ -111,7 +113,7 @@ fi
 if [ -n "$BUILT_DIR" ]
 then
 	mkdir "$TMPPATH"
-	ditto "$BUILT_DIR" "$TMPPATH/${PRODUCT_DIR}"
+	ditto "$BUILT_PATH" "$TMPPATH/${PRODUCT_DIR}"
 else # everything down to "Codesign everything" builds that folder
 
 # Clean build of Corona Simulator.app
@@ -221,7 +223,7 @@ fi
 		while read f
 		do
 			EXECUTABLES+=("$f")
-		done < <(find . -d -name '*.app')
+		done < <(find . -d -type d -name '*.app')
 
 		[[ $save_x =~ x ]] && set -x
 

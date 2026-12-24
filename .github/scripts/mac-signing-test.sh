@@ -289,6 +289,24 @@ do
 done
 expect_output "is inside the folder this script deletes, or holds it"
 
+if [ -d "$WORK/TEMPLATE" ] # not on a case-sensitive disk
+then
+	mv "$TEMPLATE/$DELETED" "$TEMPLATE/x" && mv "$TEMPLATE/x" "$TEMPLATE/$(echo "$DELETED" | tr C c)"
+	run 1 "a built folder inside the deleted one, whose name on disk is in lower case" S2D_SIGN_IDENTITY=- "${PACKAGE[@]}" "$TREE/$DELETED/folder" "$TREE"
+	expect "folder to delete" "folder other" "$(ls "$TREE/$DELETED" | paste -sd " " -)"
+fi
+
+rm -r "${TEMPLATE:?}/$DELETED" && ln -s "$WORK" "$TEMPLATE/$DELETED"
+run 0 "a built folder given through a link with the deleted folder's name" S2D_SIGN_IDENTITY=- "${PACKAGE[@]}" "$TREE/$DELETED/folder" "$TREE"
+expect "folder given" "$BEFORE" "$(checksum "$WORK/folder")"
+rm "$TEMPLATE/$DELETED"
+
+mkdir "$WORK/linked" "$WORK/holds" && cp -R "$WORK/folder/" "$WORK/holds"
+ln -s "$WORK/folder/Corona Simulator.app" "$WORK/linked/" && ln -s "$WORK/folder/Corona Simulator.app" "$WORK/holds/Other.app"
+refused "a built folder whose app is a link" "USAGE:" S2D_SIGN_IDENTITY=- "${PACKAGE[@]}" "$WORK/linked" "$TREE"
+run 0 "a built folder that holds a link to another app" CERTIFICATE="$OTHER" S2D_SIGN_IDENTITY="$OTHER" "${PACKAGE[@]}" "$WORK/holds" "$TREE"
+expect "the app the link names" "$BEFORE" "$(checksum "$WORK/folder")"
+
 run 0 "native build, certificate" "${WITH_CERTIFICATE[@]}" tools/GHAction/build_native.sh
 expect_output "Signing as '$CORONA_LABS'"
 expect_call "xcodebuild [unset] [unset]"
