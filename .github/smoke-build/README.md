@@ -9,7 +9,8 @@ Files:
 - `../scripts/smoke-build.py`: the script.
 - `../scripts/package-diff.py`: compares two APKs or two AABs by content, for example the packages two engines made of
   one project (see "Comparing packages" below).
-- `project/`: the project it packages (a `main.lua` that prints one line, and a `build.settings` with no plugins).
+- `project/`: the project it packages (a `main.lua` that prints one line, a `build.settings` with no plugins, and
+  `AndroidResources/corona.gradle`, the guard described in "The `corona.gradle` guard" below).
 
 ## What `run` does
 
@@ -56,6 +57,33 @@ Exit codes:
 - 1: a check failed, the failed checks are named on the last line;
 - 2: it could not check: no JDK or Android SDK, a DMG that does not mount, no engine layout in the dir, an empty
   `--expect-java`, a `--keep` dir that is not empty, a `--project` dir that does not exist.
+
+## The `corona.gradle` guard
+
+Apps and plugins add their own Gradle settings in a `corona.gradle` file, which the Android template applies. Many of
+them set `minSdkVersion` or read `ext.find("minSdkVersion")`, and an app's own file may use other old forms that still
+work: `android.applicationVariants`, `dexOptions` and `exec {}`. `project/AndroidResources/corona.gradle` uses each of
+these and stops the Android package when one had no effect, so a change to the template that breaks one of them fails
+the smoke build instead of packing apps that silently lose their settings. `smoke-build.py` knows nothing about it: the
+smoke sees a failed Android pack, and the guard's message, `smoke corona.gradle: <form> had no effect: <what>`, is in
+the end of CoronaBuilder's output that the script prints.
+
+What each part checks:
+
+- `ext.find("minSdkVersion")` returns the template's minimum API level, a number;
+- `minSdkVersion` sets that level plus one, and every variant must have it;
+- the `android.applicationVariants` callback sees at least one variant;
+- `dexOptions`: the build ignores it, but the block is accepted and `javaMaxHeapSize` keeps its value;
+- `exec {}` runs `java -version` with the build's own Java while configuring and in the `preBuild` task, and captures
+  what it prints;
+- `mergeAssetsProvider`: an action added through it runs after the template copied the plugins' `.corona-plugins` files
+  into the merged assets, and can change them. The project has no plugins, so the guard plants one such file,
+  `smoke-guard.txt`, which the packages then carry.
+
+So the smoke packages declare a minimum API level one above the template's default: 16 for `project/`. A pack of
+`project/` without the file differs from one with it only there, in the planted file and in a few API outline methods
+that the DEX files carry for the lower level. The guard adds no library, so the dependency verification file does not
+change. The template may apply the file more than once, and every part is safe to run again.
 
 ## What it needs
 

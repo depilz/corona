@@ -1,11 +1,12 @@
+import com.android.build.api.artifact.SingleArtifact
 import com.android.ide.common.util.toPathString
 import com.beust.klaxon.JsonArray
 import com.beust.klaxon.JsonObject
 import com.beust.klaxon.Klaxon
 import com.beust.klaxon.Parser
 import com.beust.klaxon.lookup
-import org.apache.commons.io.output.ByteArrayOutputStream
 import org.apache.tools.ant.filters.StringInputStream
+import javax.inject.Inject
 
 plugins {
     id("com.android.application")
@@ -59,6 +60,34 @@ val coronaPlugins = file("$buildDirectory/corona-plugins")
 val luaCmd = "$nativeDir/Corona/$shortOsName/bin/lua"
 val isSimulatorBuild = coronaTmpDir != null
 
+// Commands that run inside a task go through ExecOperations; the ones that also run while configuring go through
+// providers.exec, which captures both streams and leaves the exit value to the caller.
+interface InjectedServices {
+    @get:Inject val execOps: ExecOperations
+}
+val execOps = objects.newInstance<InjectedServices>().execOps
+
+fun execCaptured(configure: ExecSpec.() -> Unit): ExecOutput = providers.exec {
+    configure()
+    isIgnoreExitValue = true
+}
+
+// asText decodes with the JVM's default charset; build.settings output is read as UTF-8 whatever that charset is.
+fun ExecOutput.StandardStreamContent.utf8(): String = String(asBytes.get(), Charsets.UTF_8)
+
+fun logStandardError(text: String) {
+    text.takeIf { it.isNotEmpty() }?.let { logger.error(it.trimEnd()) }
+}
+
+// Shows the command's output in the build log like Gradle's default exec streams (stdout as plain output, stderr as an
+// error), and fails the build on a non-zero exit.
+fun execLogged(configure: ExecSpec.() -> Unit) {
+    val output = execCaptured(configure)
+    output.standardOutput.asText.get().takeIf { it.isNotEmpty() }?.let { logger.quiet(it.trimEnd()) }
+    logStandardError(output.standardError.asText.get())
+    output.result.get().assertNormalExitValue()
+}
+
 fun checkCoronaNativeInstallation() {
     if (file("$nativeDir/Corona/android/resource/android-template.zip").exists())
         return
@@ -103,8 +132,7 @@ val parsedBuildProperties: JsonObject = run {
         return@run JsonObject(mapOf("buildSettings" to JsonObject(), "packageName" to coronaAppPackage, "targetedAppStore" to coronaTargetStore))
     }
 
-    val output = ByteArrayOutputStream()
-    val execResult = exec {
+    val output = execCaptured {
         setWorkingDir("$nativeDir/Corona/$shortOsName/bin")
         commandLine(luaCmd,
                 "-e",
@@ -119,14 +147,14 @@ val parsedBuildProperties: JsonObject = run {
                         end
                     """.trimIndent()
         )
-        errorOutput = output
-        standardOutput = output
-        isIgnoreExitValue = true
     }
-    if (execResult.exitValue != 0) {
-        throw InvalidUserDataException("Build.settings file could not be parsed: ${output.toString(charset("UTF-8")).replace(luaCmd, "")}")
+    val settingsJson = output.standardOutput.utf8()
+    val settingsErrors = output.standardError.utf8()
+    if (output.result.get().exitValue != 0) {
+        throw InvalidUserDataException("Build.settings file could not be parsed: ${(settingsJson + settingsErrors).replace(luaCmd, "")}")
     }
-    val parsedBuildSettingsFile = Parser.default().parse(StringBuilder(output.toString(charset("UTF-8")))) as? JsonObject
+    logStandardError(settingsErrors)
+    val parsedBuildSettingsFile = Parser.default().parse(StringBuilder(settingsJson)) as? JsonObject
     return@run JsonObject(mapOf("buildSettings" to parsedBuildSettingsFile, "packageName" to coronaAppPackage, "targetedAppStore" to coronaTargetStore))
 }
 
@@ -213,7 +241,7 @@ android {
     defaultConfig {
         applicationId = coronaAppPackage
         targetSdk = 36
-        minSdk = (extra["minSdkVersion"] as Int)
+        minSdk = (project.extra["minSdkVersion"] as Int)
         versionCode = coronaVersionCode
         versionName = coronaVersionName
         multiDexEnabled = true
@@ -236,7 +264,7 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             coronaKeystore?.let { signingConfig = signingConfigs.getByName("release") }
         }
     }
@@ -269,26 +297,48 @@ android {
             assetPacks.add(":pda-$tag")
         }
     }
+}
 
-    // This is dirty hack because Android Assets refuse to copy assets which start with . or _
-    if (!isExpansionFileRequired) {
-        android.applicationVariants.all {
-            mergeAssetsProvider!!.configure {
+// This is dirty hack because Android Assets refuse to copy assets which start with . or _
+// The copy is an action of each variant's merge-assets task, found by its name. It is set up before the Android plugin
+// creates that task, so what a corona.gradle adds through mergeAssetsProvider, or a transform of the assets, sees the
+// plugins' files.
+// The build stops when the task is missing: the package would build without them.
+if (!isExpansionFileRequired) {
+    androidComponents.onVariants { variant ->
+        val mergeAssetsTaskName = "merge${variant.name.replaceFirstChar(Char::titlecase)}Assets"
+        tasks.configureEach {
+            if (name == mergeAssetsTaskName) {
                 val mergeTask = this
                 doLast {
                     copy {
                         from(generatedPluginAssetsDir) {
                             include(".corona-plugins/**")
                         }
-                        into(mergeTask.outputDir)
+                        into(mergeTask.property("outputDir")!!)
                     }
                 }
+            }
+        }
+        afterEvaluate {
+            if (mergeAssetsTaskName !in tasks.names) {
+                throw GradleException("Task '$mergeAssetsTaskName' not found: plugins' .corona-plugins files cannot be copied into the merged assets")
             }
         }
     }
 }
 
 //<editor-fold desc="Packaging Corona App" defaultstate="collapsed">
+// A copy into the folder that the Android plugin gives a generated source directory.
+abstract class GeneratedCopy : Copy() {
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    init {
+        into(outputDir)
+    }
+}
+
 val apkFilesSet = mutableSetOf<String>()
 file("$buildDirectory/intermediates/corona_manifest_gen/CopyToApk.txt").takeIf { it.exists() }?.readLines()?.forEach {
     apkFilesSet.add(it.trim())
@@ -299,23 +349,31 @@ if (!isSimulatorBuild) {
     }
 }
 if (apkFilesSet.isNotEmpty()) {
-    val generatedApkFiles = "$buildDirectory/generated/apkFiles"
-    val coronaCopyApkFiles = tasks.create<Copy>("coronaCopyApkFiles") {
+    val coronaCopyApkFiles = tasks.register<GeneratedCopy>("coronaCopyApkFiles") {
         description = "Creates new resource directory with raw APK files"
-        into(generatedApkFiles)
+        outputDir.set(file("$buildDirectory/generated/apkFiles"))
         from(coronaSrcDir) {
             apkFilesSet.forEach { include(it) }
+            // The Android plugin leaves these out of a source set's resources, but not out of a generated folder.
+            exclude("**/*.java", "**/*.kt")
         }
         doFirst {
-            delete(generatedApkFiles)
+            delete(outputDir)
         }
     }
 
-    android.applicationVariants.all {
-        preBuildProvider.configure {
-            dependsOn(coronaCopyApkFiles)
+    androidComponents {
+        onVariants { variant ->
+            variant.sources.resources?.addGeneratedSourceDirectory(coronaCopyApkFiles) { it.outputDir }
+            // The copy empties its folder first. Next to "preBuild" in this task's dependencies, it runs before "preBuild"
+            // and what a corona.gradle hangs on that. A dependency of "preBuild" itself could run after such a task.
+            val preBuildTaskName = "pre${variant.name.replaceFirstChar(Char::titlecase)}Build"
+            tasks.configureEach {
+                if (name == preBuildTaskName) {
+                    dependsOn(coronaCopyApkFiles)
+                }
+            }
         }
-        android.sourceSets[name].resources.srcDirs(generatedApkFiles)
     }
 }
 
@@ -396,15 +454,14 @@ fun coronaAssetsCopySpec(spec: CopySpec) {
     }
 }
 
-android.applicationVariants.all {
-    val baseName = this.baseName.lowercase()
+androidComponents.onVariants { variant ->
+    // Lua code reads this name as application.metadata.mode: "release", or "flavor-release" with product flavors.
+    val baseName = (variant.productFlavors.map { it.second } + variant.buildType).joinToString("-").lowercase()
     val baseNameCapitalized = baseName.replaceFirstChar(Char::titlecase)
 
     val isRelease = (baseName == "release")
     val generatedAssetsDir = "$buildDirectory/generated/corona_assets/$baseName"
     val compiledLuaArchive = "$buildDirectory/intermediates/compiled_lua_archive/$baseName/resource.car"
-    // fix assets not been merge when lua file changed
-    val luaArchiveInMergedAssets = "$buildDirectory/intermediates/assets/$baseName/resource.car"
 
     val compileLuaTask = tasks.create("compileLua$baseNameCapitalized") {
         description = "If required, compiles Lua and archives it into resource.car"
@@ -446,7 +503,7 @@ android.applicationVariants.all {
                             .removePrefix("lua_51.")
                     else -> throw InvalidUserDataException("Unknown location of Lua file '$it'!")
                 }
-                exec {
+                execOps.exec {
                     val additionalArguments = mutableListOf<String>()
                     if (isRelease) {
                         additionalArguments += "-s"
@@ -483,7 +540,7 @@ android.applicationVariants.all {
             mkdir(metadataConfig.parent)
             metadataConfig.writeText(metadataLuaStr)
             val configEntries = outputsList.filter { file(it).name == "config.lu" } + metadataConfig
-            exec {
+            execOps.exec {
                 workingDir = file(compiledDir)
                 commandLine(luac, "-s", "-o", metadataCompiled, "--", *configEntries.toTypedArray())
             }
@@ -497,7 +554,7 @@ android.applicationVariants.all {
             // Make sure it's not appended to an old file
             delete(compiledLuaArchive)
             mkdir(file(compiledLuaArchive).parent)
-            exec {
+            execOps.exec {
                 workingDir = file(compiledDir)
                 standardInput = StringInputStream(toArchive.joinToString("\n"))
                 commandLine(coronaBuilder, "car", "-f", "-", compiledLuaArchive)
@@ -505,12 +562,12 @@ android.applicationVariants.all {
         }
     }
 
-    val taskCopyResources = tasks.create<Copy>("packageCoronaApp$baseNameCapitalized") {
+    val taskCopyResources = tasks.register<GeneratedCopy>("packageCoronaApp$baseNameCapitalized") {
         description = "Copies all resources and compiled Lua to the project"
 
         dependsOn(compileLuaTask)
 
-        into(generatedAssetsDir)
+        outputDir.set(file(generatedAssetsDir))
         from("$coronaTmpDir/output/assets")
         from(compiledLuaArchive)
 
@@ -523,7 +580,6 @@ android.applicationVariants.all {
 
         doFirst {
             delete(generatedAssetsDir)
-            delete(luaArchiveInMergedAssets)
             mkdir(generatedAssetsDir)
 
             if (!file(coronaSrcDir).isDirectory) {
@@ -532,12 +588,7 @@ android.applicationVariants.all {
         }
     }
 
-    mergeAssetsProvider!!.configure {
-        dependsOn(taskCopyResources)
-    }
-    android.sourceSets[name].assets.srcDirs(generatedAssetsDir)
-    tasks.findByName("lintVitalAnalyze${baseNameCapitalized}")?.dependsOn(taskCopyResources)
-    tasks.findByName("generate${baseNameCapitalized}LintVitalReportModel")?.dependsOn(taskCopyResources)
+    variant.sources.assets?.addGeneratedSourceDirectory(taskCopyResources) { it.outputDir }
 }
 
 fun downloadAndProcessCoronaPlugins(reDownloadPlugins: Boolean = true) {
@@ -576,14 +627,11 @@ fun downloadAndProcessCoronaPlugins(reDownloadPlugins: Boolean = true) {
         val builderInput = file("$buildDirectory/tmp/builderInput.json")
         builderInput.parentFile.mkdirs()
         builderInput.writeText(buildParams)
-        val builderOutput = ByteArrayOutputStream()
-        val execResult = exec {
+        val builder = execCaptured {
             commandLine(coronaBuilder, "plugins", "download", "--android-offline-plugins", "builderInput=${builderInput.absolutePath}")
-            standardOutput = builderOutput
-            errorOutput = builderOutput
-            isIgnoreExitValue = true
         }
-        if (execResult.exitValue != 0) {
+        val builderOutput = builder.standardOutput.asText.get() + builder.standardError.asText.get()
+        if (builder.result.get().exitValue != 0) {
             logger.error("Error while fetching plugins: $builderOutput")
             throw InvalidPluginException("Error while fetching plugins: $builderOutput")
         }
@@ -677,7 +725,7 @@ fun downloadAndProcessCoronaPlugins(reDownloadPlugins: Boolean = true) {
                 exclude("**/$it/**")
             }
         }.map { it.absolutePath }
-        exec {
+        execLogged {
             commandLine(luaCmd
                     , "-e"
                     , "package.path='$nativeDir/Corona/shared/resource/?.lua;'..package.path"
@@ -703,7 +751,7 @@ fun downloadAndProcessCoronaPlugins(reDownloadPlugins: Boolean = true) {
 
         val manifestGenDir = "$buildDirectory/intermediates/corona_manifest_gen"
         file(manifestGenDir).mkdirs()
-        exec {
+        execLogged {
             commandLine(luaCmd
                     , "-e"
                     , "package.path='$nativeDir/Corona/shared/resource/?.lua;'..package.path"
@@ -821,7 +869,7 @@ tasks.register<Zip>("exportCoronaAppTemplate") {
         include("PAD.kts.template")
         into("template")
     }
-    from(android.sdkDirectory) {
+    from(androidComponents.sdkComponents.sdkDirectory) {
         include("licenses/android-sdk-license")
         into("sdk")
     }
@@ -900,6 +948,12 @@ tasks.register<Copy>("installAppTemplateAndAARToSim") {
     into("$coronaNativeOutputDir/android/lib/gradle")
 }
 
+// The release APK folder, for the output copy below.
+var releaseApkDir: Provider<Directory>? = null
+androidComponents.onVariants(androidComponents.selector().withName("release")) { variant ->
+    releaseApkDir = variant.artifacts.get(SingleArtifact.APK)
+}
+
 fun copyWithAppFilename(dest: String, appName: String?) {
     delete("$dest/$coronaAppFileName.apk")
     delete("$dest/$coronaAppFileName.aab")
@@ -912,17 +966,14 @@ fun copyWithAppFilename(dest: String, appName: String?) {
 
     copy {
         into(dest)
-        val copyTask = this
-        android.applicationVariants.matching {
-            it.name.equals("release", true)
-        }.all {
+        releaseApkDir?.let { apkDir ->
             if(!isExpansionFileRequired && !hasODR) {
-                copyTask.from(packageApplicationProvider!!.get().outputDirectory) {
+                from(apkDir) {
                     include("*.apk")
                     exclude("*unsigned*")
                 }
             }
-            copyTask.from("$buildDirectory/outputs/bundle/$name") {
+            from("$buildDirectory/outputs/bundle/release") {
                 include("*.aab")
             }
         }

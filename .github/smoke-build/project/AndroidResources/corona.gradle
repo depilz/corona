@@ -1,0 +1,62 @@
+// Guard for the forms that app and plugin corona.gradle files use today. Each part below uses one of them and stops
+// the build when it had no effect, so an app template that drops one of these forms fails the smoke build instead of
+// packing apps that silently lose their settings. The template may apply this file more than once: every part is safe
+// to run again.
+
+def guardFailed = { String form, String what ->
+    throw new GradleException("smoke corona.gradle: $form had no effect: $what")
+}
+
+// ext.find("minSdkVersion"): the template's minimum API level, read the way plugins read it.
+def templateMinSdk = ext.find("minSdkVersion")
+if (!(templateMinSdk instanceof Integer)) guardFailed('ext.find("minSdkVersion")', "it returned $templateMinSdk")
+
+// minSdkVersion: one above the template's value, so that every variant shows whether it was applied.
+def fixtureMinSdk = templateMinSdk + 1
+android.defaultConfig { minSdkVersion fixtureMinSdk }
+
+// android.applicationVariants: the callback must see every variant, each with the minSdkVersion set above.
+def seenVariants = []
+android.applicationVariants.all { variant ->
+    seenVariants << variant.name
+    def variantMinSdk = variant.mergedFlavor.minSdkVersion?.apiLevel
+    if (variantMinSdk != fixtureMinSdk) {
+        guardFailed("minSdkVersion", "variant ${variant.name} has $variantMinSdk, not $fixtureMinSdk")
+    }
+}
+afterEvaluate {
+    if (seenVariants.isEmpty()) guardFailed("android.applicationVariants", "its callback saw no variant")
+}
+
+// dexOptions: the build ignores it, but the block must still be accepted and keep its value.
+android { dexOptions { javaMaxHeapSize "2g" } }
+def heapSize = android.dexOptions.javaMaxHeapSize
+if (heapSize != "2g") guardFailed("dexOptions", "javaMaxHeapSize is $heapSize")
+
+// exec {}: runs the build's own Java while configuring and in a task, and must capture what it prints.
+def javaName = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java"
+def javaBin = new File(System.getProperty("java.home"), "bin/$javaName").path
+def checkExec = { String when ->
+    def output = new ByteArrayOutputStream()
+    exec { commandLine javaBin, "-version"; errorOutput = output }
+    if (!output.toString().contains("version")) guardFailed("exec {}", "java -version printed nothing $when")
+}
+checkExec("while configuring")
+tasks.named("preBuild") { doLast { checkExec("in a task") } }
+
+// mergeAssetsProvider: what this file adds to a merge-assets task must run after the template copied the plugins'
+// .corona-plugins files, so that it can change them. The project has no plugins, so preBuild plants such a file.
+def pluginFile = ".corona-plugins/smoke-guard.txt"
+tasks.named("preBuild") {
+    doLast { new File(buildDir, "generated/corona_plugins/assets/$pluginFile").with { parentFile.mkdirs(); text = "planted" } }
+}
+android.applicationVariants.all { variant ->
+    def merged = { new File(variant.mergeAssetsProvider.get().outputDir.get().asFile, pluginFile) }
+    variant.mergeAssetsProvider.configure { doLast { if (merged().exists()) merged().text = "changed" } }
+    variant.packageApplicationProvider.configure {
+        doFirst {
+            def found = merged().exists() ? merged().text : "missing"
+            if (found != "changed") guardFailed("mergeAssetsProvider", "the plugins' file in the merged assets is $found, not changed")
+        }
+    }
+}

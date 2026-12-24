@@ -1,5 +1,3 @@
-import com.android.build.gradle.internal.tasks.factory.dependsOn
-
 plugins {
     id("com.android.asset-pack")
 }
@@ -21,7 +19,7 @@ val copyS2DAssets = tasks.register<Sync>("copyS2DAssets") {
 }
 
 project.afterEvaluate {
-    tasks.named("generateAssetPackManifest")?.dependsOn(copyS2DAssets)
-    copyS2DAssets.dependsOn(":App:createExpansionFile")
+    tasks.named("generateAssetPackManifest") { dependsOn(copyS2DAssets) }
+    copyS2DAssets.configure { dependsOn(":App:createExpansionFile") }
 }
 
