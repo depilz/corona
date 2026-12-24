@@ -72,6 +72,11 @@ class LuaContext
 
 		static void l_message( const char *pname, const char *msg );
 
+		#if defined( Rtt_LUA_ERROR_ABORTS )
+		// Logs the error and calls abort(). 'where' names the engine step that raised it, or is NULL.
+		static void AbortWithLuaError( const char *where, const char *text );
+		#endif
+
 	public:
 		static void InitializeLuaPath( lua_State* L, const MPlatform& platform );
 

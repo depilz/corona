@@ -60,6 +60,10 @@
 
 #include "CoronaLibrary.h"
 
+#if defined( Rtt_ANDROID_ENV )
+	#include <android/log.h>
+#endif
+
 Rtt_EXPORT_BEGIN
 	#define lua_c
 
@@ -212,12 +216,62 @@ LuaContext::Alloc(void *ud, void *ptr, size_t osize, size_t nsize)
 	}
 }
 
+#if defined( Rtt_LUA_ERROR_ABORTS )
+
+static const size_t kMaxErrorLength = 4000;
+
+// Never uses the Lua allocator: lua_tostring() on a number does, and could raise again.
+static void
+CopyErrorMessage( lua_State *L, int index, char *outText, size_t size )
+{
+	switch ( lua_type( L, index ) )
+	{
+		case LUA_TSTRING:
+			snprintf( outText, size, "%s", lua_tostring( L, index ) );
+			break;
+		case LUA_TNUMBER:
+			snprintf( outText, size, LUA_NUMBER_FMT, lua_tonumber( L, index ) );
+			break;
+		default:
+			snprintf( outText, size, "(error object is a %s value)", luaL_typename( L, index ) );
+			break;
+	}
+}
+
+void
+LuaContext::AbortWithLuaError( const char *where, const char *text )
+{
+	static char sLog[kMaxErrorLength];
+	snprintf( sLog, sizeof( sLog ), "Unprotected Lua error%s%s: %s",
+		( where ? " in " : "" ), ( where ? where : "" ), ( text ? text : "(no message)" ) );
+
+#if defined( Rtt_ANDROID_ENV )
+	// Only a FATAL line reaches the crash report, and the printf-style calls cut the text at 1023 bytes.
+	__android_log_write( ANDROID_LOG_FATAL, "Corona", sLog );
+#else
+	// The system log cuts an entry at about 1000 characters, so each line is its own entry.
+	for ( const char *line = strtok( sLog, "\n" ); line; line = strtok( NULL, "\n" ) )
+	{
+		Rtt_LogException( "%s", line );
+	}
+#endif
+
+	abort();
+}
+
+#endif // Rtt_LUA_ERROR_ABORTS
+
 int
 LuaContext::Panic( ::lua_State* L )
 {
 	Rtt_TRACE( ( "PANIC: unprotected error in call to Lua API (%s)\n", lua_tostring(L, -1) ) );
 #if defined( Rtt_DEBUG )
 	LuaContext::stackdump(L);
+#endif
+#if defined( Rtt_LUA_ERROR_ABORTS )
+	static char sMessage[kMaxErrorLength];
+	CopyErrorMessage( L, -1, sMessage, sizeof( sMessage ) );
+	AbortWithLuaError( NULL, sMessage );
 #endif
 	Rtt_ASSERT_NOT_REACHED( );
 

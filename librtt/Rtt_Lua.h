@@ -22,6 +22,11 @@ Rtt_EXPORT_BEGIN
 
 Rtt_EXPORT_END
 
+// Device apps end in a crash that carries the Lua error when nothing catches it. Everything else prints it and exits.
+#if ( defined( Rtt_ANDROID_ENV ) || defined( Rtt_IPHONE_ENV ) || defined( Rtt_TVOS_ENV ) ) && ! defined( Rtt_AUTHORING_SIMULATOR )
+	#define Rtt_LUA_ERROR_ABORTS
+#endif
+
 // ----------------------------------------------------------------------------
 
 namespace Rtt
