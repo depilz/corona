@@ -785,6 +785,32 @@ AppleTextBitmapCreateAttributes( UIFont *font, NSTextAlignment alignment )
 }
 #endif
 
+// The first strong character outside an isolate decides, left to right if there is none; nested isolates count as closed at the first closing mark
+static bool
+IsRightToLeft( NSString *paragraph )
+{
+	NSString *text = [paragraph stringByReplacingOccurrencesOfString:@"[\\u2066-\\u2068][^\\u2069]*\\u2069?" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange( 0, paragraph.length )];
+	return [text rangeOfString:@"^[^\\p{bc=L}\\p{bc=R}\\p{bc=AL}]*[\\p{bc=R}\\p{bc=AL}]" options:NSRegularExpressionSearch].location != NSNotFound;
+}
+
+// Aligns each paragraph to the side where its own text direction starts or ends
+static NSAttributedString*
+AppleTextBitmapCreateAlignedText( NSString *text, NSDictionary *attributes, bool isEnd )
+{
+	NSMutableAttributedString *result = [[NSMutableAttributedString alloc] initWithString:text attributes:attributes];
+
+	[text enumerateSubstringsInRange:NSMakeRange( 0, text.length ) options:NSStringEnumerationByParagraphs
+		usingBlock:^( NSString *paragraph, NSRange, NSRange rangeWithSeparator, BOOL* )
+		{
+			NSMutableParagraphStyle *style = [[attributes objectForKey:NSParagraphStyleAttributeName] mutableCopy];
+			style.alignment = ( IsRightToLeft( paragraph ) == isEnd ) ? NSTextAlignmentLeft : NSTextAlignmentRight;
+			[result addAttribute:NSParagraphStyleAttributeName value:style range:rangeWithSeparator];
+			[style release];
+		}];
+
+	return result;
+}
+
 #ifdef Rtt_IPHONE_ENV
 static bool
 StartsWithLineBreakAndOverflows( NSString *text, UIFont *font, NSTextAlignment alignment, CGSize size )
@@ -800,6 +826,7 @@ StartsWithLineBreakAndOverflows( NSString *text, UIFont *font, NSTextAlignment a
 
 AppleTextBitmap::AppleTextBitmap( const char str[], const PlatformFont& font, Real w, Real h, const char alignment[], Real& baselineOffset )
 :	Super(),
+	fAlignedText( nil ),
 	fDimensions(),
 	fIsMultiline( w > Rtt_REAL_0 ),
 	fTextAlignment(AppleAlignment::AlignmentForString(alignment))
@@ -929,12 +956,24 @@ AppleTextBitmap::AppleTextBitmap( const char str[], const PlatformFont& font, Re
 		fDimensions.height = GetMaxTextureSize();
 	}
 
+	const bool isEnd = ( 0 == Rtt_StringCompare( alignment, "end" ) );
+	// Never measure this one: when it has paragraphs on both sides, its bounds are as wide as the space it is offered
+	if ( fIsMultiline && fText && ( isEnd || 0 == Rtt_StringCompare( alignment, "start" ) ) )
+	{
+		NSDictionary *attributes = AppleTextBitmapCreateAttributes( f, fTextAlignment );
+		fAlignedText = AppleTextBitmapCreateAlignedText( fText, attributes, isEnd );
+		#ifdef Rtt_MAC_ENV
+			[attributes release];
+		#endif
+	}
+
     baselineOffset = fDimensions.height*0.5f - fFont.ascender;
 }
 
 AppleTextBitmap::~AppleTextBitmap()
 {
 	[fFont release];
+	[fAlignedText release];
 	[fText release];
 }
 
@@ -965,7 +1004,11 @@ AppleTextBitmap::GetBits( Rtt_Allocator* context ) const
 			[[NSColor redColor] set];
 
 			
-			if ( fIsMultiline )
+			if ( fAlignedText )
+			{
+				[fAlignedText drawInRect:drawRect];
+			}
+			else if ( fIsMultiline )
 			{
 				[fText drawInRect:drawRect withAttributes:attributes];
 			}
@@ -1070,14 +1113,18 @@ AppleTextBitmap::GetBits( Rtt_Allocator* context ) const
 				{
 					const CGRect rect = { { 0.f, 0.f }, { (CGFloat)width, (CGFloat)height } };
 
+					if ( fAlignedText )
+					{
+						[fAlignedText drawInRect:rect];
+					}
 					#ifdef Rtt_IPHONE_ENV
-					if ( StartsWithLineBreakAndOverflows( fText, fFont, fTextAlignment, rect.size ) )
+					else if ( StartsWithLineBreakAndOverflows( fText, fFont, fTextAlignment, rect.size ) )
 					{
 						// The deprecated call leaves out a line that does not fit; for these texts, the current one cuts through it
 						[fText drawInRect:rect withFont:fFont lineBreakMode:NSLineBreakByWordWrapping alignment:fTextAlignment];
 					}
-					else
 					#endif
+					else
 					{
 						[fText drawInRect:rect withAttributes:AppleTextBitmapCreateAttributes( fFont, fTextAlignment )];
 					}

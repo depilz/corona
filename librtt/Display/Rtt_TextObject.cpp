@@ -55,6 +55,23 @@ namespace Rtt
 
 // ----------------------------------------------------------------------------
 
+// Returns the word that the platform's text renderer knows for the app's alignment.
+static const char*
+PlatformAlignment( const char alignment[] )
+{
+#if defined( Rtt_APPLE_ENV )
+	return alignment;
+#else
+	const bool isStart = ( 0 == Rtt_StringCompare( alignment, "start" ) );
+	const bool isEnd = ( 0 == Rtt_StringCompare( alignment, "end" ) );
+
+	// Java's "left" and "right" are the start and end of each paragraph; the other renderers have only the plain sides.
+	return isStart ? "left" : ( isEnd ? "right" : alignment );
+#endif
+}
+
+// ----------------------------------------------------------------------------
+
 void
 TextObject::Unload( DisplayObject& parent )
 {
@@ -253,7 +270,8 @@ TextObject::Initialize()
 	// We need to request an appropriate sized text bitmap (with proper pixel resolution)
 	// (1) Single-line: we already scaled the font size (fWidth/fHeight should be 0)
 	// (2) Multi-line: fWidth/fHeight define the box and needs to be scaled
-	BitmapPaint *paint = BitmapPaint::NewBitmap( fDisplay.GetRuntime(), text, *font, pixelW, pixelH, fAlignment.GetString(), fBaselineOffset );
+	const char *alignment = PlatformAlignment( fAlignment.GetString() );
+	BitmapPaint *paint = BitmapPaint::NewBitmap( fDisplay.GetRuntime(), text, *font, pixelW, pixelH, alignment, fBaselineOffset );
 	PlatformBitmap *bitmap = paint->GetBitmap(); Rtt_ASSERT( bitmap );
 
 	Real contentW = Rtt_IntToReal( bitmap->Width() );
