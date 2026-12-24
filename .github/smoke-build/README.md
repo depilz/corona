@@ -76,9 +76,9 @@ What each part checks:
 - `dexOptions`: the build ignores it, but the block is accepted and `javaMaxHeapSize` keeps its value;
 - `exec {}` runs `java -version` with the build's own Java while configuring and in the `preBuild` task, and captures
   what it prints;
-- `mergeAssetsProvider`: an action added to a variant's merge-assets task runs after the template copied the plugins'
-  `.corona-plugins` files into the merged assets, and can change them. The project has no plugins, so the guard plants
-  one such file, `smoke-guard.txt`, which the packages then carry.
+- `mergeAssetsProvider`: an action added through it runs after the template copied the plugins' `.corona-plugins` files
+  into the merged assets, and can change them. The project has no plugins, so the guard plants one such file,
+  `smoke-guard.txt`, which the packages then carry.
 
 So the smoke packages declare a minimum API level one above the template's default: 16 for `project/`. A pack of
 `project/` without the file differs from one with it only there, in the planted file and in a few API outline methods
