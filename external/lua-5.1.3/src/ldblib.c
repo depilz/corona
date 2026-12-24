@@ -85,6 +85,13 @@ static lua_State *getthread (lua_State *L, int *arg) {
 }
 
 
+/* pushes the thread `getthread' returned */
+static void pushthread (lua_State *L, int arg) {
+  if (arg) lua_pushvalue(L, 1);
+  else lua_pushthread(L);
+}
+
+
 static void treatstackoption (lua_State *L, lua_State *L1, const char *fname) {
   if (L == L1) {
     lua_pushvalue(L, -2);
@@ -211,7 +218,7 @@ static void hookf (lua_State *L, lua_Debug *ar) {
     {"call", "return", "line", "count", "tail return", "error"};
   lua_pushlightuserdata(L, (void *)&KEY_HOOK);
   lua_rawget(L, LUA_REGISTRYINDEX);
-  lua_pushlightuserdata(L, L);
+  lua_pushthread(L);
   lua_rawget(L, -2);
   if (lua_isfunction(L, -1)) {
     lua_pushstring(L, hooknames[(int)ar->event]);
@@ -254,6 +261,10 @@ static void gethooktable (lua_State *L) {
   if (!lua_istable(L, -1)) {
     lua_pop(L, 1);
     lua_createtable(L, 0, 1);
+    lua_pushliteral(L, "k");
+    lua_setfield(L, -2, "__mode");  /* a hook does not keep its thread */
+    lua_pushvalue(L, -1);
+    lua_setmetatable(L, -2);  /* the table is its own metatable */
     lua_pushlightuserdata(L, (void *)&KEY_HOOK);
     lua_pushvalue(L, -2);
     lua_rawset(L, LUA_REGISTRYINDEX);
@@ -276,7 +287,7 @@ static int db_sethook (lua_State *L) {
     func = hookf; mask = makemask(smask, count);
   }
   gethooktable(L);
-  lua_pushlightuserdata(L, L1);
+  pushthread(L, arg);
   lua_pushvalue(L, arg+1);
   lua_rawset(L, -3);  /* set new hook */
   lua_pop(L, 1);  /* remove hook table */
@@ -295,7 +306,7 @@ static int db_gethook (lua_State *L) {
     lua_pushliteral(L, "external hook");
   else {
     gethooktable(L);
-    lua_pushlightuserdata(L, L1);
+    pushthread(L, arg);
     lua_rawget(L, -2);   /* get hook */
     lua_remove(L, -2);  /* remove hook table */
   }
