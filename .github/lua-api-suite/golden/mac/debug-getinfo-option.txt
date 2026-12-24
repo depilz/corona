@@ -1,0 +1,10 @@
+default.func=true
+function.what=C
+level.what=Lua
+noSuchLevel=nil
+refused.alone=true
+refused.function=true
+refused.level=true
+refused.thread=true
+refused.unknown=true
+thread.what=Lua
