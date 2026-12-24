@@ -293,8 +293,6 @@ class NativeToJavaBridge
 		int NotificationSchedule( lua_State *L, int index );
 		void NotificationCancel( int id );
 		void NotificationCancelAll();
-		void GooglePushNotificationsRegister( const char *projectNumber );
-		void GooglePushNotificationsUnregister();
 		void SetGoogleMapsAPIKey( const char *mapsKey );
 
 	public:

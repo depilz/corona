@@ -4114,22 +4114,6 @@ NativeToJavaBridge::NotificationCancelAll()
 }
 
 void
-NativeToJavaBridge::GooglePushNotificationsRegister( const char *projectNumber )
-{
-	NativeTrace trace( "NativeToJavaBridge::GooglePushNotificationsRegister" );
-
-	jclassInstance bridge( GetJNIEnv(), kNativeToJavaBridge );
-	if (bridge.isValid())
-	{
-		jmethodID mid = bridge.getEnv()->GetStaticMethodID(
-								bridge.getClass(), "callGooglePushNotificationsRegister", "(Lcom/ansca/corona/CoronaRuntime;Ljava/lang/String;)V");
-		jstringParam projectNumberJ(bridge.getEnv(), projectNumber);
-		bridge.getEnv()->CallStaticVoidMethod(bridge.getClass(), mid, fCoronaRuntime, projectNumberJ.getValue());
-		HandleJavaException();
-	}
-}
-
-void
 NativeToJavaBridge::SetGoogleMapsAPIKey( const char *mapsKey )
 {
 	NativeTrace trace( "NativeToJavaBridge::SetGoogleMapsAPIKey" );
@@ -4200,14 +4184,6 @@ NativeToJavaBridge::SetNavigationBarColor( double red, double green, double blue
 		bridge.getEnv()->CallStaticVoidMethod(bridge.getClass(), mid, fCoronaRuntime, (jdouble)red, (jdouble)green, (jdouble)blue);
 		HandleJavaException();
 	}
-}
-
-void
-NativeToJavaBridge::GooglePushNotificationsUnregister()
-{
-	NativeTrace trace( "NativeToJavaBridge::GooglePushNotificationsUnregister" );
-	CallVoidMethod( "callGooglePushNotificationsUnregister" );
-	HandleJavaException();
 }
 
 void

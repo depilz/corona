@@ -55,7 +55,7 @@ application = {
 
         google =
         {
-            projectNumber = "",
+            projectNumber = "DEPRECATED",
         },
 	},
 
