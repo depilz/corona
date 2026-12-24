@@ -1420,7 +1420,8 @@ PhysicsJoint::SetValueForKey( lua_State *L )
 int
 PhysicsJoint::Finalizer( lua_State *L )
 {
-	UserdataWrapper **ud = (UserdataWrapper **)luaL_checkudata( L, 1, Self::kMetatableName );
+	static bool sDidLog = false;
+	UserdataWrapper **ud = (UserdataWrapper **)Lua::UserdataToFinalize( L, Self::kMetatableName, sDidLog );
 	if ( ud )
 	{
 		UserdataWrapper *wrapper = *ud;

@@ -83,7 +83,6 @@ class LuaProxy
 	public:
 		static bool IsProxy(lua_State *L, int index);
 		static LuaProxy* GetProxy( lua_State *L, int index );
-		static Self* GetProxyMeta( lua_State *L, int index );
 		static MLuaProxyable* GetProxyableObject( lua_State *L, int index );
 
 		// static int luaopen_proxy( lua_State *L );

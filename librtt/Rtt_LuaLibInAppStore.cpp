@@ -299,12 +299,13 @@ transactionValueForKey( lua_State *L )
 static int
 gcStoreTransaction( lua_State* L )
 {
-	PlatformStoreTransaction *transaction =
-		(PlatformStoreTransaction*)Lua::CheckUserdata( L, 1, LuaLibStore::kTransactionMetaTableName );
+	static bool sDidLog = false;
+	PlatformStoreTransaction **transaction =
+		(PlatformStoreTransaction**)Lua::UserdataToFinalize( L, LuaLibStore::kTransactionMetaTableName, sDidLog );
     
     if (transaction != NULL)
     {
-        Rtt_DELETE( transaction );
+        Rtt_DELETE( *transaction );
     }
 
 	return 0;

@@ -472,15 +472,16 @@ int PlatformInputDevice::OnFinalizing(lua_State *L)
 	}
 
 	// Fetch the input device object.
-	PlatformInputDevice *devicePointer;
-	devicePointer = (PlatformInputDevice*)Lua::CheckUserdata(L, 1, PlatformInputDevice::kMetatableName);
-	if (NULL == devicePointer)
+	static bool sDidLog = false;
+	PlatformInputDevice **devicePointer;
+	devicePointer = (PlatformInputDevice**)Lua::UserdataToFinalize(L, PlatformInputDevice::kMetatableName, sDidLog);
+	if (NULL == devicePointer || NULL == *devicePointer)
 	{
 		return 0;
 	}
 
 	// Clear the object's Lua registry reference.
-	devicePointer->fLuaReferenceKey = LUA_NOREF;
+	(*devicePointer)->fLuaReferenceKey = LUA_NOREF;
 	return 0;
 }
 

@@ -539,6 +539,30 @@ Lua::CheckUserdata( lua_State* L, int index, const char metatableName[] )
 	return result;
 }
 
+void*
+Lua::UserdataToFinalize( lua_State* L, const char metatableName[], bool& didLog )
+{
+	void *result = lua_touserdata( L, 1 );
+	if ( result && lua_getmetatable( L, 1 ) )
+	{
+		lua_pushstring( L, metatableName );
+		lua_rawget( L, LUA_REGISTRYINDEX );
+		bool isExpectedType = ( 0 != lua_rawequal( L, -1, -2 ) );
+		lua_pop( L, 2 );
+		if ( isExpectedType )
+		{
+			return result;
+		}
+	}
+
+	if ( ! didLog )
+	{
+		didLog = true;
+		Rtt_LogException( "ERROR: Lua finalizer: %s expected, got %s. It is not released.\n", metatableName, luaL_typename( L, 1 ) );
+	}
+	return NULL;
+}
+
 void
 Lua::RegisterModuleLoader( lua_State *L, const char *name, lua_CFunction loader, int nupvalues )
 {

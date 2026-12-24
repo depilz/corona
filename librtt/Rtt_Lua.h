@@ -98,6 +98,9 @@ class Lua
 		//! it doesn't generate a lua error when it fails.
 		static void* ToUserdata( lua_State* L, int ud, const char *tname );
 		static void* CheckUserdata( lua_State* L, int index, const char metatableName[] );
+		//! For a __gc metamethod, which must not raise: the userdata block at index 1, or NULL if it is not
+		//! of the given type. Logs the first mismatch and sets didLog, a static of the caller.
+		static void* UserdataToFinalize( lua_State* L, const char metatableName[], bool& didLog );
 
 	public:
 		static void RegisterModuleLoader( lua_State *L, const char *name, lua_CFunction loader, int nupvalues = 0 );

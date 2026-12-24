@@ -48,8 +48,12 @@ static const char kNativeFont[] = "native.Font";
 static int
 gcFontWrapper( lua_State *L )
 {
-	PlatformFont *p = LuaLibNative::ToFont( L, 1 );
-	Rtt_DELETE( p );
+	static bool sDidLog = false;
+	PlatformFont **p = (PlatformFont **)Lua::UserdataToFinalize( L, kNativeFont, sDidLog );
+	if ( p )
+	{
+		Rtt_DELETE( *p );
+	}
 
 	return 0;
 }

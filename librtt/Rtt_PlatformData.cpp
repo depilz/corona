@@ -25,8 +25,12 @@ static const char kPlatformDataKey[] = "PlatformData";
 static int
 gcPlatformData( lua_State *L )
 {
-	PlatformData** p = (PlatformData**)luaL_checkudata( L, 1, kPlatformDataKey );
-	Rtt_DELETE( *p );
+	static bool sDidLog = false;
+	PlatformData** p = (PlatformData**)Lua::UserdataToFinalize( L, kPlatformDataKey, sDidLog );
+	if ( p )
+	{
+		Rtt_DELETE( *p );
+	}
 
 	return 0;
 }
