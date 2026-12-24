@@ -32,6 +32,7 @@ local texts = {
 	{ "ltr-tab", "One\ttwo\tthree" },
 	{ "ltr-newline", "First line\nSecond, longer line" },
 	{ "ltr-newline-around", "\nTitle\n" },
+	{ "ltr-space-before-newline", "Hello \nworld and more" },
 	{ "rtl-newline", "שלום לכולם\nבואו!" },
 	{ "mix-newline", "Hello there, cat\nمرحبا بك\n12 + 3\nבואו נשחק" },
 	{ "mix-crlf", "Hello there, cat\r\nمرحبا بك\r\nBye" },

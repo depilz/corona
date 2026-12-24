@@ -12,9 +12,9 @@ Files:
 - `config.lua`, `plant.lua`: settings that the script changes in the copy it runs.
 - `../scripts/text-set.py`: the script. It needs Python 3 and nothing else.
 
-The set holds 36 texts: many scripts, both directions, emoji, spaces and line breaks. Each one is drawn with the system
+The set holds 37 texts: many scripts, both directions, emoji, spaces and line breaks. Each one is drawn with the system
 font and its bold one, in three sizes, with no width and with two widths, and with `left`, `center`, `right`, `start`
-and `end`. Two more rows per text have a fixed height and `xScale` 2. That is 3,312 rows, named
+and `end`. Two more rows per text have a fixed height and `xScale` 2. That is 3,404 rows, named
 `<direction>-<text>.<font>.<size>.w<width>.<align>`.
 
 ## macOS Simulator
@@ -57,8 +57,8 @@ paragraph, which is what Android does unless `physicalTextAlign` is `true` in `c
 Two runs of the same engine must give 0 differences, and a planted mistake must be found:
 
 ```sh
-python3 .github/scripts/text-set.py mac --simulator "<old>" again && python3 .github/scripts/text-set.py compare old again
-python3 .github/scripts/text-set.py mac --simulator "<old>" --plant shift moved && python3 .github/scripts/text-set.py compare old moved
+python3 .github/scripts/text-set.py mac --simulator "<old>/Corona Simulator.app/Contents/MacOS/Corona Simulator" again && python3 .github/scripts/text-set.py compare old again
+python3 .github/scripts/text-set.py mac --simulator "<old>/Corona Simulator.app/Contents/MacOS/Corona Simulator" --plant shift moved && python3 .github/scripts/text-set.py compare old moved
 ```
 
 `--plant shift` moves one text by one pixel, and `--plant shade` draws one a single step darker. Each must give exactly
