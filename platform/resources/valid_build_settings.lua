@@ -171,6 +171,7 @@ settings =
 			CoronaUseIOS8LandscapeOnlyWorkaround = true,
 			CoronaUseIOS7IPadPhotoPickerLandscapeOnlyWorkaround = true,
 			CoronaUseIOS6IPadPhotoPickerLandscapeOnlyWorkaround = true,
+			CoronaWantsDepthBuffer = false,
 			UIBackgroundModes = {'remote-notification'},
 			CoronaWindowMovesWhenKeyboardAppears = false,
 			CFBundleLocalizations = {
@@ -314,6 +315,7 @@ settings =
 
 		plist = {
 			UIApplicationExitsOnSuspend = true,
+			CoronaWantsDepthBuffer = false,
 			NSVideoSubscriberAccountUsageDescription = "",
 			ITSAppUsesNonExemptEncryption = false,
 		},

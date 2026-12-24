@@ -95,6 +95,13 @@
 
 	view.context = self.context;
 	view.drawableDepthFormat = Rtt_DrawableDepth24;
+
+	// Only an explicit false turns the depth buffer off: without the key the app keeps it.
+	id wantsDepthBuffer = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CoronaWantsDepthBuffer"];
+	if ( wantsDepthBuffer == (id)kCFBooleanFalse || [wantsDepthBuffer isEqual:@"false"] )
+	{
+		view.drawableDepthFormat = Rtt_DrawableDepthNone;
+	}
 }
 
 #if Rtt_DEBUG_VIEWCONTROLLER
