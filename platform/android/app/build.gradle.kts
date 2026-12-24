@@ -301,7 +301,8 @@ android {
 
 // This is dirty hack because Android Assets refuse to copy assets which start with . or _
 // The copy is an action of each variant's merge-assets task, found by its name. It is set up before the Android plugin
-// creates that task, so what a corona.gradle adds to the task, or a transform of the assets, sees the plugins' files.
+// creates that task, so what a corona.gradle adds through mergeAssetsProvider, or a transform of the assets, sees the
+// plugins' files.
 // The build stops when the task is missing: the package would build without them.
 if (!isExpansionFileRequired) {
     androidComponents.onVariants { variant ->
@@ -364,11 +365,15 @@ if (apkFilesSet.isNotEmpty()) {
     androidComponents {
         onVariants { variant ->
             variant.sources.resources?.addGeneratedSourceDirectory(coronaCopyApkFiles) { it.outputDir }
+            // The copy empties its folder first. Next to "preBuild" in this task's dependencies, it runs before "preBuild"
+            // and what a corona.gradle hangs on that. A dependency of "preBuild" itself could run after such a task.
+            val preBuildTaskName = "pre${variant.name.replaceFirstChar(Char::titlecase)}Build"
+            tasks.configureEach {
+                if (name == preBuildTaskName) {
+                    dependsOn(coronaCopyApkFiles)
+                }
+            }
         }
-    }
-    // The copy empties its folder first, so it runs before anything a corona.gradle hangs on a variant's preBuild task.
-    tasks.named("preBuild") {
-        dependsOn(coronaCopyApkFiles)
     }
 }
 
@@ -450,7 +455,8 @@ fun coronaAssetsCopySpec(spec: CopySpec) {
 }
 
 androidComponents.onVariants { variant ->
-    val baseName = variant.name
+    // Lua code reads this name as application.metadata.mode: "release", or "flavor-release" with product flavors.
+    val baseName = (variant.productFlavors.map { it.second } + variant.buildType).joinToString("-").lowercase()
     val baseNameCapitalized = baseName.replaceFirstChar(Char::titlecase)
 
     val isRelease = (baseName == "release")
