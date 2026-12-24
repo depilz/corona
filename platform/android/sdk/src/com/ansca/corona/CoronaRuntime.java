@@ -122,45 +122,7 @@ public class CoronaRuntime {
 	void onResume() {
 		fController.start();
 		fGLView.onResumeCoronaRuntime();
-		updateViews();
 		fViewManager.resume();
-	}
-
-	/** Shows or hides the views according to the current state of the activity. */
-	void updateViews() {
-		// Fetch this activity's root content view.
-		android.view.ViewGroup contentView = null;
-		com.ansca.corona.ViewManager viewManager = fViewManager;
-		if (viewManager != null) {
-			contentView = viewManager.getContentView();
-		}
-		if (contentView == null) {
-			return;
-		}
-
-		// Temporarily remove the OpenGL view from the activity if the screen has been powered off.
-		// This works-around a bug on Galaxy SII where last rendered frame is displayed on screen lock window.
-		if (fController.getSystemMonitor() != null && fController.getSystemMonitor().isScreenOff()) {
-			if (fGLView.getParent() != null) {
-				contentView.removeView(fGLView);
-			}
-		}
-		else {
-			if (fGLView.getParent() == null) {
-				contentView.addView(fGLView, 0);
-				fGLView.getHolder().setSizeFromLayout();
-			}
-		}
-
-		// Hide this activity's views while the screen lock is shown.
-		// Note: Works-around bug on Saumsung Galaxy SII where the screen lock partially displays this activity's
-		//       view in portrait orientation, even if this activity does not support that orientation.
-		if (fController.getSystemMonitor() != null && fController.getSystemMonitor().isScreenLocked()) {
-			contentView.setVisibility(android.view.View.INVISIBLE);
-		}
-		else {
-			contentView.setVisibility(android.view.View.VISIBLE);
-		}
 	}
 
 	Controller getController() {
