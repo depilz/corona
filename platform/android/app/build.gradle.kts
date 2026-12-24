@@ -313,6 +313,16 @@ android {
 }
 
 //<editor-fold desc="Packaging Corona App" defaultstate="collapsed">
+// A copy into the folder that the Android plugin gives a generated source directory.
+abstract class GeneratedCopy : Copy() {
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    init {
+        into(outputDir)
+    }
+}
+
 val apkFilesSet = mutableSetOf<String>()
 file("$buildDirectory/intermediates/corona_manifest_gen/CopyToApk.txt").takeIf { it.exists() }?.readLines()?.forEach {
     apkFilesSet.add(it.trim())
@@ -323,23 +333,20 @@ if (!isSimulatorBuild) {
     }
 }
 if (apkFilesSet.isNotEmpty()) {
-    val generatedApkFiles = "$buildDirectory/generated/apkFiles"
-    val coronaCopyApkFiles = tasks.create<Copy>("coronaCopyApkFiles") {
+    val coronaCopyApkFiles = tasks.register<GeneratedCopy>("coronaCopyApkFiles") {
         description = "Creates new resource directory with raw APK files"
-        into(generatedApkFiles)
         from(coronaSrcDir) {
             apkFilesSet.forEach { include(it) }
         }
         doFirst {
-            delete(generatedApkFiles)
+            delete(outputDir)
         }
     }
 
-    android.applicationVariants.all {
-        preBuildProvider.configure {
-            dependsOn(coronaCopyApkFiles)
+    androidComponents {
+        onVariants { variant ->
+            variant.sources.resources?.addGeneratedSourceDirectory(coronaCopyApkFiles) { it.outputDir }
         }
-        android.sourceSets[name].resources.srcDirs(generatedApkFiles)
     }
 }
 
