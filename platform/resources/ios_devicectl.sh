@@ -9,11 +9,13 @@
 #----------------------------------------------------------------------------
 
 # Support for sending apps to iOS and tvOS devices with Xcode's devicectl (Xcode 15 and later), sourced by
-# ios_sendapp.sh and ios_syslog.sh.  Unlike the libimobiledevice tools in device-support, which are Intel only,
-# devicectl runs natively on Apple silicon and reaches devices over the network as well as USB.  It doesn't
-# support devices running iOS 16 or earlier.
+# ios_sendapp.sh and ios_syslog.sh.  It reaches devices over the network as well as USB but doesn't support devices
+# running iOS or tvOS 16 or earlier.
 
 DEVICECTL=$(xcrun --find devicectl 2>/dev/null)
+
+# What to tell the user when devicectl_find_devices fails
+DEVICECTL_NO_DEVICES="no devices detected.  Xcode 15 or later and a device on iOS or tvOS 17 or later are needed (connect the device with a USB cable, or pair it in Xcode's Devices and Simulators window to use it over the network)"
 
 # devicectl's output isn't just ASCII (device names like "Scott’s iPad" for one)
 export LANG=en_US.UTF-8

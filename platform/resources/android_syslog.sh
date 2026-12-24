@@ -19,19 +19,20 @@ then
 fi
 
 PROGRAM_NAME="ERROR" # $(basename "$0")
-CORONA_RES_DIR=$(dirname "$0")
 
-# Use adb from the Android SDK the Simulator builds with when it has it (see android_sendapp.sh)
-ADB="$HOME/Library/Application Support/Corona/Android Build/sdk/platform-tools/adb"
+# Use adb from the Android SDK the Simulator builds with (see android_sendapp.sh)
+ANDROID_SDK_DIR="$HOME/Library/Application Support/Corona/Android Build/sdk"
+
+if [ ! -x "$ANDROID_SDK_DIR/platform-tools/adb" ] && [ -n "$ANDROID_HOME" ]
+then
+	ANDROID_SDK_DIR="$ANDROID_HOME"
+fi
+
+ADB="$ANDROID_SDK_DIR/platform-tools/adb"
 
 if [ ! -x "$ADB" ]
 then
-	ADB="${CORONA_RES_DIR}/device-support/adb"
-fi
-
-if [ ! -x "${ADB}" ]
-then
-	echo "${PROGRAM_NAME}: cannot run ${ADB}" >&2
+	echo "$PROGRAM_NAME: cannot run '$ADB' (the Android SDK Platform-Tools have to be installed there)" >&2
 	exit 1
 fi
 # echo "DEBUG: $0 $@" >&2
