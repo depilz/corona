@@ -314,7 +314,7 @@ public class CoronaRuntime {
 	}
 	
 	/**
-	 * This iserts fake loader into package.loaders which just calls System.loadLibrary
+	 * This iserts fake loader into package.loaders which just calls System.loadLibrary, unless mayHaveLibrary() says no
 	 * This does not expose symbols to the C, but does something so dlopen starts to work
 	 * on old x64 Androids. Weird workaround, but works.
 	 */
@@ -333,7 +333,10 @@ public class CoronaRuntime {
                     // Insert "fake" library loader. This helps to load ARM64 libraries
                     // on adnroid 5.1 first gen x64 devices for some reason, helps them
                     // load dependencies
-                    System.loadLibrary(luaState.toString(1));
+                    String name = luaState.toString(1);
+                    if (mayHaveLibrary(name)) {
+                        System.loadLibrary(name);
+                    }
 				} catch (Throwable ignore) {
 				}
 				return 0;
@@ -342,6 +345,27 @@ public class CoronaRuntime {
 
 		fLuaState.call(3, 0); // call table.insert( package.loaders, [index,] loader )
 		fLuaState.pop(1); // pop "table"
+	}
+
+	/**
+	 * Determines if System.loadLibrary() can be of use to a module. Since Android 11, a name that the class loader does not
+	 * know goes on to the system linker, which reads the index of every app package again. That search is only needed for a
+	 * library that is not in the app, so it is left out for a module that a Java class of the app provides.
+	 */
+	private static boolean mayHaveLibrary(String moduleName) {
+		if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
+			return true;
+		}
+		ClassLoader loader = CoronaRuntime.class.getClassLoader();
+		try {
+			if (((dalvik.system.BaseDexClassLoader)loader).findLibrary(moduleName) != null) {
+				return true;
+			}
+			Class<?> luaLoader = Class.forName(moduleName + ".LuaLoader", false, loader);
+			return !com.naef.jnlua.JavaFunction.class.isAssignableFrom(luaLoader);
+		} catch (Throwable ex) {
+			return true;
+		}
 	}
 
 	/**

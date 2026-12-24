@@ -19,6 +19,8 @@
 
 #include <android/log.h>
 #include <dlfcn.h>
+#include <link.h>
+#include <string.h>
 
 // ----------------------------------------------------------------------------
 
@@ -48,6 +50,52 @@ JavaLuaLoader( lua_State *L )
 	#define RTLD_NODELETE 0
 #endif
 
+struct LoadedLibrary
+{
+	const char *fileName;
+	const char *path;
+};
+
+static int
+FindLoadedLibrary( struct dl_phdr_info *info, size_t, void *data )
+{
+	LoadedLibrary *library = (LoadedLibrary *)data;
+	const char *path = info->dlpi_name ? info->dlpi_name : "";
+	const char *slash = strrchr( path, '/' );
+	if ( 0 == strcmp( slash ? slash + 1 : path, library->fileName ) )
+	{
+		library->path = path;
+	}
+	return 0;
+}
+
+/// Returns a function of a library that is already loaded, or NULL. The list of loaded libraries is asked first, because
+/// dlopen() with RTLD_NOLOAD searches every package for a library that is not loaded.
+static lua_CFunction
+FindLoadedFunction( const char *fileName, const char *funcName )
+{
+	// Looked up by name because 32-bit ARM only has it since Android 5.0.
+	typedef int (*Iterate)( int (*)( struct dl_phdr_info *, size_t, void * ), void * );
+	Iterate iterate = (Iterate) dlsym( RTLD_DEFAULT, "dl_iterate_phdr" );
+	LoadedLibrary library = { fileName, NULL };
+	if ( iterate )
+	{
+		iterate( & FindLoadedLibrary, & library );
+	}
+	if ( NULL == library.path )
+	{
+		return NULL;
+	}
+
+	void *handle = dlopen( fileName, RTLD_NOW | RTLD_GLOBAL | RTLD_NODELETE | RTLD_NOLOAD );
+	void *function = handle ? dlsym( handle, funcName ) : NULL;
+
+	// If the app also loaded a copy of its own by path, dlopen() may return that one. The packages decide then.
+	Dl_info info;
+	bool isFromLibrary = function && dladdr( function, & info ) && info.dli_fname && 0 == strcmp( info.dli_fname, library.path );
+	return isFromLibrary ? (lua_CFunction) function : NULL;
+}
+
 static int
 AndroidZipSoLoader( lua_State *L )
 {
@@ -65,6 +113,12 @@ AndroidZipSoLoader( lua_State *L )
         lua_concat(L, 2);
         lua_replace(L, 2);
     }
+
+	if (res == NULL)
+	{
+		res = FindLoadedFunction(lua_pushfstring(L, "lib%s.so", libName), funcName);
+		lua_pop(L, 1);
+	}
 
 	lua_getfield(L, -1, "APKs");
 	if(lua_istable(L, -1) && res == NULL)
