@@ -456,9 +456,13 @@ jobs:
       - name: freshen icu4c for node
         run: brew upgrade icu4c || brew install icu4c
       - name: Build DMG
+        id: build-dmg
         run: ./tools/GHAction/build_dmg.sh
         env:
           CERT_PASSWORD: ${{ secrets.CertPassword }}
+          APPLE_KEY: ${{ secrets.AppleKey }} ## full contents of the file
+          APPLE_KEY_ID: ${{ secrets.AppleKeyId }}
+          APPLE_ISSUER: ${{ secrets.AppleIssuer }}
       - name: Notarize
         id: notarize
         run: |
@@ -484,7 +488,7 @@ jobs:
           name: Simulator-macOS
           path: ./output
       - name: Check if notarization failed
-        if: ${{ steps.notarize.outputs.NOTARIZATION_FAILED == 'true' }}
+        if: ${{ steps.build-dmg.outputs.NOTARIZATION_FAILED == 'true' || steps.notarize.outputs.NOTARIZATION_FAILED == 'true' }}
         run: |
           echo "Notarization failed"
           exit 1

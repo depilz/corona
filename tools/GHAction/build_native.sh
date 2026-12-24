@@ -8,6 +8,7 @@ if [ -n "$CERT_PASSWORD" ]
 then
     security delete-keychain build.keychain || true
     security create-keychain -p 'Password123' build.keychain
+    trap 'security default-keychain -s login.keychain; security delete-keychain build.keychain &> /dev/null || true' EXIT
     security default-keychain -s build.keychain
     security import "$WORKSPACE/tools/GHAction/Certificates.p12" -A -P "$CERT_PASSWORD"
     security unlock-keychain -p 'Password123' build.keychain
@@ -21,6 +22,15 @@ then
     done
 fi
 
+# A build that has the certificate, or that a tag will publish, must not fall back to ad hoc signing
+RELEASE=""
+if [ -n "$CERT_PASSWORD" ] || [[ "$GITHUB_REF" == refs/tags/* ]]
+then
+    RELEASE=true
+fi
+# shellcheck source=bin/mac/signing.sh
+. "$WORKSPACE/bin/mac/signing.sh"
+
 java -version
 echo $JAVA_HOME
 cd "${WORKSPACE}/subrepos/enterprise"
@@ -29,12 +39,6 @@ if ! ./build.sh
 then
     BUILD_FAILED=YES
     echo "BUILD FAILED"
-fi
-
-if [ -n "$CERT_PASSWORD" ]
-then
-    security default-keychain -s login.keychain
-    security delete-keychain build.keychain &> /dev/null || true
 fi
 
 if [ "$BUILD_FAILED" = "YES" ]
