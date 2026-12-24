@@ -280,6 +280,21 @@ static int luaB_loadstring (lua_State *L) {
 }
 
 
+/*
+** Like `loadstring', but refuses precompiled chunks.
+*/
+static int luaB_loadtext (lua_State *L) {
+  size_t l;
+  const char *s = luaL_checklstring(L, 1, &l);
+  const char *chunkname = luaL_optstring(L, 2, s);
+  if (*s == LUA_SIGNATURE[0]) {
+    lua_pushliteral(L, "attempt to load a binary chunk");
+    return load_aux(L, LUA_ERRSYNTAX);
+  }
+  return load_aux(L, luaL_loadbuffer(L, s, l, chunkname));
+}
+
+
 static int luaB_loadfile (lua_State *L) {
   const char *fname = luaL_optstring(L, 1, NULL);
   return load_aux(L, luaL_loadfile(L, fname));
@@ -454,6 +469,7 @@ static const luaL_Reg base_funcs[] = {
   {"loadfile", luaB_loadfile},
   {"load", luaB_load},
   {"loadstring", luaB_loadstring},
+  {"loadtext", luaB_loadtext},
   {"next", luaB_next},
   {"pcall", luaB_pcall},
   {"print", luaB_print},
