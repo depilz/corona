@@ -61,12 +61,12 @@ Exit codes:
 ## The `corona.gradle` guard
 
 Apps and plugins add their own Gradle settings in a `corona.gradle` file, which the Android template applies. Many of
-them use old forms that still work: `android.applicationVariants`, `dexOptions`, `ext.find("minSdkVersion")`,
-`minSdkVersion` and `exec {}`. `project/AndroidResources/corona.gradle` uses each of these and stops the Android
-package when one had no effect, so a change to the template that breaks one of them fails the smoke build instead of
-packing apps that silently lose their settings. `smoke-build.py` knows nothing about it: the smoke sees a failed
-Android pack, and the guard's message, `smoke corona.gradle: <form> had no effect: <what>`, is in the end of
-CoronaBuilder's output that the script prints.
+them set `minSdkVersion` or read `ext.find("minSdkVersion")`, and an app's own file may use other old forms that still
+work: `android.applicationVariants`, `dexOptions` and `exec {}`. `project/AndroidResources/corona.gradle` uses each of
+these and stops the Android package when one had no effect, so a change to the template that breaks one of them fails
+the smoke build instead of packing apps that silently lose their settings. `smoke-build.py` knows nothing about it: the
+smoke sees a failed Android pack, and the guard's message, `smoke corona.gradle: <form> had no effect: <what>`, is in
+the end of CoronaBuilder's output that the script prints.
 
 What each part checks:
 
@@ -75,12 +75,15 @@ What each part checks:
 - the `android.applicationVariants` callback sees at least one variant;
 - `dexOptions`: the build ignores it, but the block is accepted and `javaMaxHeapSize` keeps its value;
 - `exec {}` runs `java -version` with the build's own Java while configuring and in the `preBuild` task, and captures
-  what it prints.
+  what it prints;
+- `mergeAssetsProvider`: an action added to a variant's merge-assets task runs after the template copied the plugins'
+  `.corona-plugins` files into the merged assets, and can change them. The project has no plugins, so the guard plants
+  one such file, `smoke-guard.txt`, which the packages then carry.
 
 So the smoke packages declare a minimum API level one above the template's default: 16 for `project/`. A pack of
-`project/` without the file differs from one with it only there and in a few API outline methods that the DEX files
-carry for the lower level. The guard adds no library, so the dependency verification file does not change. The
-template may apply the file more than once, and every part is safe to run again.
+`project/` without the file differs from one with it only there, in the planted file and in a few API outline methods
+that the DEX files carry for the lower level. The guard adds no library, so the dependency verification file does not
+change. The template may apply the file more than once, and every part is safe to run again.
 
 ## What it needs
 

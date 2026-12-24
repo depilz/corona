@@ -43,3 +43,20 @@ def checkExec = { String when ->
 }
 checkExec("while configuring")
 tasks.named("preBuild") { doLast { checkExec("in a task") } }
+
+// mergeAssetsProvider: what this file adds to a merge-assets task must run after the template copied the plugins'
+// .corona-plugins files, so that it can change them. The project has no plugins, so preBuild plants such a file.
+def pluginFile = ".corona-plugins/smoke-guard.txt"
+tasks.named("preBuild") {
+    doLast { new File(buildDir, "generated/corona_plugins/assets/$pluginFile").with { parentFile.mkdirs(); text = "planted" } }
+}
+android.applicationVariants.all { variant ->
+    def merged = { new File(variant.mergeAssetsProvider.get().outputDir.get().asFile, pluginFile) }
+    variant.mergeAssetsProvider.configure { doLast { if (merged().exists()) merged().text = "changed" } }
+    variant.packageApplicationProvider.configure {
+        doFirst {
+            def found = merged().exists() ? merged().text : "missing"
+            if (found != "changed") guardFailed("mergeAssetsProvider", "the plugins' file in the merged assets is $found, not changed")
+        }
+    }
+}
