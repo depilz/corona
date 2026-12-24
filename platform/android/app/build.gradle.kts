@@ -4,8 +4,8 @@ import com.beust.klaxon.JsonObject
 import com.beust.klaxon.Klaxon
 import com.beust.klaxon.Parser
 import com.beust.klaxon.lookup
-import org.apache.commons.io.output.ByteArrayOutputStream
 import org.apache.tools.ant.filters.StringInputStream
+import javax.inject.Inject
 
 plugins {
     id("com.android.application")
@@ -59,6 +59,31 @@ val coronaPlugins = file("$buildDirectory/corona-plugins")
 val luaCmd = "$nativeDir/Corona/$shortOsName/bin/lua"
 val isSimulatorBuild = coronaTmpDir != null
 
+// Commands that run inside a task go through ExecOperations; the ones that also run while configuring go through
+// providers.exec, which captures both streams and leaves the exit value to the caller.
+interface InjectedServices {
+    @get:Inject val execOps: ExecOperations
+}
+val execOps = objects.newInstance<InjectedServices>().execOps
+
+fun execCaptured(configure: ExecSpec.() -> Unit): ExecOutput = providers.exec {
+    configure()
+    isIgnoreExitValue = true
+}
+
+fun logStandardError(output: ExecOutput) {
+    output.standardError.asText.get().takeIf { it.isNotEmpty() }?.let { logger.error(it.trimEnd()) }
+}
+
+// Shows the command's output in the build log like Gradle's default exec streams (stdout as plain output, stderr as an
+// error), and fails the build on a non-zero exit.
+fun execLogged(configure: ExecSpec.() -> Unit) {
+    val output = execCaptured(configure)
+    output.standardOutput.asText.get().takeIf { it.isNotEmpty() }?.let { logger.quiet(it.trimEnd()) }
+    logStandardError(output)
+    output.result.get().assertNormalExitValue()
+}
+
 fun checkCoronaNativeInstallation() {
     if (file("$nativeDir/Corona/android/resource/android-template.zip").exists())
         return
@@ -103,8 +128,7 @@ val parsedBuildProperties: JsonObject = run {
         return@run JsonObject(mapOf("buildSettings" to JsonObject(), "packageName" to coronaAppPackage, "targetedAppStore" to coronaTargetStore))
     }
 
-    val output = ByteArrayOutputStream()
-    val execResult = exec {
+    val output = execCaptured {
         setWorkingDir("$nativeDir/Corona/$shortOsName/bin")
         commandLine(luaCmd,
                 "-e",
@@ -119,14 +143,14 @@ val parsedBuildProperties: JsonObject = run {
                         end
                     """.trimIndent()
         )
-        errorOutput = output
-        standardOutput = output
-        isIgnoreExitValue = true
     }
-    if (execResult.exitValue != 0) {
-        throw InvalidUserDataException("Build.settings file could not be parsed: ${output.toString(charset("UTF-8")).replace(luaCmd, "")}")
+    val settingsJson = output.standardOutput.asText.get()
+    if (output.result.get().exitValue != 0) {
+        val streams = settingsJson + output.standardError.asText.get()
+        throw InvalidUserDataException("Build.settings file could not be parsed: ${streams.replace(luaCmd, "")}")
     }
-    val parsedBuildSettingsFile = Parser.default().parse(StringBuilder(output.toString(charset("UTF-8")))) as? JsonObject
+    logStandardError(output)
+    val parsedBuildSettingsFile = Parser.default().parse(StringBuilder(settingsJson)) as? JsonObject
     return@run JsonObject(mapOf("buildSettings" to parsedBuildSettingsFile, "packageName" to coronaAppPackage, "targetedAppStore" to coronaTargetStore))
 }
 
@@ -446,7 +470,7 @@ android.applicationVariants.all {
                             .removePrefix("lua_51.")
                     else -> throw InvalidUserDataException("Unknown location of Lua file '$it'!")
                 }
-                exec {
+                execOps.exec {
                     val additionalArguments = mutableListOf<String>()
                     if (isRelease) {
                         additionalArguments += "-s"
@@ -483,7 +507,7 @@ android.applicationVariants.all {
             mkdir(metadataConfig.parent)
             metadataConfig.writeText(metadataLuaStr)
             val configEntries = outputsList.filter { file(it).name == "config.lu" } + metadataConfig
-            exec {
+            execOps.exec {
                 workingDir = file(compiledDir)
                 commandLine(luac, "-s", "-o", metadataCompiled, "--", *configEntries.toTypedArray())
             }
@@ -497,7 +521,7 @@ android.applicationVariants.all {
             // Make sure it's not appended to an old file
             delete(compiledLuaArchive)
             mkdir(file(compiledLuaArchive).parent)
-            exec {
+            execOps.exec {
                 workingDir = file(compiledDir)
                 standardInput = StringInputStream(toArchive.joinToString("\n"))
                 commandLine(coronaBuilder, "car", "-f", "-", compiledLuaArchive)
@@ -576,14 +600,11 @@ fun downloadAndProcessCoronaPlugins(reDownloadPlugins: Boolean = true) {
         val builderInput = file("$buildDirectory/tmp/builderInput.json")
         builderInput.parentFile.mkdirs()
         builderInput.writeText(buildParams)
-        val builderOutput = ByteArrayOutputStream()
-        val execResult = exec {
+        val builder = execCaptured {
             commandLine(coronaBuilder, "plugins", "download", "--android-offline-plugins", "builderInput=${builderInput.absolutePath}")
-            standardOutput = builderOutput
-            errorOutput = builderOutput
-            isIgnoreExitValue = true
         }
-        if (execResult.exitValue != 0) {
+        val builderOutput = builder.standardOutput.asText.get() + builder.standardError.asText.get()
+        if (builder.result.get().exitValue != 0) {
             logger.error("Error while fetching plugins: $builderOutput")
             throw InvalidPluginException("Error while fetching plugins: $builderOutput")
         }
@@ -677,7 +698,7 @@ fun downloadAndProcessCoronaPlugins(reDownloadPlugins: Boolean = true) {
                 exclude("**/$it/**")
             }
         }.map { it.absolutePath }
-        exec {
+        execLogged {
             commandLine(luaCmd
                     , "-e"
                     , "package.path='$nativeDir/Corona/shared/resource/?.lua;'..package.path"
@@ -703,7 +724,7 @@ fun downloadAndProcessCoronaPlugins(reDownloadPlugins: Boolean = true) {
 
         val manifestGenDir = "$buildDirectory/intermediates/corona_manifest_gen"
         file(manifestGenDir).mkdirs()
-        exec {
+        execLogged {
             commandLine(luaCmd
                     , "-e"
                     , "package.path='$nativeDir/Corona/shared/resource/?.lua;'..package.path"
