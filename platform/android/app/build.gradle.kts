@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import com.android.ide.common.util.toPathString
 import com.beust.klaxon.JsonArray
 import com.beust.klaxon.JsonObject
@@ -293,18 +294,29 @@ android {
             assetPacks.add(":pda-$tag")
         }
     }
+}
 
-    // This is dirty hack because Android Assets refuse to copy assets which start with . or _
-    if (!isExpansionFileRequired) {
-        android.applicationVariants.all {
-            mergeAssetsProvider!!.configure {
-                val mergeTask = this
+// This is dirty hack because Android Assets refuse to copy assets which start with . or _
+// The copy runs after each variant's merge-assets task, found by its name once the Android plugin has created it.
+// The build stops when that task is missing: the package would build without the plugins' files.
+if (!isExpansionFileRequired) {
+    val mergedAssetsByTaskName = mutableMapOf<String, Provider<Directory>>()
+    androidComponents.onVariants { variant ->
+        val mergeAssetsTaskName = "merge${variant.name.replaceFirstChar(Char::titlecase)}Assets"
+        mergedAssetsByTaskName[mergeAssetsTaskName] = variant.artifacts.get(SingleArtifact.ASSETS)
+    }
+    afterEvaluate {
+        mergedAssetsByTaskName.forEach { (mergeAssetsTaskName, mergedAssets) ->
+            if (mergeAssetsTaskName !in tasks.names) {
+                throw GradleException("Task '$mergeAssetsTaskName' not found: plugins' .corona-plugins files cannot be copied into the merged assets")
+            }
+            tasks.named(mergeAssetsTaskName) {
                 doLast {
                     copy {
                         from(generatedPluginAssetsDir) {
                             include(".corona-plugins/**")
                         }
-                        into(mergeTask.outputDir)
+                        into(mergedAssets)
                     }
                 }
             }
@@ -427,8 +439,8 @@ fun coronaAssetsCopySpec(spec: CopySpec) {
     }
 }
 
-android.applicationVariants.all {
-    val baseName = this.baseName.lowercase()
+androidComponents.onVariants { variant ->
+    val baseName = variant.name
     val baseNameCapitalized = baseName.replaceFirstChar(Char::titlecase)
 
     val isRelease = (baseName == "release")
@@ -536,12 +548,12 @@ android.applicationVariants.all {
         }
     }
 
-    val taskCopyResources = tasks.create<Copy>("packageCoronaApp$baseNameCapitalized") {
+    val taskCopyResources = tasks.register<GeneratedCopy>("packageCoronaApp$baseNameCapitalized") {
         description = "Copies all resources and compiled Lua to the project"
 
         dependsOn(compileLuaTask)
 
-        into(generatedAssetsDir)
+        outputDir.set(file(generatedAssetsDir))
         from("$coronaTmpDir/output/assets")
         from(compiledLuaArchive)
 
@@ -563,12 +575,7 @@ android.applicationVariants.all {
         }
     }
 
-    mergeAssetsProvider!!.configure {
-        dependsOn(taskCopyResources)
-    }
-    android.sourceSets[name].assets.srcDirs(generatedAssetsDir)
-    tasks.findByName("lintVitalAnalyze${baseNameCapitalized}")?.dependsOn(taskCopyResources)
-    tasks.findByName("generate${baseNameCapitalized}LintVitalReportModel")?.dependsOn(taskCopyResources)
+    variant.sources.assets?.addGeneratedSourceDirectory(taskCopyResources) { it.outputDir }
 }
 
 fun downloadAndProcessCoronaPlugins(reDownloadPlugins: Boolean = true) {
