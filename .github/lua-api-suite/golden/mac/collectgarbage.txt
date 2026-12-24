@@ -1,0 +1,11 @@
+collect=0
+collectlua=0
+collectorphans.afterRemove=0
+collectorphans.finalized=true
+collectorphans.inFinalize=1
+collectorphans.noneRemoved=0
+count.aboveZero=true
+frameSweep.drawnInFinalize=1
+frameSweep.inFinalize=1
+removeSelf.finalized=false
+unknownOption.raises=true

@@ -1,0 +1,3 @@
+lists.countUnder4MB=true
+lists.kept=4000
+lists.residentUnder24MB=true

@@ -1,1 +1,1 @@
-settings = { plugins = {} }
+settings = { plugins = {}, build = { neverStripDebugInfo = false } }

@@ -138,7 +138,7 @@ Scene::OnCollectUnreachables()
     // Delete GPU resources.
     if ( fOrphanage )
     {
-        GroupObject::CollectUnreachables( L, * this, * fOrphanage );
+        fOwner.Collect( L );
     }
 
     // Release native references to Lua user data.

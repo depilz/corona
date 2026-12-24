@@ -2281,8 +2281,7 @@ DisplayLibrary::collectOrphans( lua_State *L )
     Self *library = ToLibrary( L );
     Display& display = library->GetDisplay();
 
-    GroupObject *orphanage = display.Orphanage(); Rtt_ASSERT( orphanage );
-    GroupObject::CollectUnreachables( L, display.GetScene(), * orphanage );
+    display.Collect( L ); // guarded: does nothing inside another Display::Collect, e.g. from a finalize listener
     return 0;
 }
 

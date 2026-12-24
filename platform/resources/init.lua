@@ -615,6 +615,11 @@ local collectgarbage_original = collectgarbage
 
 -- wrap original collectgarbage with newer version
 collectgarbage = function( opt, arg )
+	if "collectorphans" == opt then
+		collectOrphans()
+		return 0
+	end
+
 	-- map to original collectgarbage options
 	local opt_lua = opt
 	if "collectlua" == opt then
@@ -625,7 +630,7 @@ collectgarbage = function( opt, arg )
 	local result = collectgarbage_original( opt_lua, arg )
 
 	-- new version also collects orphans
-	if "collect" == opt or "collectorphans" == opt then
+	if "collect" == opt then
 		collectOrphans()
 	end
 

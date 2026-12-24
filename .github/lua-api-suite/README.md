@@ -149,9 +149,10 @@ golden file. When it cannot, the PR says why not.
 
 ## On phones
 
-The cases are plain Solar2D projects, so they also run on a phone: the harness prints with `print`, and its `SUITE`
-lines reach the device log (`adb logcat -s Corona` on Android). No device runner exists yet: the phone part is
-untested by this suite. When one exists, device goldens go in `golden/android/` and `golden/ios/`.
+The cases are plain Solar2D projects, so they also run on a phone, unless their `case.lua` leaves it out: the harness
+prints with `print`, and its `SUITE` lines reach the device log (`adb logcat -s Corona` on Android). No device runner
+exists yet: the phone part is untested by this suite. When one exists, device goldens go in `golden/android/` and
+`golden/ios/`.
 
 ## Not in CI
 

@@ -1726,7 +1726,7 @@ Runtime::Collect()
 	vm.Collect();
 
 	// Display objects
-	GroupObject::CollectUnreachables( vm.L(), GetDisplay().GetScene(), * GetDisplay().Orphanage() );
+	GetDisplay().Collect( vm.L() );
 }
 
 void

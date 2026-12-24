@@ -202,13 +202,15 @@ LuaContext::Alloc(void *ud, void *ptr, size_t osize, size_t nsize)
 	{
 		return Rtt_CNTX_MALLOC( (Rtt_Allocator*)ud, nsize );
 	}
-	else if ( nsize <= osize )
+	else if ( nsize == osize )
 	{
 		return ptr;
 	}
 	else
 	{
-		return Rtt_CNTX_REALLOC( (Rtt_Allocator*)ud, ptr, nsize );
+		void *result = Rtt_CNTX_REALLOC( (Rtt_Allocator*)ud, ptr, nsize );
+		// Lua assumes that shrinking a block never fails: keep the old one, which is large enough
+		return ( NULL == result && nsize < osize ) ? ptr : result;
 	}
 }
 
