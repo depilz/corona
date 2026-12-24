@@ -904,12 +904,15 @@ AppleTextBitmap::AppleTextBitmap( const char str[], const PlatformFont& font, Re
 				[attributes release];
 
 			#elif defined( Rtt_IPHONE_ENV ) || defined( Rtt_TVOS_ENV )
-				NSDictionary *attributes = AppleTextBitmapCreateAttributes( f, fTextAlignment); // Unlike Mac one, returns autoreleased object
+				NSTextAlignment textAlignment = fTextAlignment;
 				NSStringDrawingOptions options = NSStringDrawingUsesLineFragmentOrigin;
 				#ifdef Rtt_IPHONE_ENV
+					// A line that is not on the left counts the spaces at its end
+					textAlignment = NSTextAlignmentLeft;
 					// Leaves room for an ellipsis if the text is taller than the largest texture, which decides the bitmap's width
 					options |= NSStringDrawingTruncatesLastVisibleLine;
 				#endif
+				NSDictionary *attributes = AppleTextBitmapCreateAttributes( f, textAlignment ); // Unlike Mac one, returns autoreleased object
 				fDimensions = [text boundingRectWithSize:size options:options attributes:attributes context:nil].size;
 			#else
 				Rtt_ASSERT_NOT_IMPLEMENTED();
