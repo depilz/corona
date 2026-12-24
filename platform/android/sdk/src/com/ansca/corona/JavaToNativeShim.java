@@ -102,6 +102,7 @@ public class JavaToNativeShim {
 	private static native void nativeVideoPickerEvent( long bridgeAddress, String selectedVideoFileName, int duration, long size );
 	private static native void nativeAbortShowingVideoProvider( long bridgeAddress );
 	private static native void nativeMemoryWarningEvent( long bridgeAddress );
+	private static native void nativeConfigurationChangedEvent( long bridgeAddress, boolean isDarkMode, String localeId, double fontScale );
 	private static native void nativePopupClosedEvent( long bridgeAddress, String popupName, boolean isError );
 	private static native void nativeStoreTransactionEvent(
 									long bridgeAddress, int state, int errorType, String errorMessage, String productId, String signature,
@@ -689,6 +690,14 @@ public class JavaToNativeShim {
 			return;
 		}
 		nativeMemoryWarningEvent(runtime.getJavaToNativeBridgeAddress());
+	}
+
+	public static void configurationChangedEvent( CoronaRuntime runtime, boolean isDarkMode, String localeId, double fontScale )
+	{
+		if (runtime == null || runtime.wasDisposed()) {
+			return;
+		}
+		nativeConfigurationChangedEvent(runtime.getJavaToNativeBridgeAddress(), isDarkMode, localeId, fontScale);
 	}
 	
 	public static void popupClosedEvent( CoronaRuntime runtime, String popupName, boolean wasCanceled )
