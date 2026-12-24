@@ -428,10 +428,15 @@ public final class CoronaEnvironment {
 			return 1;
 		}
 		
-		com.naef.jnlua.LuaState luaState = new com.naef.jnlua.LuaState(luaStateMemoryAddress);
-		
-		// Invoke the Lua error handler.
-		return luaErrorHandlerFunction.invoke(luaState);
+		com.naef.jnlua.LuaState luaState = NativeToJavaBridge.getLuaStateFor(null, luaStateMemoryAddress);
+		long previousThread = luaState.setThread(luaStateMemoryAddress);
+		try {
+			// Invoke the Lua error handler.
+			return luaErrorHandlerFunction.invoke(luaState);
+		}
+		finally {
+			luaState.setThread(previousThread);
+		}
 	}
 	
 	/**

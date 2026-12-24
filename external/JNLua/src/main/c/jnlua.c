@@ -216,6 +216,22 @@ JNIEXPORT void JNICALL Java_com_naef_jnlua_LuaState_lua_1newstate (JNIEnv *env, 
 	setluastate(obj, L);
 }
 
+/* Returns the Java state attached to a Lua state, or NULL if there is none or if it has been finalized. */
+JNIEXPORT jobject JNICALL Java_com_naef_jnlua_LuaState_lua_1getjavastate (JNIEnv *env, jclass type, jlong existing) {
+	lua_State *L;
+	jobject *ref, javastate;
+	
+	L = (lua_State *) (uintptr_t) existing;
+	if (!L || !lua_checkstack(L, JNLUA_MINSTACK)) {
+		return NULL;
+	}
+	lua_getfield(L, LUA_REGISTRYINDEX, JNLUA_JAVASTATE);
+	ref = (jobject *) lua_touserdata(L, -1);
+	javastate = ref && *ref ? (*env)->NewLocalRef(env, *ref) : NULL;
+	lua_pop(L, 1);
+	return javastate;
+}
+
 /* lua_close() */
 static int close_protected (lua_State *L) {
 	/* Unset the Java state in the Lua state. */
@@ -2035,18 +2051,19 @@ static jstring tostring (lua_State *L, int index) {
 
 /* Finalizes Java objects. */
 static int gcjavaobject (lua_State *L) {
-	jobject obj;
+	jobject *ref;
 
 	if (!thread_env) {
 		/* Environment has been cleared as the Java VM was destroyed. Nothing to do. */
 		return 0;
 	}
-	obj = *(jobject *) lua_touserdata(L, 1);
+	ref = (jobject *) lua_touserdata(L, 1);
 	if (lua_toboolean(L, lua_upvalueindex(1))) {
-		(*thread_env)->DeleteWeakGlobalRef(thread_env, obj);
+		(*thread_env)->DeleteWeakGlobalRef(thread_env, *ref);
 	} else {
-		(*thread_env)->DeleteGlobalRef(thread_env, obj);
+		(*thread_env)->DeleteGlobalRef(thread_env, *ref);
 	}
+	*ref = NULL; /* The userdata can still be reached while lua_close() finalizes. */
 	return 0;
 }
 

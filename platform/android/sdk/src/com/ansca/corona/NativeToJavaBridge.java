@@ -109,9 +109,19 @@ public class NativeToJavaBridge {
 		System.out.println( "NativeToJavaBridge.ping()" );
 	}
 	
+	// Switch the result to the calling Lua state with setThread(), then restore the thread it returned: calls nest.
+	static LuaState getLuaStateFor(CoronaRuntime runtime, long luaStateMemoryAddress)
+	{
+		LuaState luaState = (runtime != null) ? runtime.getLuaState() : null;
+		if (luaState == null || !luaState.isOpen()) {
+			luaState = LuaState.getExisting(luaStateMemoryAddress);
+		}
+		return (luaState != null) ? luaState : new LuaState(luaStateMemoryAddress);
+	}
+
 	private static HashMap< String, JavaFunction > sPluginCache = new HashMap< String, JavaFunction >();
 
-	protected static int instantiateClass( LuaState L, CoronaRuntime runtime, Class<?> c ) {
+	protected static int instantiateClass( LuaState L, long luaStateMemoryAddress, CoronaRuntime runtime, Class<?> c ) {
 		int result = 0;
 		try {
 			if ( JavaFunction.class.isAssignableFrom( c ) ) {
@@ -135,7 +145,12 @@ public class NativeToJavaBridge {
 					sPluginCache.put( c.getName(), f );
 				}
 
-				L.pushJavaFunction( f );
+				long previousThread = L.setThread( luaStateMemoryAddress );
+				try {
+					L.pushJavaFunction( f );
+				} finally {
+					L.setThread( previousThread );
+				}
 				result = 1;
 			}
 		} catch ( Exception ex ) {
@@ -153,11 +168,7 @@ public class NativeToJavaBridge {
 		StringBuilder err = new StringBuilder();
 		if (runtime != null) {
 			// Fetch the runtime's Lua state.
-			// TODO: We need to account for coroutines.
-			LuaState L = runtime.getLuaState();
-			if ( null == L ) {
-				L = new com.naef.jnlua.LuaState(luaStateMemoryAddress);
-			}
+			LuaState L = getLuaStateFor(runtime, luaStateMemoryAddress);
 
 			// DEBUG: Temporarily set to 'true' for helpful logging messages
 			final boolean verbose = true;
@@ -169,7 +180,7 @@ public class NativeToJavaBridge {
 
 				Class<?> c = Class.forName( classPath );
 				if ( verbose ) { Log.v( "Corona", "< Class.forName: " + classPath ); }
-				result = instantiateClass( L, runtime, c );
+				result = instantiateClass( L, luaStateMemoryAddress, runtime, c );
 
 				if ( verbose ) { Log.v( "Corona", "Loading via reflection: " + classPath ); }
 			}
@@ -181,7 +192,12 @@ public class NativeToJavaBridge {
 				err.append("\n\terror loading class '").append(classPath).append("': ").append(ex);
 			}
 			if(result == 0) {
-				L.pushString(err.toString());
+				long previousThread = L.setThread(luaStateMemoryAddress);
+				try {
+					L.pushString(err.toString());
+				} finally {
+					L.setThread(previousThread);
+				}
 				result = 1;
 			}
 		}
@@ -216,11 +232,8 @@ public class NativeToJavaBridge {
 				return result;
 			}
 
-			LuaState L = runtime.getLuaState();
-			if ( null == L ) {
-				L = new com.naef.jnlua.LuaState(luaStateMemoryAddress);
-			}
-
+			LuaState L = getLuaStateFor(runtime, luaStateMemoryAddress);
+			long previousThread = L.setThread(luaStateMemoryAddress);
 			java.io.InputStream inputStream = null;
 
 			try {
@@ -230,6 +243,7 @@ public class NativeToJavaBridge {
 			} catch (Exception e) {
 				Log.i( "Corona", "WARNING: Could not load '" + fileName + "'" );
 			} finally {
+				L.setThread(previousThread);
 				if (inputStream != null) {
 					try {
 						inputStream.close();
@@ -391,16 +405,18 @@ public class NativeToJavaBridge {
 			return;
 		}
 
-		// Fetch a Lua state object for the given memory address.
-		com.naef.jnlua.LuaState luaState = null;
-		if (runtime != null) {
-			luaState = runtime.getLuaState();
+		LuaState luaState = getLuaStateFor(runtime, luaStateMemoryAddress);
+		long previousThread = luaState.setThread(luaStateMemoryAddress);
+		try {
+			pushIntentToLuaTable(luaState, intent);
 		}
-		// Using coroutines will give a different lua state than what the runtime has so this is to verify its the same one
-		if (luaState == null || CoronaRuntimeProvider.getLuaStateMemoryAddress(luaState) != luaStateMemoryAddress) {
-			luaState = new com.naef.jnlua.LuaState(luaStateMemoryAddress);
+		finally {
+			luaState.setThread(previousThread);
 		}
+	}
 
+	private static void pushIntentToLuaTable(LuaState luaState, android.content.Intent intent)
+	{
 		// Do not continue if there is no Lua table at the top of the Lua stack.
 		int rootLuaTableStackIndex = luaState.getTop();
 		if (luaState.isTable(rootLuaTableStackIndex) == false) {
@@ -1941,17 +1957,18 @@ public class NativeToJavaBridge {
 			return 0;
 		}
 
-		// Fetch the LuaState object by it's memory address.
-		com.naef.jnlua.LuaState luaState = null;
-		if (runtime != null) {
-			luaState = runtime.getLuaState();
+		LuaState luaState = getLuaStateFor(runtime, luaStateMemoryAddress);
+		long previousThread = luaState.setThread(luaStateMemoryAddress);
+		try {
+			return pushSystemInfoToLua(luaState, key);
 		}
-
-		// Using coroutines will give a different lua state than what the runtime has so this is to verify its the same one
-		if (luaState == null || CoronaRuntimeProvider.getLuaStateMemoryAddress(luaState) != luaStateMemoryAddress) {
-			luaState = new com.naef.jnlua.LuaState(luaStateMemoryAddress);
+		finally {
+			luaState.setThread(previousThread);
 		}
+	}
 
+	private static int pushSystemInfoToLua(LuaState luaState, String key)
+	{
 		// Fetch information about this application.
 		android.content.Context context = CoronaEnvironment.getApplicationContext();
 		if (context == null) {
@@ -2849,24 +2866,20 @@ public class NativeToJavaBridge {
 			context.enforceCallingOrSelfPermission(android.Manifest.permission.INTERNET, null);
 		}
 
-		com.naef.jnlua.LuaState luaState = null;
-		if (runtime != null) {
-			luaState = runtime.getLuaState();
+		final double latitudeFinal;
+		final double longitudeFinal;
+		final int functionListenerFinal;
+		LuaState luaState = getLuaStateFor(runtime, luaStateMemoryAddress);
+		long previousThread = luaState.setThread(luaStateMemoryAddress);
+		try {
+			luaState.checkArg(-1, CoronaLua.isListener(luaState, -1, "requestLocation"), "The third arguement of nearestAddress should be a listener.");
+			functionListenerFinal = CoronaLua.newRef( luaState, -1 );
+			longitudeFinal = luaState.checkNumber(-2);
+			latitudeFinal = luaState.checkNumber(-3);
 		}
-
-		// Using coroutines will give a different lua state than what the runtime has so this is to verify its the same one
-		if (luaState == null || CoronaRuntimeProvider.getLuaStateMemoryAddress(luaState) != luaStateMemoryAddress) {
-			luaState = new com.naef.jnlua.LuaState(luaStateMemoryAddress);
+		finally {
+			luaState.setThread(previousThread);
 		}
-
-		luaState.checkArg(-1, CoronaLua.isListener(luaState, -1, "requestLocation"), "The third arguement of nearestAddress should be a listener.");
-		int functionListener = CoronaLua.newRef( luaState, -1 );
-		double longitude = luaState.checkNumber(-2);
-		double latitude = luaState.checkNumber(-3);
-		
-		final double latitudeFinal = latitude;
-		final double longitudeFinal = longitude;
-		final int functionListenerFinal = functionListener;
 
 		final CoronaRuntimeTaskDispatcher dispatcher = new CoronaRuntimeTaskDispatcher( luaState );
 		//This is run on a gl thread.  We do this so that we can make non blocking calls
@@ -2984,21 +2997,19 @@ public class NativeToJavaBridge {
 			context.enforceCallingOrSelfPermission(android.Manifest.permission.INTERNET, null);
 		}
 
-		//Get the lua state from the run time if it exists or from the memory address
-		com.naef.jnlua.LuaState luaState = null;
-		if (runtime != null) {
-			luaState = runtime.getLuaState();
-		}
-
-		// Using coroutines will give a different lua state than what the runtime has so this is to verify its the same one
-		if (luaState == null || CoronaRuntimeProvider.getLuaStateMemoryAddress(luaState) != luaStateMemoryAddress) {
-			luaState = new com.naef.jnlua.LuaState(luaStateMemoryAddress);
-		}
-
 		String locationString = null ;
-		luaState.checkArg(-1, CoronaLua.isListener(luaState, -1, "mapLocation"), "The third arguement of requestLocation should be a listener.");
-		final int functionListenerFinal = CoronaLua.newRef( luaState, -1 );
-		final String locationFinal = luaState.checkString(-2);
+		final int functionListenerFinal;
+		final String locationFinal;
+		LuaState luaState = getLuaStateFor(runtime, luaStateMemoryAddress);
+		long previousThread = luaState.setThread(luaStateMemoryAddress);
+		try {
+			luaState.checkArg(-1, CoronaLua.isListener(luaState, -1, "mapLocation"), "The third arguement of requestLocation should be a listener.");
+			functionListenerFinal = CoronaLua.newRef( luaState, -1 );
+			locationFinal = luaState.checkString(-2);
+		}
+		finally {
+			luaState.setThread(previousThread);
+		}
 		
 		final CoronaRuntimeTaskDispatcher dispatcher = runtime.getTaskDispatcher();
 
@@ -3034,16 +3045,6 @@ public class NativeToJavaBridge {
 			context.enforceCallingOrSelfPermission(android.Manifest.permission.INTERNET, null);
 		}
 
-		com.naef.jnlua.LuaState luaState = null;
-		if (runtime != null) {
-			luaState = runtime.getLuaState();
-		}
-		
-		// Using coroutines will give a different lua state than what the runtime has so this is to verify its the same one
-		if (luaState == null || CoronaRuntimeProvider.getLuaStateMemoryAddress(luaState) != luaStateMemoryAddress) {
-			luaState = new com.naef.jnlua.LuaState(luaStateMemoryAddress);
-		}
-
 		Location location = getLocationFromName(locationName);
 		if (location != null) {
 			latitude = location.getLatitude();
@@ -3051,8 +3052,15 @@ public class NativeToJavaBridge {
 		}
 
 		// Push location coordinates to Lua.
-		luaState.pushNumber(latitude);
-		luaState.pushNumber(longitude);
+		LuaState luaState = getLuaStateFor(runtime, luaStateMemoryAddress);
+		long previousThread = luaState.setThread(luaStateMemoryAddress);
+		try {
+			luaState.pushNumber(latitude);
+			luaState.pushNumber(longitude);
+		}
+		finally {
+			luaState.setThread(previousThread);
+		}
 		return 2;
 	}
 
@@ -3152,18 +3160,14 @@ public class NativeToJavaBridge {
 			return 0;
 		}
 
-		// Fetch a Lua state object for the given memory address.
-		com.naef.jnlua.LuaState luaState = null;
-		if (runtime != null) {
-			luaState = runtime.getLuaState();
+		LuaState luaState = getLuaStateFor(runtime, luaStateMemoryAddress);
+		long previousThread = luaState.setThread(luaStateMemoryAddress);
+		try {
+			return notificationSchedule(luaState, luaStackIndex);
 		}
-
-		// Using coroutines will give a different lua state than what the runtime has so this is to verify its the same one
-		if (luaState == null || CoronaRuntimeProvider.getLuaStateMemoryAddress(luaState) != luaStateMemoryAddress) {
-			luaState = new com.naef.jnlua.LuaState(luaStateMemoryAddress);
+		finally {
+			luaState.setThread(previousThread);
 		}
-
-		return notificationSchedule(luaState, luaStackIndex);
 	}
 
 	// This function is used in the notifications plugins
