@@ -177,6 +177,37 @@ class LuaStackGuard
 
 // ----------------------------------------------------------------------------
 
+// Surrounds a frame or the delivery of an event. In device apps, an error raised inside it that nothing would catch is
+// logged with the step's name and a Lua traceback before it ends the app. Elsewhere it does nothing.
+class LuaErrorScope
+{
+	Rtt_CLASS_NO_COPIES( LuaErrorScope )
+	Rtt_CLASS_NO_DYNAMIC_ALLOCATION
+
+	public:
+#if defined( Rtt_LUA_ERROR_ABORTS )
+		// 'numConsumed' is how many values at the top of the stack the code inside pops: the handler goes below them.
+		// Otherwise it takes one slot at the top, so read stack indexes after this. L can be NULL.
+		LuaErrorScope( lua_State *L, const char *step, int numConsumed = 0 );
+		~LuaErrorScope();
+
+		void SetStep( const char *step );
+
+	private:
+		lua_State *fL;
+		ptrdiff_t fHandlerSlot;
+		const char *fPreviousStep;
+		bool fIsStepOwner;
+#else
+		LuaErrorScope( lua_State *, const char *, int = 0 ) {}
+		~LuaErrorScope() {}
+
+		void SetStep( const char * ) {}
+#endif
+};
+
+// ----------------------------------------------------------------------------
+
 } // namespace Rtt
 
 // ----------------------------------------------------------------------------

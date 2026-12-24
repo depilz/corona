@@ -1729,6 +1729,7 @@ Runtime::DispatchEvent( const MEvent& e )
 		return;
 	}
 
+	LuaErrorScope scope( fVMContext->L(), "DispatchEvent" );
 	RuntimeGuard guard( * this );
 
 	e.Dispatch( fVMContext->L(), * this );
@@ -2017,6 +2018,7 @@ Runtime::operator()()
 		return;
 	}
 
+	LuaErrorScope scope( fVMContext->L(), "frame" );
 	RuntimeGuard guard( * this );
 
 	if ( ! Rtt_VERIFY( fDisplay ) )
@@ -2025,6 +2027,7 @@ Runtime::operator()()
 	}
 
 	const bool wasSuspended = IsSuspended();
+	scope.SetStep( "Scheduler" );
 	fScheduler->Run();
 	const bool isSuspended = IsSuspended();
 	if( wasSuspended != isSuspended && isSuspended )
@@ -2040,6 +2043,7 @@ Runtime::operator()()
 			FinalizeWorkingThreadWithEvent(this, fVMContext->L());
 		}
 #endif
+		scope.SetStep( "Update" );
 		fDisplay->Update();
 
 		++fFrame;
@@ -2047,9 +2051,11 @@ Runtime::operator()()
 
 	if ( ! IsProperty( kRenderAsync ) )
 	{
+		scope.SetStep( "Render" );
 		fDisplay->Render();
 	}
-	
+
+	scope.SetStep( "Collect" ); // the collect at the end of the guard
 }
 void
 Runtime::Render()

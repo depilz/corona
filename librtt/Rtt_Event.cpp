@@ -3061,6 +3061,8 @@ NetworkRequestEvent::Push( lua_State *L ) const
 void
 NetworkRequestEvent::DispatchEvent( const LuaResource& resource )
 {
+	LuaErrorScope scope( resource.L(), "DispatchEvent" );
+
 	int nargs = resource.PushListenerAndEvent( * this );
 	if ( nargs > 0 )
 	{

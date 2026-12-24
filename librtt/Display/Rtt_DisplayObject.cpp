@@ -742,6 +742,8 @@ DisplayObject::AddEventListener( lua_State *L, int index, const char *eventName 
 int
 DisplayObject::DispatchEventWithTarget( lua_State *L, const MEvent& e, int nresults ) const
 {
+    LuaErrorScope scope( L, "DispatchEvent" );
+
     // Prepare Lua call to self:dispatchEvent()
     // where 'self' is the Lua proxy for 'this'
     LuaProxy *luaProxy = GetProxy();

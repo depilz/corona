@@ -258,6 +258,8 @@ Lua::DispatchEvent( lua_State *L, Ref listenerRef, int nresults )
 		return;
 	}
 
+	LuaErrorScope scope( L, "DispatchEvent", 1 );
+
 	int eventIndex = lua_gettop( L ); // event is at top of stack
 
 	lua_getfield( L, eventIndex, kNameKey ); // push event.name
@@ -322,6 +324,8 @@ void
 Lua::DispatchRuntimeEvent( lua_State *L, int nresults )
 {
 	nresults = Max( 0, nresults ); // Ensure nresults >= 0
+
+	LuaErrorScope scope( L, "DispatchEvent", 1 );
 
 	int eventIndex = lua_gettop( L ); // event is at top of stack
 
@@ -1049,7 +1053,10 @@ Lua::RuntimeDispatchEvent( lua_State* L, int index, int nresults )
 
 	int top = lua_gettop( L );
 	int indexNormalized = ( index > 0 ? index : top + index + 1 );
-	
+
+	LuaErrorScope scope( L, "DispatchEvent" );
+	top = lua_gettop( L );
+
 	PushRuntime( L ); Rtt_ASSERT( lua_istable( L, -1 ) );
     
     if ( ! lua_istable( L, -1 ) )

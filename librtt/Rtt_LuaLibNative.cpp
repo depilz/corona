@@ -959,6 +959,8 @@ LuaLibNative::IsFont( lua_State *L, int index )
 void
 LuaLibNative::AlertComplete( LuaResource& resource, S32 buttonIndex, bool cancelled )
 {
+	LuaErrorScope scope( resource.L(), "DispatchEvent" );
+
 	CompletionEvent e;
 	int nargs = resource.PushListenerAndEvent( e );
 	if ( nargs > 0 )
@@ -1021,6 +1023,8 @@ LuaLibNative::AlertComplete( LuaResource& resource, S32 buttonIndex, bool cancel
 void
 LuaLibNative::PopupClosed( LuaResource& resource, const char *popupName, bool wasCanceled )
 {
+	LuaErrorScope scope( resource.L(), "DispatchEvent" );
+
 	PopupClosedEvent e(popupName, wasCanceled);
 	int nargs = resource.PushListenerAndEvent( e );
 	if ( nargs > 0 )

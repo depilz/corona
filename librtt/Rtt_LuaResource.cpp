@@ -86,6 +86,8 @@ LuaResource::DispatchEvent( const MEvent& e ) const
 int
 LuaResource::DispatchEvent( const MEvent& e, int nresults ) const
 {
+	LuaErrorScope scope( fHandle.Dereference(), "DispatchEvent" );
+
 	int status = 0;
 
 	int nargs = PushListenerAndEvent( e );
