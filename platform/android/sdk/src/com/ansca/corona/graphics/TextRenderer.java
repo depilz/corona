@@ -39,26 +39,8 @@ public class TextRenderer {
 	private static java.util.HashMap<android.graphics.Typeface, android.text.TextPaint> sTextPaintCollection =
 						new java.util.HashMap<android.graphics.Typeface, android.text.TextPaint>();
 
-	private static Boolean _isHighContrastTextRet = null;
 	private boolean isHighContrastTextEnabled() {
-		if(_isHighContrastTextRet == null) {
-			try {
-				android.view.accessibility.AccessibilityManager accessibilityManager = (android.view.accessibility.AccessibilityManager) fContext.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE);
-				java.lang.reflect.Method isHighContrast = accessibilityManager.getClass().getMethod("isHighTextContrastEnabled");
-				Object result = isHighContrast.invoke(accessibilityManager);
-				if (result instanceof Boolean) {
-					_isHighContrastTextRet = (boolean) result;
-				}
-			}
-			catch (Throwable e) {
-				android.util.Log.e("Corona", "Error while determining high contrast text accessibility setting", e);
-			}
-			if(_isHighContrastTextRet == null) {
-				_isHighContrastTextRet = false;
-			}
-		}
-
-		return _isHighContrastTextRet;
+		return HighContrastText.isEnabled(fContext);
 	}
 
 	/**
