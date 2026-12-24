@@ -1,0 +1,11 @@
+aroundZero=a,b,c
+default=a,b,c
+empty.count=0
+endsAtMax=a,b
+long.count=7000
+onlyMax=b
+range=b,c
+tooMany.minToMax=true
+tooMany.minToMinusOne=true
+tooMany.oneToMax=true
+tooMany.zeroToMax=true
