@@ -2,6 +2,7 @@ collect=0
 collectlua=0
 collectorphans.afterRemove=0
 collectorphans.finalized=true
+collectorphans.inFinalize=1
 collectorphans.noneRemoved=0
 count.aboveZero=true
 removeSelf.finalized=false

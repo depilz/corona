@@ -7,7 +7,8 @@ so the exit code of CoronaBuilder is not enough: the smoke opens each package.
 Files:
 
 - `../scripts/smoke-build.py`: the script.
-- `project/`: the project it packages (a `main.lua` that prints one line, and a `build.settings` with no plugins).
+- `project/`: the project it packages (a `main.lua` that prints one line, and a `build.settings` with no plugins and
+  `neverStripDebugInfo = false`).
 
 ## What `run` does
 
