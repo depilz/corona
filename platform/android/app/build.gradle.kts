@@ -213,7 +213,7 @@ android {
     defaultConfig {
         applicationId = coronaAppPackage
         targetSdk = 36
-        minSdk = (extra["minSdkVersion"] as Int)
+        minSdk = (project.extra["minSdkVersion"] as Int)
         versionCode = coronaVersionCode
         versionName = coronaVersionName
         multiDexEnabled = true
@@ -236,7 +236,7 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             coronaKeystore?.let { signingConfig = signingConfigs.getByName("release") }
         }
     }
@@ -821,7 +821,7 @@ tasks.register<Zip>("exportCoronaAppTemplate") {
         include("PAD.kts.template")
         into("template")
     }
-    from(android.sdkDirectory) {
+    from(androidComponents.sdkComponents.sdkDirectory) {
         include("licenses/android-sdk-license")
         into("sdk")
     }
