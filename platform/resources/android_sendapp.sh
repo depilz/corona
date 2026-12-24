@@ -22,27 +22,21 @@ fi
 CORONA_ACTIVITY_NAME="com.ansca.corona.CoronaActivity"
 PROGRAM_NAME="ERROR" # $(basename "$0")
 SEND_TO_ALL=$(defaults read com.coronalabs.Corona_Simulator sendToAllDevices 2>/dev/null)
-CORONA_RES_DIR=$(dirname "$0")
 
-# Use the tools in the Android SDK the Simulator builds with when it has them: the ones in device-support are Intel
-# only so on Apple silicon they need Rosetta
+# Use the tools in the Android SDK the Simulator builds with
 ANDROID_SDK_DIR="$HOME/Library/Application Support/Corona/Android Build/sdk"
+
+if [ ! -x "$ANDROID_SDK_DIR/platform-tools/adb" ] && [ -n "$ANDROID_HOME" ]
+then
+	ANDROID_SDK_DIR="$ANDROID_HOME"
+fi
+
 ADB="$ANDROID_SDK_DIR/platform-tools/adb"
 AAPT=$(ls "$ANDROID_SDK_DIR"/build-tools/*/aapt 2>/dev/null | tail -n 1)
 
 if [ ! -x "$ADB" ]
 then
-	ADB="${CORONA_RES_DIR}/device-support/adb"
-fi
-
-if [ ! -x "$AAPT" ]
-then
-	AAPT="${CORONA_RES_DIR}/device-support/aapt"
-fi
-
-if [ ! -x "${ADB}" ] || [ ! -x "${AAPT}" ]
-then
-	echo "${PROGRAM_NAME}: cannot run ${ADB} or ${AAPT}" >&2
+	echo "$PROGRAM_NAME: cannot run '$ADB' (the Android SDK Platform-Tools have to be installed there)" >&2
 	exit 1
 fi
 
@@ -64,6 +58,7 @@ if [ "$RUNAPP" == "YES" ] && [ ! -x "$AAPT" ]
 then
 	# Not in the user's PATH, look in ANDROID_SDK
 	echo "WARNING: cannot locate 'aapt' utility.  App will have to be launched manually"
+	RUNAPP=
 fi
 
 APK="$1"
@@ -151,11 +146,11 @@ do
 	"$ADB" -s "$DEVICE_ID" shell rm "/data/local/tmp/$(basename "$TMPNAME")" >/dev/null # remove tmp dir copy of apk in case Android version leaves it behind
 	/bin/rm -f "$TMPNAME"
 
-	# If requested (and we have the necessary tool), launch the app
-	if [ "$RUNAPP" == "YES" ] && [ -x "$AAPT" ]
+	# If requested, launch the app
+	if [ "$RUNAPP" == "YES" ]
 	then
 		# Extract the package name from the apk
-		PACKAGE_NAME=$("$AAPT" dump badging "$APK" | sed -n -e "/^package:/s/.*name='\([^']*\).*/\1/p")
+		PACKAGE_NAME=$("$AAPT" dump badging "$APK" | sed -n -e "s/^package: name='\([^']*\).*/\1/p")
 
 		# Clear the device's syslog (makes android_syslog.sh usable)
 		"$ADB" -s "$DEVICE_ID" logcat -c
