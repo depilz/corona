@@ -587,6 +587,10 @@ if "table" == type(buildSettings) then
 		fetchManifestChildXmlElementsFrom(buildSettings.android.manifestChildElements)
 		fetchApplicationChildXmlElementsFrom(buildSettings.android.applicationChildElements)
 
+		if buildSettings.android.multisample == true then
+			fetchApplicationChildXmlElementsFrom('<meta-data android:name="multisample" android:value="true" />')
+		end
+
 		fetchStringsFrom(buildSettings.android.strings)
 		fetchApkFilesFrom(buildSettings.android.apkFiles)
 	end

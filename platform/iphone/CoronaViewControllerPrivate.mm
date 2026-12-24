@@ -102,6 +102,12 @@
 	{
 		view.drawableDepthFormat = Rtt_DrawableDepthNone;
 	}
+
+	id multisample = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CoronaMultisample"];
+	if ( multisample == (id)kCFBooleanTrue || [multisample isEqual:@"true"] )
+	{
+		view.drawableMultisample = Rtt_DrawableMultisample4X;
+	}
 }
 
 #if Rtt_DEBUG_VIEWCONTROLLER

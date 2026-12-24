@@ -32,6 +32,7 @@ application = {
 		scale = "letterBox",
 		fps = 60,
 		antialias = false,
+		multisample = false,
 		audioPlayFrequency = 1,
 		imageSuffix = {
 		},

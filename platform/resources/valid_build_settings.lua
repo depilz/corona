@@ -84,6 +84,7 @@ settings =
 		facebookAppId = "",  -- Both camel case and pascal case are accepted.
 		FacebookAppID = "",
 
+		multisample = true,
 		applicationChildElements = { "" },
 		manifestChildElements = { "" },
 		apkFiles = { "" },
@@ -172,6 +173,7 @@ settings =
 			CoronaUseIOS7IPadPhotoPickerLandscapeOnlyWorkaround = true,
 			CoronaUseIOS6IPadPhotoPickerLandscapeOnlyWorkaround = true,
 			CoronaWantsDepthBuffer = false,
+			CoronaMultisample = true,
 			UIBackgroundModes = {'remote-notification'},
 			CoronaWindowMovesWhenKeyboardAppears = false,
 			CFBundleLocalizations = {
@@ -316,6 +318,7 @@ settings =
 		plist = {
 			UIApplicationExitsOnSuspend = true,
 			CoronaWantsDepthBuffer = false,
+			CoronaMultisample = true,
 			NSVideoSubscriberAccountUsageDescription = "",
 			ITSAppUsesNonExemptEncryption = false,
 		},

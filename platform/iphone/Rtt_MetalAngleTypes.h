@@ -17,6 +17,7 @@ typedef MGLKView Rtt_GLKView;
 #define Rtt_API_GLES2 kMGLRenderingAPIOpenGLES2
 #define Rtt_DrawableDepth24 MGLDrawableDepthFormat24
 #define Rtt_DrawableDepthNone MGLDrawableDepthFormatNone
+#define Rtt_DrawableMultisample4X MGLDrawableMultisample4X
 
 #else
 #import <GLKit/GLKit.h>
@@ -28,6 +29,7 @@ typedef GLKView Rtt_GLKView;
 #define Rtt_API_GLES2 kEAGLRenderingAPIOpenGLES2
 #define Rtt_DrawableDepth24 GLKViewDrawableDepthFormat24
 #define Rtt_DrawableDepthNone GLKViewDrawableDepthFormatNone
+#define Rtt_DrawableMultisample4X GLKViewDrawableMultisample4X
 
 #endif
 

@@ -45,6 +45,22 @@ public class CoronaGLSurfaceView extends GLSurfaceView {
 	private com.ansca.corona.CoronaRuntime fCoronaRuntime;
 
 	/**
+	 * Determines if the application's manifest asks for a multisampled surface.
+	 * @param context Reference to the context. Cannot be null.
+	 * @return Returns true if the "multisample" meta-data is true. Returns false if it is not, or if it cannot be read.
+	 */
+	private static boolean isMultisampleEnabled(android.content.Context context) {
+		try {
+			android.os.Bundle metaData = context.getPackageManager().getApplicationInfo(
+					context.getPackageName(), android.content.pm.PackageManager.GET_META_DATA).metaData;
+			return (metaData != null) && metaData.getBoolean("multisample", false);
+		}
+		catch (Exception ex) {
+			return false;
+		}
+	}
+
+	/**
 	 * Creates a new OpenGL surface used to render Corona's content.
 	 * @param context Reference to the context. Cannot be null.
 	 */
@@ -146,7 +162,12 @@ public class CoronaGLSurfaceView extends GLSurfaceView {
 		int depthSize = wantsDepthBuffer ? 16 : 0;
 		int stencilSize = wantsStencilBuffer ? 8 : 0;
 
-		setEGLConfigChooser(8, 8, 8, 8, depthSize, stencilSize);
+		if (isMultisampleEnabled(context)) {
+			setMultisampleEGLConfigChooser(8, 8, 8, 8, depthSize, stencilSize, 4);
+		}
+		else {
+			setEGLConfigChooser(8, 8, 8, 8, depthSize, stencilSize);
+		}
 
 		// Attach the renderer to the surface.
 		fRenderer = new CoronaRenderer(this, runtime, isCoronaKit);

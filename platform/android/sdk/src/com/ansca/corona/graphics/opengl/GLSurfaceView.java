@@ -446,6 +446,17 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
     }
 
     /**
+     * Install a config chooser which prefers a config with at least the
+     * specified number of samples per pixel. If there is none, it chooses what
+     * {@link #setEGLConfigChooser(int, int, int, int, int, int)} chooses.
+     */
+    void setMultisampleEGLConfigChooser(int redSize, int greenSize, int blueSize,
+            int alphaSize, int depthSize, int stencilSize, int samples) {
+        setEGLConfigChooser(new MultisampleChooser(redSize, greenSize,
+                blueSize, alphaSize, depthSize, stencilSize, samples));
+    }
+
+    /**
      * Inform the default EGLContextFactory and default EGLConfigChooser
      * which EGLContext client version to pick.
      * <p>Use this method to create an OpenGL ES 2.0-compatible context.
@@ -1009,6 +1020,48 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
         protected int mAlphaSize;
         protected int mDepthSize;
         protected int mStencilSize;
+    }
+
+    /**
+     * Chooses like ComponentSizeChooser, first among the configurations with
+     * at least the specified number of samples and then, if there are none, among all.
+     */
+    private class MultisampleChooser extends ComponentSizeChooser {
+        public MultisampleChooser(int redSize, int greenSize, int blueSize,
+                int alphaSize, int depthSize, int stencilSize, int samples) {
+            super(redSize, greenSize, blueSize, alphaSize, depthSize, stencilSize);
+            mSamples = samples;
+        }
+
+        @Override
+        public EGLConfig chooseConfig(EGL10 egl, EGLDisplay display) {
+            int[] configSpec = mConfigSpec;
+            mConfigSpec = addSamplesTo(configSpec);
+            try {
+                return super.chooseConfig(egl, display);
+            }
+            catch (IllegalArgumentException ex) {
+                Log.w("Corona", "This device has no surface with " + mSamples +
+                        " samples per pixel. Continuing without multisampling.");
+            }
+            finally {
+                mConfigSpec = configSpec;
+            }
+            return super.chooseConfig(egl, display);
+        }
+
+        private int[] addSamplesTo(int[] configSpec) {
+            int end = configSpec.length - 1; // where EGL_NONE is
+            int[] newConfigSpec = java.util.Arrays.copyOf(configSpec, configSpec.length + 4);
+            newConfigSpec[end] = EGL10.EGL_SAMPLE_BUFFERS;
+            newConfigSpec[end + 1] = 1;
+            newConfigSpec[end + 2] = EGL10.EGL_SAMPLES;
+            newConfigSpec[end + 3] = mSamples;
+            newConfigSpec[end + 4] = EGL10.EGL_NONE;
+            return newConfigSpec;
+        }
+
+        private final int mSamples;
     }
 
     /**
