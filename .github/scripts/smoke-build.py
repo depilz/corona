@@ -257,7 +257,10 @@ def verify_app(app, layout, checks):
     archs = set(lipo.stdout.split())
     checks.record("ios arches", archs == IOS_SIMULATOR_ARCHS,
                   f"{' '.join(sorted(archs))}, expected {' '.join(sorted(IOS_SIMULATOR_ARCHS))}")
-    checks.record("ios resource.corona-archive", os.path.isfile(os.path.join(app, "resource.corona-archive")))
+    archive = os.path.join(app, "resource.corona-archive")
+    if checks.record("ios resource.corona-archive", os.path.isfile(archive)):
+        with open(archive, "rb") as f:
+            checks.record("ios Lua stripped", b"main.lua" not in f.read(), "neverStripDebugInfo = false")
     codesign = subprocess.run(["codesign", "-v", app], capture_output=True, text=True)
     checks.record("ios codesign", codesign.returncode == 0, codesign.stderr.strip())
 

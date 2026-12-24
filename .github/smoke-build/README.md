@@ -28,7 +28,9 @@ side by side (an installed engine):
    - the APK has a `classes*.dex`, `AndroidManifest.xml`, `assets/resource.car`, and, for each of `arm64-v8a`,
      `armeabi-v7a`, `x86` and `x86_64`, every native library `Corona.aar` has for any of them, each a complete ELF file;
    - the app has an `Info.plist`; its `CFBundleExecutable` exists and is a Mach-O file built for `arm64` and `x86_64`
-     (`lipo -archs`); `resource.corona-archive` exists; `codesign -v` passes.
+     (`lipo -archs`); `resource.corona-archive` exists; `codesign -v` passes;
+   - the app's `resource.corona-archive` has no text `main.lua`: the project's `neverStripDebugInfo = false`
+     strips the Lua.
 
 It prints one `smoke-build: ok:` or `smoke-build: FAIL:` line per check. When CoronaBuilder exits non-zero, it prints
 the end of its output. The temporary dir is removed at the end, also on failure, and nothing is written into the

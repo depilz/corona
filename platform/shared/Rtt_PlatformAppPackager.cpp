@@ -1531,7 +1531,7 @@ PlatformAppPackager::ReadBuildSettings( const char * srcDir )
 				lua_getfield( L, -1, "neverStripDebugInfo" );
 				if ( lua_isboolean( L, -1 ) )
 				{
-					fNeverStripDebugInfo = lua_toboolean( L, 1 ) ? true : false;
+					fNeverStripDebugInfo = lua_toboolean( L, -1 ) ? true : false;
 				}
 				lua_pop( L, 1 );
 			}
