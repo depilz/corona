@@ -656,7 +656,7 @@
 		A4E6329516712E4E00F37549 /* Rtt_LuaLibGameNetwork.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A4E6329316712E4E00F37549 /* Rtt_LuaLibGameNetwork.cpp */; };
 		A4E76F191399772500AFB095 /* create_build_properties.lua in Sources */ = {isa = PBXBuildFile; fileRef = A4E76F181399772500AFB095 /* create_build_properties.lua */; };
 		A4E76F6D13A99D5200AFB095 /* json.lua in Sources */ = {isa = PBXBuildFile; fileRef = A4E76F6C13A99D5200AFB095 /* json.lua */; };
-		A4ED10AE14D2931000ECF49E /* Rtt_Lua.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A4ED10AC14D2930F00ECF49E /* Rtt_Lua.cpp */; };
+		A4ED10AE14D2931000ECF49E /* Rtt_Lua.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A4ED10AC14D2930F00ECF49E /* Rtt_Lua.cpp */; settings = {COMPILER_FLAGS = "-funwind-tables"; }; };
 		A4F12C2516D43685002BCCFB /* licensing.dylib in CopyFiles */ = {isa = PBXBuildFile; fileRef = A4F12C2316D43662002BCCFB /* licensing.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		A4F36552146C44030019808D /* AndroidAppBuild.xib in Resources */ = {isa = PBXBuildFile; fileRef = A4F36550146C44030019808D /* AndroidAppBuild.xib */; };
 		A4FBC51D1A2D55A2004D9A01 /* libBox2D.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 50B013EB17558BCA00B822B8 /* libBox2D.a */; };
@@ -1004,7 +1004,7 @@
 		C229E0EF1B32221B00D87A7C /* Rtt_InputDeviceDescriptor.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0304FE68178E18B00047CC04 /* Rtt_InputDeviceDescriptor.cpp */; };
 		C229E0F01B32221B00D87A7C /* Rtt_InputDeviceType.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0304FE6A178E18B00047CC04 /* Rtt_InputDeviceType.cpp */; };
 		C229E0F21B32221B00D87A7C /* Rtt_LineObject.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A4328807176A621100ACB6FF /* Rtt_LineObject.cpp */; };
-		C229E0F31B32221B00D87A7C /* Rtt_Lua.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A4ED10AC14D2930F00ECF49E /* Rtt_Lua.cpp */; };
+		C229E0F31B32221B00D87A7C /* Rtt_Lua.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A4ED10AC14D2930F00ECF49E /* Rtt_Lua.cpp */; settings = {COMPILER_FLAGS = "-funwind-tables"; }; };
 		C229E0F41B32221B00D87A7C /* Rtt_LuaAssert.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 50BCA02317557539006489A5 /* Rtt_LuaAssert.cpp */; };
 		C229E0F51B32221B00D87A7C /* Rtt_LuaAux.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A4A47E5914D28B9800B5111C /* Rtt_LuaAux.cpp */; };
 		C229E0F61B32221B00D87A7C /* Rtt_LuaContainer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 072020FB17C6884000B6D424 /* Rtt_LuaContainer.cpp */; };

@@ -123,6 +123,9 @@ class Lua
 		static int DoBuffer( lua_State *L, lua_CFunction loader, lua_CFunction pushargs );
 		static int DoFile( lua_State *L, const char* file, int narg, bool clear, String *errorMesg = NULL );
 
+		// A full collect in protected mode: an error raised by a finalizer is logged.
+		static void CollectProtected( lua_State *L );
+
 	public:
 		static int PushModule( lua_State *L, const char *name );
 		static int VCall( lua_State *L, const char *sig, va_list ap, const char *methodName = NULL );

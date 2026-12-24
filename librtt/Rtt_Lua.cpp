@@ -823,13 +823,35 @@ Lua::DoCall( lua_State* L, int narg, int nresults )
 			Rtt_LogException("Lua Runtime Error: lua_pcall failed with status: %d, error message: %s\n", status, lua_tostring( L, -1) );
 		}
 		
-		lua_gc(L, LUA_GCCOLLECT, 0);
+		CollectProtected( L );
 
 		// Trigger the unhandledError mechanism
 		LuaReport( L, status );
 	}
 
 	return status;
+}
+
+// The Mac project builds this file with unwind tables, because there a finalizer's error is an Objective-C exception.
+static int
+CollectGarbage( lua_State *L )
+{
+	lua_gc( L, LUA_GCCOLLECT, 0 );
+	return 0;
+}
+
+void
+Lua::CollectProtected( lua_State *L )
+{
+	Rtt_LUA_STACK_GUARD( L );
+
+	if ( 0 != lua_cpcall( L, & CollectGarbage, NULL ) )
+	{
+		// Only a string is read: lua_tostring() on a number allocates, which could raise outside the protected call.
+		const char *message = ( LUA_TSTRING == lua_type( L, -1 ) ) ? lua_tostring( L, -1 ) : "(error object is not a string)";
+		Rtt_LogException( "ERROR: Lua garbage collection: %s\n", message );
+		lua_pop( L, 1 );
+	}
 }
 
 int
