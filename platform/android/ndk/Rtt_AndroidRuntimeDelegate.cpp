@@ -19,6 +19,7 @@
 
 #include <android/log.h>
 #include <dlfcn.h>
+#include <limits.h>
 #include <link.h>
 #include <string.h>
 
@@ -53,7 +54,7 @@ JavaLuaLoader( lua_State *L )
 struct LoadedLibrary
 {
 	const char *fileName;
-	const char *path;
+	char path[PATH_MAX]; // a copy, because another thread may unload the library later
 };
 
 static int
@@ -64,7 +65,7 @@ FindLoadedLibrary( struct dl_phdr_info *info, size_t, void *data )
 	const char *slash = strrchr( path, '/' );
 	if ( 0 == strcmp( slash ? slash + 1 : path, library->fileName ) )
 	{
-		library->path = path;
+		strlcpy( library->path, path, sizeof( library->path ) );
 	}
 	return 0;
 }
@@ -77,12 +78,12 @@ FindLoadedFunction( const char *fileName, const char *funcName )
 	// Looked up by name because 32-bit ARM only has it since Android 5.0.
 	typedef int (*Iterate)( int (*)( struct dl_phdr_info *, size_t, void * ), void * );
 	Iterate iterate = (Iterate) dlsym( RTLD_DEFAULT, "dl_iterate_phdr" );
-	LoadedLibrary library = { fileName, NULL };
+	LoadedLibrary library = { fileName, "" };
 	if ( iterate )
 	{
 		iterate( & FindLoadedLibrary, & library );
 	}
-	if ( NULL == library.path )
+	if ( '\0' == library.path[0] )
 	{
 		return NULL;
 	}
