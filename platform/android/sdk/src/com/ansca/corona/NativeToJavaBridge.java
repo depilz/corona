@@ -3209,42 +3209,8 @@ public class NativeToJavaBridge {
 		notificationServices.removeAll();
 	}
 
-	protected static void callGooglePushNotificationsRegister(final CoronaRuntime runtime, String projectNumber) {
-		// Validate argument.
-		if ((projectNumber == null) || (projectNumber.length() <= 0)) {
-			return;
-		}
-
-		// Fetch the interface to the Google Cloud Messaging system.
-		android.content.Context context = CoronaEnvironment.getApplicationContext();
-		com.ansca.corona.notifications.GoogleCloudMessagingServices gcmServices;
-		gcmServices = new com.ansca.corona.notifications.GoogleCloudMessagingServices(context);
-
-		// If this application has already been registered, then fetch its registration information.
-		String registrationId = gcmServices.getRegistrationId();
-		String registeredProjectNumbers = gcmServices.getCommaSeparatedRegisteredProjectNumbers();
-
-		// Do not continue if the given project number(s) has already been registered.
-		// Instead, send a "remoteRegistration" event immediately.
-		if ((registrationId.length() > 0) && registeredProjectNumbers.equals(projectNumber)) {
-			runtime.getTaskDispatcher().send(new com.ansca.corona.events.NotificationRegistrationTask(registrationId));
-			return;
-		}
-
-		// Register for push notifications.
-		// If this is a new project number, then this method will automatically unregister the last project number.
-		gcmServices.register(projectNumber);
-	}
-
 	protected static void callGoogleSetMapsAPIKey(final CoronaRuntime runtime, String mapsKey) {
 		runtime.getController().SetGoogleMapsAPIKey(mapsKey);
-	}
-
-	protected static void callGooglePushNotificationsUnregister(CoronaRuntime runtime) {
-		android.content.Context context = CoronaEnvironment.getApplicationContext();
-		com.ansca.corona.notifications.GoogleCloudMessagingServices gcmServices;
-		gcmServices = new com.ansca.corona.notifications.GoogleCloudMessagingServices(context);
-		gcmServices.unregister();
 	}
 
 	protected static void callFetchInputDevice(int coronaDeviceId, CoronaRuntime runtime) {
