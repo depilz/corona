@@ -443,7 +443,8 @@ public final class NotificationServices extends com.ansca.corona.ApplicationCont
 					String serviceName = android.content.Context.ALARM_SERVICE;
 					alarmManager = (android.app.AlarmManager)context.getSystemService(serviceName);
 
-					if (android.os.Build.VERSION.SDK_INT >= 33 && !alarmManager.canScheduleExactAlarms()) {
+					// Since API Level 31, setting an exact alarm without the exact-alarm right throws a SecurityException.
+					if (android.os.Build.VERSION.SDK_INT >= 31 && !alarmManager.canScheduleExactAlarms()) {
 						alarmManager.set(
 								android.app.AlarmManager.RTC_WAKEUP,
 								scheduledSettings.getEndTime().getTime(),

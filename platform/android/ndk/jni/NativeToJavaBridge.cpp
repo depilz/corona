@@ -4185,13 +4185,14 @@ NativeToJavaBridge::NotificationSchedule( lua_State *L, int index )
 	if (bridge.isValid())
 	{
 		jmethodID mid = bridge.getEnv()->GetStaticMethodID(
-				bridge.getClass(), "callNotificationSchedule", "(Lcom/ansca/corona/CoronaRuntime;JI)J");
+				bridge.getClass(), "callNotificationSchedule", "(Lcom/ansca/corona/CoronaRuntime;JI)I");
 		if (mid)
 		{
 			notificationId = (int)bridge.getEnv()->CallStaticIntMethod(
 									bridge.getClass(), mid, fCoronaRuntime, (jlong)(uintptr_t)L, index);
 			HandleJavaExceptionUsing(L);
 		}
+		else { CatchJavaException( __func__ ); }
 	}
 	return notificationId;
 }
