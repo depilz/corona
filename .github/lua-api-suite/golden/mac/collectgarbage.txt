@@ -1,0 +1,8 @@
+collect=0
+collectlua=0
+collectorphans.afterRemove=0
+collectorphans.finalized=true
+collectorphans.noneRemoved=0
+count.aboveZero=true
+removeSelf.finalized=false
+unknownOption.raises=true
