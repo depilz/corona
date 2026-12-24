@@ -1,0 +1,3 @@
+chunk=nil
+message.isClean=true
+stoppedEarly=true

@@ -7,6 +7,7 @@
 
 
 #include <ctype.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -279,6 +280,21 @@ static int luaB_loadstring (lua_State *L) {
 }
 
 
+/*
+** Like `loadstring', but refuses precompiled chunks.
+*/
+static int luaB_loadtext (lua_State *L) {
+  size_t l;
+  const char *s = luaL_checklstring(L, 1, &l);
+  const char *chunkname = luaL_optstring(L, 2, s);
+  if (*s == LUA_SIGNATURE[0]) {
+    lua_pushliteral(L, "attempt to load a binary chunk");
+    return load_aux(L, LUA_ERRSYNTAX);
+  }
+  return load_aux(L, luaL_loadbuffer(L, s, l, chunkname));
+}
+
+
 static int luaB_loadfile (lua_State *L) {
   const char *fname = luaL_optstring(L, 1, NULL);
   return load_aux(L, luaL_loadfile(L, fname));
@@ -337,18 +353,19 @@ static int luaB_assert (lua_State *L) {
 
 
 static int luaB_unpack (lua_State *L) {
-  int i, e, n;
+  int i, e;
+  unsigned int n;
   luaL_checktype(L, 1, LUA_TTABLE);
   i = luaL_optint(L, 2, 1);
   e = luaL_opt(L, luaL_checkint, 3, luaL_getn(L, 1));
   if (i > e) return 0;  /* empty range */
-  n = e - i + 1;  /* number of elements */
-  if (n <= 0 || !lua_checkstack(L, n))  /* n <= 0 means arith. overflow */
+  n = (unsigned int)e - (unsigned int)i;  /* number of elements minus 1 */
+  if (n >= INT_MAX || !lua_checkstack(L, (int)++n))
     return luaL_error(L, "too many results to unpack");
   lua_rawgeti(L, 1, i);  /* push arg[i] (avoiding overflow problems) */
-  while (i++ < e)  /* push arg[i + 1...e] */
-    lua_rawgeti(L, 1, i);
-  return n;
+  while (i < e)  /* push arg[i + 1...e] */
+    lua_rawgeti(L, 1, ++i);
+  return (int)n;
 }
 
 
@@ -452,6 +469,7 @@ static const luaL_Reg base_funcs[] = {
   {"loadfile", luaB_loadfile},
   {"load", luaB_load},
   {"loadstring", luaB_loadstring},
+  {"loadtext", luaB_loadtext},
   {"next", luaB_next},
   {"pcall", luaB_pcall},
   {"print", luaB_print},

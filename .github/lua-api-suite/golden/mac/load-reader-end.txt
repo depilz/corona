@@ -1,0 +1,10 @@
+emptyAfterText.calls=2
+emptyAfterText.result=early
+emptyFirst.calls=1
+emptyFirst.result=nil
+nilAfterText.calls=3
+nilAfterText.result=early
+nilFirst.calls=1
+nilFirst.result=nil
+nothing.calls=1
+nothing.result=nil
