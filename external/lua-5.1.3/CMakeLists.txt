@@ -37,11 +37,9 @@ add_library( lua SHARED
 	src/ltable.c
 	src/ltablib.c
 	src/ltm.c
-	src/luac.c
 	src/lundump.c
 	src/lvm.c
 	src/lzio.c
-	src/print.c
 )
 
 if(ANDROID AND (ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64"))
