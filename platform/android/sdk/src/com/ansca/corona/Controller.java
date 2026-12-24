@@ -34,6 +34,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.MediaStore;
@@ -93,7 +94,7 @@ public class Controller {
 	private float myDefaultFontSize;
 	private int myDefaultTextFieldPaddingInPixels;
 
-	private RuntimeState myRuntimeState;
+	private volatile RuntimeState myRuntimeState;
 
 	// These are the listeners for actions that should be handled by the activity and not the view
 	private CoronaApiListener myCoronaApiListener;
@@ -123,9 +124,17 @@ public class Controller {
 	enum RuntimeState {
 		Starting,
 		Running,
-		Stopping,
 		Stopped
 	}
+
+	/** Set from the moment the app leaves until Lua and the plugins have been suspended. */
+	private volatile boolean mySuspendPending;
+	private long mySuspendAskedAt;
+	/** The OpenGL thread that has the suspend. The current view can already have another one. */
+	private volatile Thread mySuspendThread;
+
+	private static final int LONG_SUSPEND = 4000;
+	private static final int STUCK_SUSPEND = 30000;
 
 	Controller( Context context, CoronaRuntime runtime ) {
 		// Keep a reference to the Corona activity.
@@ -187,6 +196,18 @@ public class Controller {
 
 	void setGLView(com.ansca.corona.graphics.opengl.CoronaGLSurfaceView glView) {
 		myGLView = glView;
+		glView.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
+			@Override
+			public void onViewAttachedToWindow(android.view.View view) {}
+
+			@Override
+			public void onViewDetachedFromWindow(android.view.View view) {
+				// A replaced view can leave its window late.
+				if (view == myGLView) {
+					onViewDetached();
+				}
+			}
+		});
 	}
 	
 	void setCoronaApiListener(CoronaApiListener listener) {
@@ -257,10 +278,9 @@ public class Controller {
 	
 	public synchronized void start() {
 		if ( !myInitialResume ) {
-			if(myRuntimeState == RuntimeState.Stopping || myRuntimeState == RuntimeState.Running) {
-				myRuntimeState = RuntimeState.Running;
-			} else {
-				myRuntimeState = RuntimeState.Starting;	
+			// The suspend still to come, if any, reaches Lua first: see updateRuntimeState().
+			if (myRuntimeState != RuntimeState.Running) {
+				myRuntimeState = RuntimeState.Starting;
 			}
 		}
 		else {
@@ -274,55 +294,96 @@ public class Controller {
 		mySensorManager.resume();
 		startTimer();
 		internalSetIdleTimer(myIdleEnabled);
+		if (mySuspendPending) {
+			postSuspendCheck();
+		}
 	}
-	
+
+	/** Hands the pause over to the OpenGL thread and returns at once. */
 	public synchronized void stop() {
 
 		stopTimer();
 		mySensorManager.pause();
-		if (myRuntimeState == RuntimeState.Starting || myRuntimeState == RuntimeState.Stopped) {
-			myRuntimeState = RuntimeState.Stopped;
-		} else {
-			myRuntimeState = RuntimeState.Stopping;
+		myHandler.removeCallbacks(mySuspendCheck);
+		if (myRuntimeState == RuntimeState.Running) {
+			mySuspendThread = myGLView.getRenderThread();
+			mySuspendAskedAt = SystemClock.uptimeMillis();
+			mySuspendPending = true;
+			final com.ansca.corona.graphics.opengl.CoronaGLSurfaceView view = myGLView;
+			myGLView.queueEvent(new Runnable() {
+				@Override
+				public void run() {
+					suspend(view);
+				}
+			});
 		}
-
-		myGLView.queueEvent(new Runnable() {
-			@Override
-			public void run() {
-				if (myRuntimeState != RuntimeState.Stopping) {
-					// pause event already picked up by updateRuntimeState
-					return;
-				}
-
-				// If we don't do this then there won't be one last onDrawFrame call which means the runtime won't be stopped!
-				// it's ok to call ApplicationListener's events
-				// from onDrawFrame because it's executing in GL thread
-				requestEventRender();
-
-				if (myRuntimeState != RuntimeState.Stopped && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) { // Android 14+ does not allow for gl render
-					updateRuntimeState(myRuntime, true);
-				}
-			}
-		});
+		myRuntimeState = RuntimeState.Stopped;
+		if (myGLView.isDetached()) {
+			onViewDetached();
+		}
 		myMediaManager.pauseAll();
 		internalSetIdleTimer(true);
-		while (myRuntimeState == RuntimeState.Stopping) {
-			try {
-				// Android ANR time is 5 seconds, so wait up to 4 seconds before assuming
-				// deadlock and killing process.
-				this.wait(4000);
-				if (myRuntimeState == RuntimeState.Stopping) {
-					// pause will never go false if onDrawFrame is never called by the GLThread
-					// when entering this method, we MUST enforce continuous rendering
-					android.os.Process.killProcess(android.os.Process.myPid());
-				}
-			} catch (InterruptedException ignored) {
-				// Nothing to do here, intent can't be handled.
+	}
+
+	/** Ends the OpenGL thread of a view that left the window, unless the game counts as running: then it still has a suspend to run. */
+	private synchronized void onViewDetached() {
+		if (!myInitialResume && RuntimeState.Running != myRuntimeState) {
+			myGLView.requestExit();
+		}
+	}
+
+	/** The suspend work. Always runs on the OpenGL thread, between two frames. */
+	private void suspend(com.ansca.corona.graphics.opengl.CoronaGLSurfaceView view) {
+		mySuspendThread = Thread.currentThread();
+		// Once the window surface is given up, SurfaceView.surfaceDestroyed() does not have to wait for what follows.
+		view.releaseWindowSurface();
+		long startedAt = SystemClock.uptimeMillis();
+		// Before the first frame there is no Lua yet: the events wait for it.
+		if (myRuntime.getLuaState() != null) {
+			myEventManager.sendEvents();
+		}
+		Log.i("Corona", "JavaToNativeShim.pause(runtime)");
+		JavaToNativeShim.pause(myRuntime);
+		long endedAt = SystemClock.uptimeMillis();
+		if (endedAt - mySuspendAskedAt > LONG_SUSPEND) {
+			Log.w("Corona", "The pause took long: " + (startedAt - mySuspendAskedAt) + " ms until the frame in progress ended, "
+					+ (endedAt - startedAt) + " ms in the suspend work");
+		}
+		synchronized (this) {
+			mySuspendPending = false;
+			if (RuntimeState.Stopped == myRuntimeState) {
+				// Pause the OpenGL view's thread. This stops its rendering loop.
+				view.onPause();
 			}
 		}
 	}
-	
+
+	private void postSuspendCheck() {
+		myHandler.removeCallbacks(mySuspendCheck);
+		myHandler.postDelayed(mySuspendCheck, STUCK_SUSPEND);
+	}
+
+	/** Ends the app when the player came back and the suspend work never ends: with a free UI thread Android sees no problem. */
+	private final Runnable mySuspendCheck = new Runnable() {
+		@Override
+		public void run() {
+			if (!mySuspendPending) {
+				return;
+			}
+			// A host can resume the runtime while its window is hidden.
+			if (myGLView.getWindowVisibility() != android.view.View.VISIBLE) {
+				postSuspendCheck();
+				return;
+			}
+			RuntimeException error = new RuntimeException("The suspend work has not ended "
+					+ (SystemClock.uptimeMillis() - mySuspendAskedAt) + " ms after it was asked for");
+			error.setStackTrace(mySuspendThread.getStackTrace());
+			throw error;
+		}
+	};
+
 	public synchronized void destroy() {
+		myHandler.removeCallbacks(mySuspendCheck);
 		cancelNativeAlert(-1);
 		closeNativeActivityIndicator();
 		stopTimer();
@@ -343,19 +404,15 @@ public class Controller {
 
 			boolean localShouldStart = false;
 			boolean localShouldRender = false;
-			boolean localShouldStop = false;
 
 			synchronized (controller) {
-				if (RuntimeState.Starting == controller.myRuntimeState && render) {
+				// A suspend still to come goes first: this frame only ends, and the next one resumes.
+				if (RuntimeState.Starting == controller.myRuntimeState && render && !controller.mySuspendPending) {
 					localShouldStart = true;
 					localShouldRender = true;
 					controller.myRuntimeState = RuntimeState.Running;
 				}  else if (RuntimeState.Running == controller.myRuntimeState) {
 					localShouldRender = render;
-				} else if (RuntimeState.Stopping == controller.myRuntimeState) {
-					localShouldStop = true;
-					controller.myRuntimeState = RuntimeState.Stopped;
-					controller.notifyAll();
 				} else if (RuntimeState.Stopped == controller.myRuntimeState) {
 					// all local boolean are false
 				}
@@ -370,33 +427,9 @@ public class Controller {
 				}
 			}
 
-			if (render) {
+			if (localShouldRender) {
 				// Send queued events to the native side of Corona.
 				eventManager.sendEvents();
-			}
-
-			if (localShouldStop) {
-				Log.i("Corona", "JavaToNativeShim.pause(runtime)");
-				JavaToNativeShim.pause(runtime);
-
-				synchronized (controller) {
-					// Now we can pause the GLView on the UI thread if needed since we've
-					// guaranteed that the Corona Runtime has stopped.
-					Handler handler = controller.getHandler();
-					handler.post (new Runnable() {
-						@Override
-						public void run() {
-							// Ensure that we still need to pause before doing so.
-							// This is to cover the case of onPause() and onResume()
-							// happening back to back, which is possible on Android 2.3.x devices.
-							if (RuntimeState.Stopped == controller.myRuntimeState) {
-								// Pause the OpenGL view's thread. This stops its rendering loop.
-								Log.i("Corona", "controller.getGLView().onPause()");
-								controller.getGLView().onPause();
-							}
-						}
-					});
-				}
 			}
 
 			// Render the next frame, but only if the Corona runtime is currently running.
@@ -418,7 +451,7 @@ public class Controller {
 	}
 
 	public boolean isRunning() {
-		return (RuntimeState.Running == myRuntimeState) || (RuntimeState.Stopping == myRuntimeState);
+		return (RuntimeState.Running == myRuntimeState);
 	}
 
 	public EventManager getEventManager() {
@@ -478,12 +511,12 @@ public class Controller {
 		return myIsNaturalOrientationPortrait;
 	}
 	
-    public void setTimer( int milliseconds ) {
+    public synchronized void setTimer( int milliseconds ) {
     	myTimerMilliseconds = milliseconds;
     	startTimer();
 	}
     
-    public void startTimer() {
+    public synchronized void startTimer() {
     	if ( myTimerMilliseconds == 0 ) {
     		return;
     	}
@@ -502,12 +535,12 @@ public class Controller {
     	}
 	}
 
-    public void cancelTimer() {
+    public synchronized void cancelTimer() {
     	stopTimer();
     	myTimerMilliseconds = 0;
     }
     
-    public void stopTimer() {
+    public synchronized void stopTimer() {
     	if ( myTimerTask != null ) {
     		myTimerHandler.removeCallbacks(myTimerTask);
     		myTimerTask = null;

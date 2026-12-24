@@ -64,7 +64,15 @@ public class CoronaRuntime {
 	}
 	
 	void reset(android.content.Context context) {
+		final com.ansca.corona.graphics.opengl.CoronaGLSurfaceView lastView = fGLView;
 		fGLView = new com.ansca.corona.graphics.opengl.CoronaGLSurfaceView(context, this, true, false, false);
+		// Only one OpenGL thread at a time may use the runtime.
+		fGLView.queueEvent(new Runnable() {
+			@Override
+			public void run() {
+				lastView.requestExitAndWait();
+			}
+		});
 		fController.setGLView(fGLView);
 		fViewManager.setGLView(fGLView);
 	}

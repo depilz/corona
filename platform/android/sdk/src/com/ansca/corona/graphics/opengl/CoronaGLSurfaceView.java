@@ -205,6 +205,23 @@ public class CoronaGLSurfaceView extends GLSurfaceView {
 		mGLThread.requestExitAndWait();
 	}
 
+	/** Gives up the window surface, keeping the context current. To be called on the OpenGL thread. */
+	public void releaseWindowSurface() {
+		mGLThread.releaseWindowSurface();
+	}
+
+	public boolean isDetached() {
+		return mDetached;
+	}
+
+	public void requestExit() {
+		mGLThread.requestExit();
+	}
+
+	public Thread getRenderThread() {
+		return mGLThread;
+	}
+
 	private void sendOrientationChangedEvent() {
 		if (fCoronaRuntime != null && fCoronaRuntime.isRunning()) {
 			fCoronaRuntime.getTaskDispatcher().send(
