@@ -1463,7 +1463,11 @@ Runtime::CoronaInvokeSystemSuspendEvent()
 		// Always do our suspend after the user so we don't get in the user's way, 
 		// e.g. shut down systems so their calls fail,
 		// e.g. suspend video objects which they may want to handle different (destroy objects)
-		OnInternalSystemEvent( SystemEvent::kOnAppSuspend );
+		// A listener may have resumed already; then nothing would answer this one.
+		if ( fIsSystemSuspendEventSent )
+		{
+			OnInternalSystemEvent( SystemEvent::kOnAppSuspend );
+		}
 	}
 }
 
