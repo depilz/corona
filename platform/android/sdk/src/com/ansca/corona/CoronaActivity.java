@@ -1899,11 +1899,6 @@ public class CoronaActivity extends Activity {
 		// Start or resume the Corona runtime.
 		myIsActivityResumed = true;
 		requestResumeCoronaRuntime();
-
-		// Resume this activity's views if they were suspended.
-		if (fCoronaRuntime != null) {
-			fCoronaRuntime.updateViews();
-		}
 	}
 
 	/**
@@ -2044,13 +2039,10 @@ public class CoronaActivity extends Activity {
 	 *                       Set false if user can interact with screen.
 	 */
 	void onScreenLockStateChanged(boolean isScreenLocked) {
-		// Show/hide this activity's views.
-		if (myIsActivityResumed) {
-			fCoronaRuntime.updateViews();
-		}
-
 		// Resume the Corona runtime if the screen lock is no longer shown on top of this activity.
-		requestResumeCoronaRuntime();
+		if (!isScreenLocked) {
+			requestResumeCoronaRuntime();
+		}
 	}
 
 	/**
