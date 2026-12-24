@@ -1,5 +1,7 @@
 #!/bin/bash -ex
 
+set -o pipefail # a failed xcodebuild must not be hidden by the filters after it
+
 CUSTOM_ID=$1
 S3_BUCKET=$2
 CWD=$(dirname "$0")
