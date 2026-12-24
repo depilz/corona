@@ -935,6 +935,12 @@ tasks.register<Copy>("installAppTemplateAndAARToSim") {
     into("$coronaNativeOutputDir/android/lib/gradle")
 }
 
+// The release APK folder, for the output copy below.
+var releaseApkDir: Provider<Directory>? = null
+androidComponents.onVariants(androidComponents.selector().withName("release")) { variant ->
+    releaseApkDir = variant.artifacts.get(SingleArtifact.APK)
+}
+
 fun copyWithAppFilename(dest: String, appName: String?) {
     delete("$dest/$coronaAppFileName.apk")
     delete("$dest/$coronaAppFileName.aab")
@@ -947,17 +953,14 @@ fun copyWithAppFilename(dest: String, appName: String?) {
 
     copy {
         into(dest)
-        val copyTask = this
-        android.applicationVariants.matching {
-            it.name.equals("release", true)
-        }.all {
+        releaseApkDir?.let { apkDir ->
             if(!isExpansionFileRequired && !hasODR) {
-                copyTask.from(packageApplicationProvider!!.get().outputDirectory) {
+                from(apkDir) {
                     include("*.apk")
                     exclude("*unsigned*")
                 }
             }
-            copyTask.from("$buildDirectory/outputs/bundle/$name") {
+            from("$buildDirectory/outputs/bundle/release") {
                 include("*.aab")
             }
         }
