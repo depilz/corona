@@ -87,6 +87,7 @@ JavaToNativeBridge::JavaToNativeBridge()
 	fInstantAccel[0] = fInstantAccel[1] = fInstantAccel[2] = 0.0f;
 	fPreviousShakeTime = 0.0f;
 	fMultitouchEventCount = 0;
+	fCollectorCyclesLeft = 0;
 	fMultitouchEventBuffer = new Rtt::TouchEvent[kMaxMultitouchPointerEvents];
 }
 
@@ -792,6 +793,35 @@ JavaToNativeBridge::Render()
 
 	// Render to the display.
 	fView->Render();
+
+	if ( fRuntime && fCollectorCyclesLeft > 0 )
+	{
+		StepCollector();
+	}
+}
+
+void
+JavaToNativeBridge::StepCollector()
+{
+	const int kStepSize = 100;
+	const uint64_t kFrameBudgetInMicroseconds = 4000;
+
+	Rtt::RuntimeGuard guard( * fRuntime );
+	lua_State *L = fRuntime->VMContext().L();
+	const Rtt_AbsoluteTime startTime = Rtt_GetAbsoluteTime();
+
+	int result;
+	do
+	{
+		// A step also restarts a collector that a script stopped, as a full collect does.
+		result = Rtt::Lua::StepProtected( L, kStepSize );
+		if ( result > 0 )
+		{
+			--fCollectorCyclesLeft;
+		}
+	}
+	while ( result >= 0 && fCollectorCyclesLeft > 0
+		&& Rtt_AbsoluteToMicroseconds( Rtt_GetAbsoluteTime() - startTime ) < kFrameBudgetInMicroseconds );
 }
 
 void
@@ -1514,7 +1544,9 @@ JavaToNativeBridge::MemoryWarningEvent()
 	{
 		Rtt::MemoryWarningEvent event;
 		fRuntime->DispatchEvent(event);
-		fRuntime->Collect();
+
+		// Two, because a cycle already under way does not free what was released after it began.
+		fCollectorCyclesLeft = 2;
 	}
 }
 

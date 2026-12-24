@@ -134,6 +134,9 @@ class JavaToNativeBridge
 		jobject GetCoronaRuntime();
 
 	private:
+		void StepCollector();
+
+	private:
 		AndroidGLView *fView;
 		Rtt::AndroidPlatform *fPlatform;
 		Rtt::Runtime *fRuntime;
@@ -144,6 +147,7 @@ class JavaToNativeBridge
 		Rtt_AbsoluteTime fPreviousShakeTime;
 		Rtt::TouchEvent *fMultitouchEventBuffer;
 		int fMultitouchEventCount;
+		int fCollectorCyclesLeft;
 		jobject fCoronaRuntime;
 		NativeToJavaBridge *fNativeToJavaBridge;
 
