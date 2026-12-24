@@ -6,10 +6,6 @@
 	path = external/CryptoPP
 	url = https://github.com/coronalabs/submodule-CryptoPP.git
 	branch = master
-[submodule "external/freetype-2.9"]
-	path = external/freetype-2.9
-	url = https://github.com/coronalabs/submodule-freetype.git
-	branch = master
 [submodule "external/live-libs"]
 	path = external/live-libs
 	url = https://github.com/coronalabs/submodule-live-libs.git

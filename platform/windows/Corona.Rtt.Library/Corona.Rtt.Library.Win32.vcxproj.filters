@@ -109,9 +109,6 @@
     <Filter Include="external\hmac">
       <UniqueIdentifier>{5adcba7e-c8ab-4983-a59e-990c0c8a8036}</UniqueIdentifier>
     </Filter>
-    <Filter Include="external\rsa">
-      <UniqueIdentifier>{6e4c414b-0e01-4b29-8575-93e9534a6970}</UniqueIdentifier>
-    </Filter>
     <Filter Include="plugins\licensing">
       <UniqueIdentifier>{54b420c2-60ac-4962-9665-e3e6cfe81e31}</UniqueIdentifier>
     </Filter>
