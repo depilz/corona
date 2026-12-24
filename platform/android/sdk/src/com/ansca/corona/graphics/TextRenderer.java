@@ -21,6 +21,9 @@ public class TextRenderer {
 	/** The text alignment such as LEFT, CENTER, or RIGHT. */
 	private HorizontalAlignment fHorizontalAlignment;
 
+	/** Set true if LEFT and RIGHT are the sides of the bitmap instead of the start and end of each paragraph. */
+	private boolean fIsHorizontalAlignmentPhysical;
+
 	/** Number of pixels wide where text wrapping will occur. Set to zero for no wrapping. */
 	private int fWrapWidth;
 
@@ -75,6 +78,7 @@ public class TextRenderer {
 		fContext = context;
 		fFontSettings = new FontSettings();
 		fHorizontalAlignment = HorizontalAlignment.LEFT;
+		fIsHorizontalAlignmentPhysical = false;
 		fWrapWidth = 0;
 		fClipWidth = 0;
 		fClipHeight = 0;
@@ -118,6 +122,14 @@ public class TextRenderer {
 			throw new NullPointerException();
 		}
 		fHorizontalAlignment = value;
+	}
+
+	/**
+	 * Sets if LEFT and RIGHT are the sides of the bitmap instead of the start and end of each paragraph.
+	 * @param value Set true to keep right-to-left paragraphs on the side that the alignment names.
+	 */
+	public void setHorizontalAlignmentPhysical(boolean value) {
+		fIsHorizontalAlignmentPhysical = value;
 	}
 
 	/**
@@ -229,6 +241,37 @@ public class TextRenderer {
 	public float getBaselineOffset(){
 		return fBaselineOffset;
 	}
+
+	/**
+	 * Gets the text with the opposite alignment set on each right-to-left paragraph if the alignment is physical.
+	 * @param layout The layout of the text without these alignments, which tells the direction of each paragraph.
+	 * @return Returns the text itself if none of its paragraphs needs the opposite alignment.
+	 */
+	private CharSequence getAlignedText(android.text.Layout layout) {
+		if (!fIsHorizontalAlignmentPhysical || (fHorizontalAlignment == HorizontalAlignment.CENTER)) {
+			return fText;
+		}
+
+		android.text.Layout.Alignment oppositeAlignment = (fHorizontalAlignment == HorizontalAlignment.LEFT) ?
+					android.text.Layout.Alignment.ALIGN_OPPOSITE : android.text.Layout.Alignment.ALIGN_NORMAL;
+		android.text.SpannableString alignedText = null;
+		for (int line = 0; line < layout.getLineCount(); line++) {
+			int start = layout.getLineStart(line);
+			boolean isParagraphStart = (start == 0) || (fText.charAt(start - 1) == '\n');
+			if (!isParagraphStart || (layout.getParagraphDirection(line) != android.text.Layout.DIR_RIGHT_TO_LEFT)) {
+				continue;
+			}
+			if (alignedText == null) {
+				alignedText = new android.text.SpannableString(fText);
+			}
+			int newlineIndex = fText.indexOf('\n', start);
+			alignedText.setSpan(
+						new android.text.style.AlignmentSpan.Standard(oppositeAlignment), start,
+						(newlineIndex < 0) ? fText.length() : newlineIndex + 1, android.text.Spanned.SPAN_PARAGRAPH);
+		}
+		return (alignedText != null) ? alignedText : fText;
+	}
+
 	/**
 	 * Creates a new bitmap with text drawn to it according to the settings applied to this renderer.
 	 * @return Returns a bitmap with text drawn to it.
@@ -286,6 +329,11 @@ public class TextRenderer {
 		// Create a text layout. This does text wrapping for us and determines the pixel height required.
 		android.text.StaticLayout layout = new android.text.StaticLayout(
 					fText, textPaint, width, fHorizontalAlignment.toAndroidTextLayoutAlignment(), 1, 1, true);
+		CharSequence alignedText = getAlignedText(layout);
+		if (alignedText != fText) {
+			layout = new android.text.StaticLayout(
+						alignedText, textPaint, width, fHorizontalAlignment.toAndroidTextLayoutAlignment(), 1, 1, true);
+		}
 		
 		// Calculate a pixel width and height for the bitmap that the above text layout will be drawn to.
 		// This will constrain the width and height to the given clipping width and height.

@@ -756,7 +756,7 @@ AppleTextBitmapCreateAttributes( NSFont* font, NSTextAlignment alignment)
 		style, NSParagraphStyleAttributeName,
 		nil];
 }
-#elif defined( Rtt_TVOS_ENV )
+#else // Rtt_IPHONE_ENV || Rtt_TVOS_ENV
 static NSDictionary*
 AppleTextBitmapCreateAttributes( UIFont *font )
 {
@@ -778,12 +778,55 @@ AppleTextBitmapCreateAttributes( UIFont *font, NSTextAlignment alignment )
 	}
 	[paragraph release];
 
+	// NOTE: You must specify the color white b/c CGContextSetGrayFillColor has no effect on the text color
+	[result setValue:[UIColor whiteColor] forKey:NSForegroundColorAttributeName];
+
 	return result;
+}
+#endif
+
+// The first strong character outside an isolate decides, left to right if there is none; nested isolates count as closed at the first closing mark
+static bool
+IsRightToLeft( NSString *paragraph )
+{
+	NSString *text = [paragraph stringByReplacingOccurrencesOfString:@"[\\u2066-\\u2068][^\\u2069]*\\u2069?" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange( 0, paragraph.length )];
+	return [text rangeOfString:@"^[^\\p{bc=L}\\p{bc=R}\\p{bc=AL}]*[\\p{bc=R}\\p{bc=AL}]" options:NSRegularExpressionSearch].location != NSNotFound;
+}
+
+// Aligns each paragraph to the side where its own text direction starts or ends
+static NSAttributedString*
+AppleTextBitmapCreateAlignedText( NSString *text, NSDictionary *attributes, bool isEnd )
+{
+	NSMutableAttributedString *result = [[NSMutableAttributedString alloc] initWithString:text attributes:attributes];
+
+	[text enumerateSubstringsInRange:NSMakeRange( 0, text.length ) options:NSStringEnumerationByParagraphs
+		usingBlock:^( NSString *paragraph, NSRange, NSRange rangeWithSeparator, BOOL* )
+		{
+			NSMutableParagraphStyle *style = [[attributes objectForKey:NSParagraphStyleAttributeName] mutableCopy];
+			style.alignment = ( IsRightToLeft( paragraph ) == isEnd ) ? NSTextAlignmentLeft : NSTextAlignmentRight;
+			[result addAttribute:NSParagraphStyleAttributeName value:style range:rangeWithSeparator];
+			[style release];
+		}];
+
+	return result;
+}
+
+#ifdef Rtt_IPHONE_ENV
+static bool
+StartsWithLineBreakAndOverflows( NSString *text, UIFont *font, NSTextAlignment alignment, CGSize size )
+{
+	if ( 0 == text.length || ! [[NSCharacterSet newlineCharacterSet] characterIsMember:[text characterAtIndex:0]] )
+	{
+		return false;
+	}
+	CGRect bounds = [text boundingRectWithSize:CGSizeMake( size.width, CGFLOAT_MAX ) options:NSStringDrawingUsesLineFragmentOrigin attributes:AppleTextBitmapCreateAttributes( font, alignment ) context:nil];
+	return bounds.size.height > size.height;
 }
 #endif
 
 AppleTextBitmap::AppleTextBitmap( const char str[], const PlatformFont& font, Real w, Real h, const char alignment[], Real& baselineOffset )
 :	Super(),
+	fAlignedText( nil ),
 	fDimensions(),
 	fIsMultiline( w > Rtt_REAL_0 ),
 	fTextAlignment(AppleAlignment::AlignmentForString(alignment))
@@ -822,7 +865,10 @@ AppleTextBitmap::AppleTextBitmap( const char str[], const PlatformFont& font, Re
 
 			[attributes release];
 		#elif defined( Rtt_IPHONE_ENV )
-			fDimensions = [text sizeWithFont:f];
+			// Without NSStringDrawingUsesLineFragmentOrigin, only the first line counts, which is what GetBits() draws
+			fDimensions = [text boundingRectWithSize:CGSizeMake( CGFLOAT_MAX, CGFLOAT_MAX ) options:0 attributes:AppleTextBitmapCreateAttributes( f ) context:nil].size;
+			fDimensions.width = ceil( fDimensions.width );
+			fDimensions.height = ceil( fDimensions.height );
 		#elif defined( Rtt_TVOS_ENV )
 			NSDictionary *attributes = AppleTextBitmapCreateAttributes(fFont);
 			fDimensions = [text sizeWithAttributes:attributes];
@@ -857,11 +903,17 @@ AppleTextBitmap::AppleTextBitmap( const char str[], const PlatformFont& font, Re
 
 				[attributes release];
 
-			#elif defined( Rtt_IPHONE_ENV )
-				fDimensions = [text sizeWithFont:f constrainedToSize:size];
-			#elif defined( Rtt_TVOS_ENV )
-				NSDictionary *attributes = AppleTextBitmapCreateAttributes( f, fTextAlignment); // Unlike Mac one, returns autoreleased object
-				fDimensions = [text boundingRectWithSize:size options:NSStringDrawingUsesLineFragmentOrigin attributes:attributes context:nil].size;
+			#elif defined( Rtt_IPHONE_ENV ) || defined( Rtt_TVOS_ENV )
+				NSTextAlignment textAlignment = fTextAlignment;
+				NSStringDrawingOptions options = NSStringDrawingUsesLineFragmentOrigin;
+				#ifdef Rtt_IPHONE_ENV
+					// A line that is not on the left counts the spaces at its end
+					textAlignment = NSTextAlignmentLeft;
+					// Leaves room for an ellipsis if the text is taller than the largest texture, which decides the bitmap's width
+					options |= NSStringDrawingTruncatesLastVisibleLine;
+				#endif
+				NSDictionary *attributes = AppleTextBitmapCreateAttributes( f, textAlignment ); // Unlike Mac one, returns autoreleased object
+				fDimensions = [text boundingRectWithSize:size options:options attributes:attributes context:nil].size;
 			#else
 				Rtt_ASSERT_NOT_IMPLEMENTED();
 			#endif
@@ -907,12 +959,24 @@ AppleTextBitmap::AppleTextBitmap( const char str[], const PlatformFont& font, Re
 		fDimensions.height = GetMaxTextureSize();
 	}
 
+	const bool isEnd = ( 0 == Rtt_StringCompare( alignment, "end" ) );
+	// Never measure this one: when it has paragraphs on both sides, its bounds are as wide as the space it is offered
+	if ( fIsMultiline && fText && ( isEnd || 0 == Rtt_StringCompare( alignment, "start" ) ) )
+	{
+		NSDictionary *attributes = AppleTextBitmapCreateAttributes( f, fTextAlignment );
+		fAlignedText = AppleTextBitmapCreateAlignedText( fText, attributes, isEnd );
+		#ifdef Rtt_MAC_ENV
+			[attributes release];
+		#endif
+	}
+
     baselineOffset = fDimensions.height*0.5f - fFont.ascender;
 }
 
 AppleTextBitmap::~AppleTextBitmap()
 {
 	[fFont release];
+	[fAlignedText release];
 	[fText release];
 }
 
@@ -943,7 +1007,11 @@ AppleTextBitmap::GetBits( Rtt_Allocator* context ) const
 			[[NSColor redColor] set];
 
 			
-			if ( fIsMultiline )
+			if ( fAlignedText )
+			{
+				[fAlignedText drawInRect:drawRect];
+			}
+			else if ( fIsMultiline )
 			{
 				[fText drawInRect:drawRect withAttributes:attributes];
 			}
@@ -1028,13 +1096,12 @@ AppleTextBitmap::GetBits( Rtt_Allocator* context ) const
 			CGContextScaleCTM( bmpContext, 1.0, -1.0 ); //NOTE: NSString draws in UIKit referential i.e. renders upside-down compared to CGBitmapContext referential
 			UIGraphicsPushContext( bmpContext );
 			{
-				CGSize actualSize; Rtt_UNUSED( actualSize );
 				if ( ! fIsMultiline )
 				{
-					CGPoint origin = { 0.f, 0.f };
-
 					#ifdef Rtt_IPHONE_ENV
-						actualSize = [fText drawAtPoint:origin withFont:fFont];
+						// drawAtPoint:withAttributes: puts the baseline of some fonts above or below the ascender that baselineOffset is based on
+						const CGRect rect = { { 0.f, fFont.ascender }, { CGFLOAT_MAX, 0.f } };
+						[fText drawWithRect:rect options:0 attributes:AppleTextBitmapCreateAttributes( fFont, NSTextAlignmentLeft ) context:nil];
 					#elif defined( Rtt_TVOS_ENV )
 						// NOTE: On TVOS, you must specify the color white
 						// b/c CGContextSetGrayFillColor has no effect on the text color
@@ -1042,33 +1109,29 @@ AppleTextBitmap::GetBits( Rtt_Allocator* context ) const
 							NSFontAttributeName:fFont,
 							NSForegroundColorAttributeName:[UIColor whiteColor],
 						};
-						[fText drawAtPoint:origin withAttributes:attributes];
+						[fText drawAtPoint:CGPointZero withAttributes:attributes];
 					#endif
 				}
 				else
 				{
 					const CGRect rect = { { 0.f, 0.f }, { (CGFloat)width, (CGFloat)height } };
-					actualSize = rect.size;
 
+					if ( fAlignedText )
+					{
+						[fAlignedText drawInRect:rect];
+					}
 					#ifdef Rtt_IPHONE_ENV
+					else if ( StartsWithLineBreakAndOverflows( fText, fFont, fTextAlignment, rect.size ) )
+					{
+						// The deprecated call leaves out a line that does not fit; for these texts, the current one cuts through it
 						[fText drawInRect:rect withFont:fFont lineBreakMode:NSLineBreakByWordWrapping alignment:fTextAlignment];
-					#elif defined( Rtt_TVOS_ENV )
-						NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
-						paragraph.lineBreakMode = NSLineBreakByWordWrapping;
-						paragraph.alignment = fTextAlignment;
-
-						// NOTE: On TVOS, you must specify the color white
-						// b/c CGContextSetGrayFillColor has no effect on the text color
-						NSDictionary *attributes = @{
-							NSFontAttributeName:fFont,
-							NSParagraphStyleAttributeName:paragraph,
-							NSForegroundColorAttributeName:[UIColor whiteColor],
-						};
-						[fText drawInRect:rect withAttributes:attributes];
+					}
 					#endif
+					else
+					{
+						[fText drawInRect:rect withAttributes:AppleTextBitmapCreateAttributes( fFont, fTextAlignment )];
+					}
 				}
-				Rtt_ASSERT( actualSize.width <= width );
-				Rtt_ASSERT( actualSize.height <= height );
 			}
 			UIGraphicsPopContext();
 

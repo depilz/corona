@@ -17,6 +17,7 @@
 // ----------------------------------------------------------------------------
 
 struct CGImage;
+@class NSAttributedString;
 @class NSString;
 #ifdef Rtt_IPHONE_ENV
 	@class UIImage;
@@ -167,6 +168,7 @@ class AppleTextBitmap : public AppleBitmap
 
 	private:
 		NSString* fText;
+		NSAttributedString* fAlignedText; // nil unless each paragraph has a side of its own
 		AppleFont* fFont;
 		AppleSize fDimensions;
 		bool fIsMultiline;
