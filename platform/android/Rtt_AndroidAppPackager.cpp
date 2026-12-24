@@ -37,6 +37,11 @@
 #include "AntHost.h"
 #endif
 
+#if defined( Rtt_MAC_ENV )
+#include <pwd.h>
+#include <unistd.h>
+#endif
+
 extern "C"
 {
 #	include "lfs.h"
@@ -555,6 +560,74 @@ AndroidAppPackager::CreateBuildProperties( const AppPackagerParams& params, cons
 	return result;
 }
 
+#if defined( Rtt_MAC_ENV )
+
+// Takes the last folders off the text of a path. A ".." would be followed through a
+// symbolic link instead, away from the folders beside the Simulator.
+static std::string
+ParentFolder( std::string path, int levels )
+{
+	for ( ; levels > 0; levels-- )
+	{
+		path = path.substr( 0, path.rfind( '/' ) );
+	}
+	return path;
+}
+
+// Returns the first "Native/Corona/android" folder that exists, or an empty string.
+static std::string
+FindNativeAndroidFolder( const std::string& resourcesDir )
+{
+	// The account's home, which is what Java's "user.home" is on macOS whatever $HOME says.
+	const struct passwd *account = getpwuid( getuid() );
+	const std::string home = ( account && account->pw_dir ) ? account->pw_dir : "";
+
+	// Same places and order as the "corona.native.android" conditions of build.xml.
+	const std::string candidates[] = {
+		ParentFolder( resourcesDir, 1 ) + "/Native/Corona/android",
+		ParentFolder( resourcesDir, 3 ) + "/Native/Corona/android",
+		ParentFolder( resourcesDir, 5 ) + "/android",
+		home + "/Library/Application Support/Corona/Native/Corona/android",
+		resourcesDir + "/Native/Corona/android",
+	};
+	for ( const std::string& candidate : candidates )
+	{
+		if ( 0 == access( candidate.c_str(), F_OK ) )
+		{
+			return candidate;
+		}
+	}
+	return std::string();
+}
+
+// Writes the two text files of a Live Build. Returns what failed, or an empty string.
+static std::string
+WriteLiveBuildFiles( lua_State *L, const char *tmpDir, const char *srcDir )
+{
+	std::string failure;
+	const int top = lua_gettop( L );
+
+	lua_getglobal( L, "androidWriteLiveBuildManifest" ); Rtt_ASSERT( lua_isfunction( L, -1 ) );
+	lua_pushstring( L, tmpDir );
+	lua_pushstring( L, srcDir );
+
+	// DoCall() logs the text of a Lua error and takes it off the stack.
+	if ( 0 != Lua::DoCall( L, 2, 1 ) )
+	{
+		failure = "failed to write the Live Build files, see the log";
+	}
+	else if ( ! lua_isnil( L, -1 ) )
+	{
+		const char *message = lua_tostring( L, -1 );
+		failure = std::string( "failed to write the Live Build files: " ) + ( message ? message : "unknown error" );
+	}
+
+	lua_settop( L, top );
+	return failure;
+}
+
+#endif // Rtt_MAC_ENV
+
 char *
 AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir )
 {
@@ -608,6 +681,83 @@ AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir 
 				return NULL;
 			}
 		}
+
+#if defined( Rtt_MAC_ENV )
+
+		// build.xml holds the same steps for the other platforms, which run them with Ant.
+		if (debugBuildProcess > 0)
+		{
+			Rtt_Log("Prepackage: Building server data file");
+		}
+
+		std::string failure;
+		if (params->IsLiveBuild())
+		{
+			failure = WriteLiveBuildFiles( fVM, tmpDir, params->GetSrcDir() );
+		}
+
+		const std::string nativeDir = FindNativeAndroidFolder( fResourcesDir.GetString() );
+		if (failure.empty() && nativeDir.empty())
+		{
+			failure = "Corona Native was not found: there is no Native/Corona/android folder for ";
+			failure.append( fResourcesDir.GetString() );
+		}
+
+		const std::string templateZip = nativeDir + "/resource/android-template.zip";
+		const std::string gradleLibs = nativeDir + "/lib/gradle";
+		const std::string tmpDirStr = EscapeArgument( tmpDir );
+		const std::string appLibsStr = tmpDirStr + "/template/app/libs";
+
+		// "unzip" finds a damaged template, which "ditto" does not. But "unzip" would copy a quarantine
+		// mark of the template to gradlew and setup.sh, which have to run.
+		const std::string templateZipStr = EscapeArgument( templateZip );
+
+		const struct { std::string command; std::string failure; } steps[] = {
+			{
+				"/usr/bin/unzip -tqq " + templateZipStr + " && /usr/bin/ditto -x -k --noqtn " + templateZipStr + " " + tmpDirStr,
+				"failed to unpack the Android template " + templateZip
+			},
+			{
+				"/bin/chmod a+x " + tmpDirStr + "/template/gradlew " + tmpDirStr + "/template/setup.sh",
+				"failed to make gradlew and setup.sh of the Android template executable"
+			},
+			{
+				"/bin/mkdir -p " + appLibsStr + " && /bin/cp -RL " + EscapeArgument( gradleLibs + "/." ) + " " + appLibsStr,
+				"failed to copy the Android libraries from " + gradleLibs
+			},
+			{
+				"cd " + tmpDirStr + " && /usr/bin/zip -qr input.zip . -x resource.car",
+				"failed to create input.zip in " + std::string( tmpDir )
+			},
+		};
+		for ( const auto& step : steps )
+		{
+			if (! failure.empty())
+			{
+				break;
+			}
+			if (debugBuildProcess > 1)
+			{
+				Rtt_Log("Prepackage: running: %s\n", step.command.c_str());
+			}
+			if (0 != system( step.command.c_str() ))
+			{
+				failure = step.failure;
+			}
+		}
+
+		if (failure.empty())
+		{
+			iresult = 0;
+		}
+		else
+		{
+			failure.insert( 0, "ERROR: " );
+			Rtt_Log("%s\n", failure.c_str());
+			params->SetBuildMessage( failure.c_str() );
+		}
+
+#else // Windows and Linux
 
 		std::string liveBuildStr;
 		std::string liveBuildTMPManifestFileStr;
@@ -776,6 +926,8 @@ AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir 
 		if ( antCode == 1 )
 			iresult = 0;
 #endif
+
+#endif // Rtt_MAC_ENV
 
 		if ( iresult == 0 )
 		{
