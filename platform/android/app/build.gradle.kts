@@ -300,28 +300,28 @@ android {
 }
 
 // This is dirty hack because Android Assets refuse to copy assets which start with . or _
-// The copy runs after each variant's merge-assets task, found by its name once the Android plugin has created it.
-// The build stops when that task is missing: the package would build without the plugins' files.
+// The copy is an action of each variant's merge-assets task, found by its name. It is set up before the Android plugin
+// creates that task, so what a corona.gradle adds to the task, or a transform of the assets, sees the plugins' files.
+// The build stops when the task is missing: the package would build without them.
 if (!isExpansionFileRequired) {
-    val mergedAssetsByTaskName = mutableMapOf<String, Provider<Directory>>()
     androidComponents.onVariants { variant ->
         val mergeAssetsTaskName = "merge${variant.name.replaceFirstChar(Char::titlecase)}Assets"
-        mergedAssetsByTaskName[mergeAssetsTaskName] = variant.artifacts.get(SingleArtifact.ASSETS)
-    }
-    afterEvaluate {
-        mergedAssetsByTaskName.forEach { (mergeAssetsTaskName, mergedAssets) ->
-            if (mergeAssetsTaskName !in tasks.names) {
-                throw GradleException("Task '$mergeAssetsTaskName' not found: plugins' .corona-plugins files cannot be copied into the merged assets")
-            }
-            tasks.named(mergeAssetsTaskName) {
+        tasks.configureEach {
+            if (name == mergeAssetsTaskName) {
+                val mergeTask = this
                 doLast {
                     copy {
                         from(generatedPluginAssetsDir) {
                             include(".corona-plugins/**")
                         }
-                        into(mergedAssets)
+                        into(mergeTask.property("outputDir")!!)
                     }
                 }
+            }
+        }
+        afterEvaluate {
+            if (mergeAssetsTaskName !in tasks.names) {
+                throw GradleException("Task '$mergeAssetsTaskName' not found: plugins' .corona-plugins files cannot be copied into the merged assets")
             }
         }
     }
@@ -350,8 +350,11 @@ if (!isSimulatorBuild) {
 if (apkFilesSet.isNotEmpty()) {
     val coronaCopyApkFiles = tasks.register<GeneratedCopy>("coronaCopyApkFiles") {
         description = "Creates new resource directory with raw APK files"
+        outputDir.set(file("$buildDirectory/generated/apkFiles"))
         from(coronaSrcDir) {
             apkFilesSet.forEach { include(it) }
+            // The Android plugin leaves these out of a source set's resources, but not out of a generated folder.
+            exclude("**/*.java", "**/*.kt")
         }
         doFirst {
             delete(outputDir)
@@ -362,6 +365,10 @@ if (apkFilesSet.isNotEmpty()) {
         onVariants { variant ->
             variant.sources.resources?.addGeneratedSourceDirectory(coronaCopyApkFiles) { it.outputDir }
         }
+    }
+    // The copy empties its folder first, so it runs before anything a corona.gradle hangs on a variant's preBuild task.
+    tasks.named("preBuild") {
+        dependsOn(coronaCopyApkFiles)
     }
 }
 
