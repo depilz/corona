@@ -454,6 +454,11 @@ public class Controller {
 		return (RuntimeState.Running == myRuntimeState);
 	}
 
+	boolean canQueueAnswers() {
+		RuntimeState state = myRuntimeState;
+		return (RuntimeState.Running == state) || (RuntimeState.Starting == state);
+	}
+
 	public EventManager getEventManager() {
 		return myEventManager;
 	}
@@ -524,10 +529,14 @@ public class Controller {
     	if ( myTimerTask == null ) {
     		myTimerTask = new Runnable() {
 				public void run() {
-					if ( myTimerMilliseconds != 0 ) {
+					synchronized (Controller.this) {
+						// The OpenGL thread can have cancelled this timer meanwhile.
+						if ( this != myTimerTask || myTimerMilliseconds == 0 ) {
+							return;
+						}
 						myTimerHandler.postDelayed(this, myTimerMilliseconds);
-						requestRender();
 					}
+					requestRender();
 				}
     		};
 
@@ -1167,7 +1176,7 @@ public class Controller {
 							}
 						}
 
-						if (myRuntime != null && myRuntime.isRunning()) {
+						if (myRuntime != null && myRuntime.canQueueAnswers()) {
 							myRuntime.getTaskDispatcher().send(new com.ansca.corona.events.AlertTask(buttonIndex, false));
 						}
 						synchronized (Controller.this) {
@@ -1177,7 +1186,7 @@ public class Controller {
 				};
 				android.content.DialogInterface.OnCancelListener cancelListener = new android.content.DialogInterface.OnCancelListener() {
 					public void onCancel(android.content.DialogInterface dialog) {
-						if (myRuntime != null && myRuntime.isRunning()) {
+						if (myRuntime != null && myRuntime.canQueueAnswers()) {
 							myRuntime.getTaskDispatcher().send(new com.ansca.corona.events.AlertTask(-1, true));
 						}
 						synchronized (Controller.this) {
@@ -1233,7 +1242,7 @@ public class Controller {
 			@Override
 			public void run() {
 				theDialog.cancel();
-				if (myRuntime != null && myRuntime.isRunning()) {
+				if (myRuntime != null && myRuntime.canQueueAnswers()) {
 					myRuntime.getTaskDispatcher().send(new com.ansca.corona.events.AlertTask(buttonIndex, true));
 				}
 			}

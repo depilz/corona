@@ -188,6 +188,16 @@ public class CoronaRuntime {
 		}
 		return fController.isRunning();
 	}
+
+	/**
+	 * Also true from a return until the resume, when isRunning() is still false. What is sent then waits in the queue and reaches Lua
+	 * before a pause that has not begun, or after the resume. For single answers, not for a stream of samples: they would all arrive at once.
+	 * <p>
+	 * This is an internal method that can only be called by Corona.
+	 */
+	public boolean canQueueAnswers() {
+		return !fWasDisposed && fController.canQueueAnswers();
+	}
 	
 	/**
 	 * Gets the {@link com.naef.jnlua.LuaState LuaState} object that the Corona project's code runs in.

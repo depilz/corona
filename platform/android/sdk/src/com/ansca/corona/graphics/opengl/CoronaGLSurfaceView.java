@@ -223,7 +223,7 @@ public class CoronaGLSurfaceView extends GLSurfaceView {
 	}
 
 	private void sendOrientationChangedEvent() {
-		if (fCoronaRuntime != null && fCoronaRuntime.isRunning()) {
+		if (fCoronaRuntime != null && fCoronaRuntime.canQueueAnswers()) {
 			fCoronaRuntime.getTaskDispatcher().send(
 				new com.ansca.corona.events.OrientationTask(
 					fCurrentDeviceOrientation.toCoronaIntegerId(),
