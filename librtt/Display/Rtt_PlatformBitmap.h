@@ -118,6 +118,10 @@ class PlatformBitmap
 		virtual U32 Height() const = 0;
 		virtual Format GetFormat() const = 0;
 
+		// Pixels at each of two opposite sides that are drawn outside the size a text object reports
+		virtual U32 GetBleedX() const { return 0; }
+		virtual U32 GetBleedY() const { return 0; }
+
 		// Returns width of image when upright
 		virtual U32 UprightWidth() const;
 

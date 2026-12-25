@@ -208,7 +208,7 @@ EmbossedTextObject::Prepare( const Display& display )
 	}
 
 	// Fetch this text object's geometry/vertices based on bitmap generated above.
-	const Geometry *geometryPointer = GetFillData().fGeometry;
+	const Geometry *geometryPointer = GetTextGeometry();
 	if (!geometryPointer)
 	{
 		return;

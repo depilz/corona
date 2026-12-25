@@ -87,6 +87,12 @@ class TextObject : public RectObject
 		virtual void Prepare( const Display& display );
 		virtual void Draw( Renderer& renderer ) const;
 
+	protected:
+		Geometry* GetTextGeometry() const;
+
+	private:
+		void UpdateTextGeometry();
+
 	public:
 		virtual const LuaProxyVTable& ProxyVTable() const;
 
@@ -120,6 +126,10 @@ class TextObject : public RectObject
 		Real fWidth;
 		Real fHeight;
 		Real fBaselineOffset;	
+		Real fBoxWidth; // The size the text got from its bitmap
+		Real fBoxHeight;
+		Real fBleedX; // Drawn outside each side of the box, for glyphs that reach over it
+		Real fBleedY;
 		String fAlignment;
 		mutable Geometry *fGeometry;
 		mutable Uniform *fMaskUniform;

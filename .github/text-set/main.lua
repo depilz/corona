@@ -72,18 +72,19 @@ local function draw( row, index )
 	}
 	object.anchorX, object.anchorY = 0, 0
 	object.xScale, object.yScale = row.scale, row.scale
-	-- An invisible frame, one pixel wider on each side, keeps the size of the picture if the text moves.
+	-- An invisible frame shows the ink outside the text's box, which reaches one font size at most.
 	local pixelX, pixelY = display.contentScaleX, display.contentScaleY
+	local margin = row.scale * ( math.ceil( row.size / pixelX ) + 2 )
 	local bounds = object.contentBounds
 	local group = display.newGroup()
-	local frame = display.newRect( group, 0, 0, bounds.xMax - bounds.xMin + 2 * pixelX, bounds.yMax - bounds.yMin + 2 * pixelY )
+	local frame = display.newRect( group, 0, 0, bounds.xMax - bounds.xMin + 2 * margin * pixelX, bounds.yMax - bounds.yMin + 2 * margin * pixelY )
 	frame.anchorX, frame.anchorY = 0, 0
 	frame:setFillColor( 0, 0, 0, 0 )
 	group:insert( object )
-	object.x, object.y = pixelX, pixelY
+	object.x, object.y = margin * pixelX, margin * pixelY
 	if index == plant.row then
 		if plant.kind == "shift" then
-			object.x = 2 * pixelX
+			object.x = object.x + pixelX
 		else
 			object:setFillColor( 254 / 255 )
 		end
@@ -91,7 +92,7 @@ local function draw( row, index )
 	local id = ( "%s.%s.%d.w%d%s.%s%s" ):format( row.text[1], row.font[1], row.size, row.width,
 		row.height > 0 and "h" .. row.height or "", row.align, row.scale > 1 and ".x" .. row.scale or "" )
 	display.save( group, { filename = index .. ".png", baseDir = system.DocumentsDirectory, captureOffscreenArea = true } )
-	file:write( ( "%d\t%s\t%.3f\t%.3f\t%.3f\n" ):format( index, id, object.width, object.height, object.baselineOffset ) )
+	file:write( ( "%d\t%s\t%.3f\t%.3f\t%.3f\t%d\n" ):format( index, id, object.width, object.height, object.baselineOffset, margin ) )
 	group:removeSelf()
 end
 

@@ -217,6 +217,8 @@ AndroidTextBitmap::AndroidTextBitmap( Rtt_Allocator & context, NativeToJavaBridg
 	fWrapWidth( width ),
 	fClipWidth( width ),
 	fClipHeight( height ),
+	fBleedX( 0 ),
+	fBleedY( 0 ),
 	fAlignment(& context, alignment), 
 	fNativeToJavaBridge(ntjb)
 {
@@ -235,15 +237,45 @@ AndroidTextBitmap::~AndroidTextBitmap()
 {
 }
 
+static bool
+IsEmpty( const U8 *bytes, U32 rowSize, U32 rowCount, U32 stride )
+{
+	for ( U32 row = 0; row < rowCount; row++, bytes += stride )
+	{
+		for ( U32 i = 0; i < rowSize; i++ )
+		{
+			if ( bytes[i] )
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 const void * 
 AndroidTextBitmap::GetBits( Rtt_Allocator * context ) const
 {
 	const void * bits = Super::GetBits( context );
 	if (NULL == bits)
 	{
-		fNativeToJavaBridge->RenderText(
+		bool wasRendered = fNativeToJavaBridge->RenderText(
 				fText.GetString(), fFont.Name(), fFont.Size(), fFont.IsBold(),
-				fWrapWidth, fClipWidth, fClipHeight, fAlignment.GetString(), fImageData, fBaselineOffset );
+				fWrapWidth, fClipWidth, fClipHeight, fAlignment.GetString(), fImageData, fBaselineOffset, fBleedX, fBleedY );
+		const U8 *bytes = fImageData.GetImageByteBuffer();
+		if ( wasRendered && bytes )
+		{
+			// The predicted bleed can hold no ink: that text must end at its box
+			const U32 stride = Width() * fImageData.GetPixelSizeInBytes();
+			const U32 sideSize = fBleedX * fImageData.GetPixelSizeInBytes();
+			const bool isEmptyX = IsEmpty( bytes, sideSize, Height(), stride )
+				&& IsEmpty( bytes + stride - sideSize, sideSize, Height(), stride );
+			const bool isEmptyY = IsEmpty( bytes, stride, fBleedY, stride )
+				&& IsEmpty( bytes + ( Height() - fBleedY ) * stride, stride, fBleedY, stride );
+			fImageData.Crop( isEmptyX ? fBleedX : 0, isEmptyY ? fBleedY : 0 );
+			fBleedX = isEmptyX ? 0 : fBleedX;
+			fBleedY = isEmptyY ? 0 : fBleedY;
+		}
 		bits = Super::GetBits( context );
 	}
 	return bits;

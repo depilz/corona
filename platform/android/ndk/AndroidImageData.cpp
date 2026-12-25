@@ -12,6 +12,7 @@
 #include "Core/Rtt_Build.h"
 #include "Core/Rtt_Types.h"
 #include "Display/Rtt_PlatformBitmap.h"
+#include <string.h>
 
 
 // ----------------------------------------------------------------------------
@@ -277,4 +278,27 @@ void AndroidImageData::DestroyImageByteBuffer()
 U8* AndroidImageData::GetImageByteBuffer() const
 {
 	return fImageByteBufferPointer;
+}
+
+/// Removes columns and rows from the edges of the image, within its existing byte buffer.
+/// <br>
+/// Does nothing if there is no byte buffer or if no pixels would be left.
+/// @param x Number of columns to remove from the left and from the right.
+/// @param y Number of rows to remove from the top and from the bottom.
+void AndroidImageData::Crop(U32 x, U32 y)
+{
+	if (!fImageByteBufferPointer || (2 * x >= fWidth) || (2 * y >= fHeight) || ((x == 0) && (y == 0)))
+	{
+		return;
+	}
+
+	U32 sourceRowSize = fWidth * GetPixelSizeInBytes();
+	fWidth -= 2 * x;
+	fHeight -= 2 * y;
+	U32 rowSize = fWidth * GetPixelSizeInBytes();
+	const U8 *source = fImageByteBufferPointer + (y * sourceRowSize) + (x * GetPixelSizeInBytes());
+	for (U32 row = 0; row < fHeight; row++)
+	{
+		memmove(fImageByteBufferPointer + (row * rowSize), source + (row * sourceRowSize), rowSize);
+	}
 }

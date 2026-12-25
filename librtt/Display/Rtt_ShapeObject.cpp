@@ -158,6 +158,12 @@ ShapeObject::Prepare( const Display& display )
 void
 ShapeObject::Draw( Renderer& renderer ) const
 {
+	Draw( renderer, fFillData );
+}
+
+void
+ShapeObject::Draw( Renderer& renderer, const RenderData& fillData ) const
+{
 	if ( ShouldDraw() )
 	{
 		Rtt_ASSERT( fPath );
@@ -168,7 +174,7 @@ ShapeObject::Draw( Renderer& renderer ) const
 
 		if ( fPath->IsFillVisible() )
 		{
-			fFillShader->Draw( renderer, fFillData );
+			fFillShader->Draw( renderer, fillData );
 		}
 
 		if ( fPath->IsStrokeVisible() )

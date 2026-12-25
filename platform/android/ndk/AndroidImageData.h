@@ -43,6 +43,7 @@ class AndroidImageData
 		bool CreateImageByteBuffer();
 		void DestroyImageByteBuffer();
 		U8* GetImageByteBuffer() const;
+		void Crop(U32 x, U32 y);
 
 	private:
 		Rtt_Allocator *fAllocatorPointer;
