@@ -2816,7 +2816,7 @@ public class CoronaActivity extends Activity {
 			java.io.File imageFile = builder.build();
 			if (imageFile == null) {
 				Log.v("Corona", "Failed to generate a unique file name for the camera shot.");
-				if (fCoronaRuntime != null && fCoronaRuntime.isRunning()) {
+				if (fCoronaRuntime != null && fCoronaRuntime.canQueueAnswers()) {
 					fCoronaRuntime.getTaskDispatcher().send(eventGenerator.generateEvent(""));
 				}
 				return;
@@ -2937,7 +2937,7 @@ public class CoronaActivity extends Activity {
 		// Do not continue if this device does not have a camera or the permission is not set.
 		// If this is the case, then send the Lua listener an empty string, which indicates that an error occurred.
 		if (!hasCamera || cameraPermissionState != PermissionState.GRANTED) {
-			if (fCoronaRuntime != null && fCoronaRuntime.isRunning()) {
+			if (fCoronaRuntime != null && fCoronaRuntime.canQueueAnswers()) {
 				fCoronaRuntime.getTaskDispatcher().send(eventGenerator.generateEvent(""));
 			}
 			return;

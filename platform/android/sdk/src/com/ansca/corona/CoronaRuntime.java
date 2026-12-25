@@ -64,7 +64,15 @@ public class CoronaRuntime {
 	}
 	
 	void reset(android.content.Context context) {
+		final com.ansca.corona.graphics.opengl.CoronaGLSurfaceView lastView = fGLView;
 		fGLView = new com.ansca.corona.graphics.opengl.CoronaGLSurfaceView(context, this, true, false, false);
+		// Only one OpenGL thread at a time may use the runtime.
+		fGLView.queueEvent(new Runnable() {
+			@Override
+			public void run() {
+				lastView.requestExitAndWait();
+			}
+		});
 		fController.setGLView(fGLView);
 		fViewManager.setGLView(fGLView);
 	}
@@ -179,6 +187,16 @@ public class CoronaRuntime {
 			return false;
 		}
 		return fController.isRunning();
+	}
+
+	/**
+	 * Also true from a return until the resume, when isRunning() is still false. What is sent then waits in the queue and reaches Lua
+	 * before a pause that has not begun, or after the resume. For single answers, not for a stream of samples: they would all arrive at once.
+	 * <p>
+	 * This is an internal method that can only be called by Corona.
+	 */
+	public boolean canQueueAnswers() {
+		return !fWasDisposed && fController.canQueueAnswers();
 	}
 	
 	/**

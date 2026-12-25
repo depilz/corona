@@ -595,12 +595,17 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
         if (LOG_ATTACH_DETACH) {
             Log.d(TAG, "onAttachedToWindow reattach =" + mDetached);
         }
-        if (mDetached && (mRenderer != null)) {
-            int renderMode = RENDERMODE_CONTINUOUSLY;
-            if (mGLThread != null) {
-                renderMode = mGLThread.getRenderMode();
-            }
+        if (mDetached && (mRenderer != null) && mGLThread.mShouldExit) {
+            int renderMode = mGLThread.getRenderMode();
+            final GLThread lastThread = mGLThread;
             mGLThread = new GLThread(mThisWeakRef);
+            // Only one of them at a time may use the runtime.
+            mGLThread.queueEvent(new Runnable() {
+                @Override
+                public void run() {
+                    lastThread.requestExitAndWait();
+                }
+            });
             if (renderMode != RENDERMODE_CONTINUOUSLY) {
                 mGLThread.setRenderMode(renderMode);
             }
@@ -619,10 +624,6 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
         if (LOG_ATTACH_DETACH) {
             Log.d(TAG, "onDetachedFromWindow");
         }
-        if (mGLThread != null) {
-            mGLThread.requestExitAndWait();
-        }
-
         mDetached = true;
         super.onDetachedFromWindow();
     }
@@ -1188,6 +1189,7 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
         private boolean recreateSurface() {
             // Destroy the last GL surface.
             destroySurfaceImp();
+            destroyOffscreenSurface();
             GLSurfaceView view = mGLSurfaceViewWeakRef.get();
             if ((view != null) && (mEglContext != null)) {
                 SurfaceHolder holder = view.getHolder();
@@ -1256,9 +1258,11 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
 
         private void destroySurfaceImp() {
             if (mEglSurface != null && mEglSurface != EGL10.EGL_NO_SURFACE) {
-                mEgl.eglMakeCurrent(mEglDisplay, EGL10.EGL_NO_SURFACE,
-                        EGL10.EGL_NO_SURFACE,
-                        EGL10.EGL_NO_CONTEXT);
+                if (!goOffscreen()) {
+                    mEgl.eglMakeCurrent(mEglDisplay, EGL10.EGL_NO_SURFACE,
+                            EGL10.EGL_NO_SURFACE,
+                            EGL10.EGL_NO_CONTEXT);
+                }
                 GLSurfaceView view = mGLSurfaceViewWeakRef.get();
                 if (view != null) {
                     view.mEGLWindowSurfaceFactory.destroySurface(mEgl, mEglDisplay, mEglSurface);
@@ -1267,10 +1271,55 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
             }
         }
 
+        /** Keeps the context current without the window: on a 1x1 pbuffer, or on a texture's 1x1 window where the configuration has no pbuffer. */
+        private boolean goOffscreen() {
+            if (mEglContext == null) {
+                return false;
+            }
+            if (mOffscreenSurface == null) {
+                int[] type = new int[1];
+                mEgl.eglGetConfigAttrib(mEglDisplay, mEglConfig, EGL10.EGL_SURFACE_TYPE, type);
+                if ((type[0] & EGL10.EGL_PBUFFER_BIT) != 0) {
+                    mOffscreenSurface = mEgl.eglCreatePbufferSurface(mEglDisplay, mEglConfig,
+                            new int[] { EGL10.EGL_WIDTH, 1, EGL10.EGL_HEIGHT, 1, EGL10.EGL_NONE });
+                }
+                if (mOffscreenSurface == null || mOffscreenSurface == EGL10.EGL_NO_SURFACE) {
+                    try {
+                        mOffscreenTexture = new android.graphics.SurfaceTexture(0);
+                        mOffscreenTexture.setDefaultBufferSize(1, 1);
+                        mOffscreenSurface = mEgl.eglCreateWindowSurface(mEglDisplay, mEglConfig, mOffscreenTexture, null);
+                    } catch (RuntimeException e) {
+                        Log.w("EglHelper", "No offscreen surface", e);
+                    }
+                }
+                if (mOffscreenSurface == null) {
+                    mOffscreenSurface = EGL10.EGL_NO_SURFACE;
+                }
+            }
+            return mOffscreenSurface != EGL10.EGL_NO_SURFACE &&
+                    mEgl.eglMakeCurrent(mEglDisplay, mOffscreenSurface, mOffscreenSurface, mEglContext);
+        }
+
+        private void destroyOffscreenSurface() {
+            if (mOffscreenSurface == null) {
+                return;
+            }
+            mEgl.eglMakeCurrent(mEglDisplay, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT);
+            if (mOffscreenSurface != EGL10.EGL_NO_SURFACE) {
+                mEgl.eglDestroySurface(mEglDisplay, mOffscreenSurface);
+            }
+            mOffscreenSurface = null;
+            if (mOffscreenTexture != null) {
+                mOffscreenTexture.release();
+                mOffscreenTexture = null;
+            }
+        }
+
         public void finish() {
             if (LOG_EGL) {
                 Log.w("EglHelper", "finish() tid=" + Thread.currentThread().getId());
             }
+            destroyOffscreenSurface();
             if (mEglContext != null) {
                 GLSurfaceView view = mGLSurfaceViewWeakRef.get();
                 if (view != null) {
@@ -1345,6 +1394,8 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
         EGL10 mEgl;
         EGLDisplay mEglDisplay;
         EGLSurface mEglSurface;
+        EGLSurface mOffscreenSurface;
+        android.graphics.SurfaceTexture mOffscreenTexture;
         EGLConfig mEglConfig;
         EGLContext mEglContext;
         private boolean mHasRetriedCreatingSurface = false;
@@ -1418,8 +1469,6 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                 boolean createGlInterface = false;
                 boolean lostEglContext = false;
                 boolean sizeChanged = false;
-                boolean wantRenderNotification = false;
-                boolean doRenderNotification = false;
                 boolean askedToReleaseEglContext = false;
                 int w = 0;
                 int h = 0;
@@ -1428,13 +1477,14 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                 while (true) {
                     synchronized (sGLThreadManager) {
                         while (true) {
-                            if (mShouldExit) {
-                                return;
-                            }
-
+                            // Queued work comes before the exit, so a pending pause always reaches the app.
                             if (! mEventQueue.isEmpty()) {
                                 event = mEventQueue.remove(0);
                                 break;
+                            }
+
+                            if (mShouldExit) {
+                                return;
                             }
 
                             // Update the pause state.
@@ -1467,34 +1517,11 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                             }
 
                             // Have we lost the SurfaceView surface?
-                            if ((! mHasSurface) && (! mWaitingForSurface)) {
+                            if ((! mHasSurface) && mHaveEglSurface) {
                                 if (LOG_SURFACE) {
                                     Log.i("GLThread", "noticed surfaceView surface lost tid=" + getId());
                                 }
-                                if (mHaveEglSurface) {
-                                    stopEglSurfaceLocked();
-                                }
-                                mWaitingForSurface = true;
-                                mSurfaceIsBad = false;
-                                sGLThreadManager.notifyAll();
-                            }
-
-                            // Have we acquired the surface view surface?
-                            if (mHasSurface && mWaitingForSurface) {
-                                if (LOG_SURFACE) {
-                                    Log.i("GLThread", "noticed surfaceView surface acquired tid=" + getId());
-                                }
-                                mWaitingForSurface = false;
-                                sGLThreadManager.notifyAll();
-                            }
-
-                            if (doRenderNotification) {
-                                if (LOG_SURFACE) {
-                                    Log.i("GLThread", "sending render notification tid=" + getId());
-                                }
-                                wantRenderNotification = false;
-                                doRenderNotification = false;
-                                mRenderComplete = true;
+                                stopEglSurfaceLocked();
                                 sGLThreadManager.notifyAll();
                             }
 
@@ -1503,9 +1530,7 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
 
                                 // If we don't have an EGL context, try to acquire one.
                                 if (! mHaveEglContext) {
-                                    if (askedToReleaseEglContext) {
-                                        askedToReleaseEglContext = false;
-                                    } else if (sGLThreadManager.tryAcquireEglContextLocked(this)) {
+                                    if (!askedToReleaseEglContext && sGLThreadManager.tryAcquireEglContextLocked(this)) {
                                         try {
                                             mEglHelper.start();
                                         } catch (RuntimeException t) {
@@ -1531,12 +1556,6 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                                         sizeChanged = true;
                                         w = mWidth;
                                         h = mHeight;
-                                        wantRenderNotification = true;
-                                        if (LOG_SURFACE) {
-                                            Log.i("GLThread",
-                                                    "noticing that we want render notification tid="
-                                                    + getId());
-                                        }
 
                                         // Destroy and recreate the EGL surface.
                                         createEglSurface = true;
@@ -1557,13 +1576,15 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                                     + " mPaused: " + mPaused
                                     + " mHasSurface: " + mHasSurface
                                     + " mSurfaceIsBad: " + mSurfaceIsBad
-                                    + " mWaitingForSurface: " + mWaitingForSurface
                                     + " mWidth: " + mWidth
                                     + " mHeight: " + mHeight
                                     + " mRequestRender: " + mRequestRender
                                     + " mRenderMode: " + mRenderMode);
                             }
-                            sGLThreadManager.wait();
+                            // A released context gives other threads one short turn. Nobody else may wake this thread after it.
+                            long turn = askedToReleaseEglContext ? 1 : 0;
+                            askedToReleaseEglContext = false;
+                            sGLThreadManager.wait(turn);
                         }
                     } // end of synchronized(sGLThreadManager)
 
@@ -1649,9 +1670,6 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                                         Log.i("Corona", "ERROR: Error in drawing our frame! Surface is bad!");
                                         break;
                                 }
-                                if (wantRenderNotification) {
-                                    doRenderNotification = true;
-                                }
                                 view.mNeedsSwap = false;
                             }
                         }
@@ -1713,13 +1731,6 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                 }
                 mHasSurface = true;
                 sGLThreadManager.notifyAll();
-                while((mWaitingForSurface) && (!mExited)) {
-                    try {
-                        sGLThreadManager.wait();
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    }
-                }
             }
         }
 
@@ -1730,13 +1741,15 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                 }
                 mHasSurface = false;
                 sGLThreadManager.notifyAll();
-                while((!mWaitingForSurface) && (!mExited)) {
+                // Wait only while the thread can still draw to it: a frame in progress.
+                while (mHaveEglSurface && (!mExited)) {
                     try {
                         sGLThreadManager.wait();
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
                 }
+                mSurfaceIsBad = false;
             }
         }
 
@@ -1747,16 +1760,6 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                 }
                 mRequestPaused = true;
                 sGLThreadManager.notifyAll();
-                while ((! mExited) && (! mPaused)) {
-                    if (LOG_PAUSE_RESUME) {
-                        Log.i("Main thread", "onPause waiting for mPaused.");
-                    }
-                    try {
-                        sGLThreadManager.wait();
-                    } catch (InterruptedException ex) {
-                        Thread.currentThread().interrupt();
-                    }
-                }
             }
         }
 
@@ -1767,17 +1770,16 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                 }
                 mRequestPaused = false;
                 mRequestRender = true;
-                mRenderComplete = false;
                 sGLThreadManager.notifyAll();
-                while ((! mExited) && mPaused && (!mRenderComplete)) {
-                    if (LOG_PAUSE_RESUME) {
-                        Log.i("Main thread", "onResume waiting for !mPaused.");
-                    }
-                    try {
-                        sGLThreadManager.wait();
-                    } catch (InterruptedException ex) {
-                        Thread.currentThread().interrupt();
-                    }
+            }
+        }
+
+        /** Gives up the window's EGL surface and keeps the context current without it. To be called on this thread. */
+        public void releaseWindowSurface() {
+            synchronized (sGLThreadManager) {
+                if (mHaveEglSurface && mEglHelper.goOffscreen()) {
+                    stopEglSurfaceLocked();
+                    sGLThreadManager.notifyAll();
                 }
             }
         }
@@ -1789,9 +1791,16 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                     mHeight = h;
                     mSizeChanged = true;
                     mRequestRender = true;
-                    mRenderComplete = false;
                     sGLThreadManager.notifyAll();
                 }
+            }
+        }
+
+        /** Ends the thread once the queued work is done. Does not wait. */
+        public void requestExit() {
+            synchronized(sGLThreadManager) {
+                mShouldExit = true;
+                sGLThreadManager.notifyAll();
             }
         }
 
@@ -1838,7 +1847,6 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
         private boolean mPaused;
         private boolean mHasSurface;
         private boolean mSurfaceIsBad;
-        private boolean mWaitingForSurface;
         private boolean mHaveEglContext;
         private boolean mHaveEglSurface;
         private boolean mShouldReleaseEglContext;
@@ -1846,7 +1854,6 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
         private int mHeight;
         private int mRenderMode;
         private boolean mRequestRender;
-        private boolean mRenderComplete;
         private ArrayList<Runnable> mEventQueue = new ArrayList<Runnable>();
         private boolean mSizeChanged = true;
 
@@ -2029,7 +2036,7 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
     private final WeakReference<GLSurfaceView> mThisWeakRef = new WeakReference<GLSurfaceView>(this);
     protected GLThread mGLThread;
     private Renderer mRenderer;
-    private boolean mDetached;
+    boolean mDetached;
     private EGLConfigChooser mEGLConfigChooser;
     private EGLContextFactory mEGLContextFactory;
     private EGLWindowSurfaceFactory mEGLWindowSurfaceFactory;
