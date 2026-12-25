@@ -910,7 +910,7 @@ NativeToJavaBridge::ResumeSound( uintptr_t id )
 bool
 NativeToJavaBridge::RenderText(
 	const char *text, const char *fontName, float fontSize, bool isBold,
-	int wrapWidth, int clipWidth, int clipHeight, const char *alignment, AndroidImageData &result, Rtt::Real &baselineOffset)
+	int wrapWidth, int clipWidth, int clipHeight, const char *alignment, AndroidImageData &result, Rtt::Real &baselineOffset, int &bleedX, int &bleedY)
 {
 	NativeTrace trace( "NativeToJavaBridge::RenderText" );
 
@@ -923,7 +923,7 @@ NativeToJavaBridge::RenderText(
 					"(Lcom/ansca/corona/CoronaRuntime;JLjava/lang/String;Ljava/lang/String;FZIIILjava/lang/String;[F)Z");
 		if (methodId)
 		{
-			jfloatArray outBaselineOffset = bridge.getEnv()->NewFloatArray(1);
+			jfloatArray outBaselineOffset = bridge.getEnv()->NewFloatArray(3);
 			jstringParam textJ( bridge.getEnv(), text );
 			jstringParam fontNameJ( bridge.getEnv(), fontName );
 			jstringParam alignmentJ( bridge.getEnv(), alignment );
@@ -939,7 +939,12 @@ NativeToJavaBridge::RenderText(
 			jfloat* offsetArrJ = bridge.getEnv()->GetFloatArrayElements(outBaselineOffset, NULL);
 			if(offsetArrJ != NULL)
 			{
-				baselineOffset = *offsetArrJ;
+				baselineOffset = offsetArrJ[0];
+				if (wasRendered)
+				{
+					bleedX = (int)offsetArrJ[1];
+					bleedY = (int)offsetArrJ[2];
+				}
 			}
 			bridge.getEnv()->ReleaseFloatArrayElements( outBaselineOffset, offsetArrJ, 0 );
 			bridge.getEnv()->DeleteLocalRef( outBaselineOffset );

@@ -1488,8 +1488,12 @@ public class NativeToJavaBridge {
 			return false;
 		}
 
-		if ( outBaseOffset != null && outBaseOffset.length == 1 ) {
+		if ( outBaseOffset != null && outBaseOffset.length > 0 ) {
 			outBaseOffset[0] = textRenderer.getBaselineOffset();
+		}
+		if ( outBaseOffset != null && outBaseOffset.length == 3 ) {
+			outBaseOffset[1] = textRenderer.getBleedX();
+			outBaseOffset[2] = textRenderer.getBleedY();
 		}
 		// Copy the Java bitmap's pixels to the native C/C++ bitmap object.
 		boolean convertToGrayscale = true;
