@@ -27,17 +27,20 @@ namespace Rtt
 // ----------------------------------------------------------------------------
 
 LuaResource::LuaResource( const ResourceHandle< lua_State >& handle, int index )
+:	LuaResource( handle, handle.Dereference(), index )
+{
+}
+
+LuaResource::LuaResource( const ResourceHandle< lua_State >& handle, lua_State *callerL, int index )
 :	fHandle( handle ),
 	fRef( LUA_NOREF )
 {
-	lua_State *L = handle.Dereference();
+	Rtt_ASSERT( callerL );
 
-	Rtt_ASSERT( L );
-
-	if ( L && LUA_NOREF != index )
+	if ( callerL && LUA_NOREF != index )
 	{
-		lua_pushvalue( L, index ); Rtt_ASSERT( ! lua_isnil( L, -1 ) );
-		fRef = luaL_ref( L, LUA_REGISTRYINDEX );
+		lua_pushvalue( callerL, index ); Rtt_ASSERT( ! lua_isnil( callerL, -1 ) );
+		fRef = luaL_ref( callerL, LUA_REGISTRYINDEX );
 	}
 }
 

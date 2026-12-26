@@ -83,7 +83,7 @@ show( lua_State *L )
             if ( Lua::IsListener( L, nextArg, CompletionEvent::kName ) )
             {
                 // This will be freed by simulator->SelectOpenFilename() when the callback is complete
-                resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), nextArg ) );
+                resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), L, nextArg ) );
                 
                 simulator->SelectOpenFilename( directory, fileExtn, resource );
             }
@@ -121,7 +121,7 @@ show( lua_State *L )
             if ( Lua::IsListener( L, nextArg, CompletionEvent::kName ) )
             {
                 // This will be freed by simulator->SelectSaveFilename() when the callback is complete
-                resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), nextArg ) );
+                resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), L, nextArg ) );
                 
                 simulator->SelectSaveFilename( newFilename, directory, fileExtn, resource );
             }
@@ -206,7 +206,7 @@ setWindowCloseListener( lua_State *L )
         LuaResource *resource = NULL;
         
         // This will be freed by simulator->SelectSaveFilename() when the callback is complete
-        resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), 1 ) );
+        resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), L, 1 ) );
         
         simulator->SetWindowCloseListener( resource );
     }
@@ -441,7 +441,7 @@ setWindowResizeListener( lua_State *L )
         LuaResource *resource = NULL;
         
         // This will be freed by simulator->SelectSaveFilename() when the callback is complete
-        resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), 1 ) );
+        resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), L, 1 ) );
         
         simulator->SetWindowResizeListener( resource );
     }
@@ -553,7 +553,7 @@ openColorPanel( lua_State *L )
             luaL_error( L, "ERROR: simulator.openColorPanel(color, listener) requires a color table as argument #1" );
         }
 
-        resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), 2 ) );
+        resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), L, 2 ) );
 
         simulator->OpenColorPanel(r, g, b, a, resource);
     }

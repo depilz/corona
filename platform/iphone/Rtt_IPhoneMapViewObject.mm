@@ -400,7 +400,7 @@ IPhoneMapViewObject::requestLocation( lua_State *L )
 	
 	// Result callback.
 	LuaResource *resource = Rtt_NEW( LuaContext::GetAllocator( L ),
-										LuaResource( LuaContext::GetContext( L )->LuaState(),
+										LuaResource( LuaContext::GetContext( L )->LuaState(), L,
 														3 /*!< Callback index. */ ) );
 
 	// Input location.
@@ -575,7 +575,7 @@ IPhoneMapViewObject::addMarker( lua_State *L )
 		if (Lua::IsListener( L, -1, "mapMarker" ))
 		{
 			resource = Rtt_NEW( LuaContext::GetAllocator( L ),
-										LuaResource( LuaContext::GetContext( L )->LuaState(), -1 ) );
+										LuaResource( LuaContext::GetContext( L )->LuaState(), L, -1 ) );
 		}
 		lua_pop( L, 1 );
 
@@ -756,7 +756,7 @@ IPhoneMapViewObject::nearestAddress( lua_State *L )
 	
 	// Result callback.
 	LuaResource *resource = Rtt_NEW( LuaContext::GetAllocator( L ),
-										LuaResource( LuaContext::GetContext( L )->LuaState(),
+										LuaResource( LuaContext::GetContext( L )->LuaState(), L,
 														4 /*!< Callback index. */ ) );
 
 	// Input location.

@@ -33,6 +33,8 @@ class LuaResource
 	public:
 		// index is the location on the Lua stack of the element you want to hold onto
 		LuaResource( const ResourceHandle< lua_State >& handle, int index );
+		// index is on callerL's stack (a coroutine when called from one); handle is still the state the resource is used from
+		LuaResource( const ResourceHandle< lua_State >& handle, lua_State *callerL, int index );
 		~LuaResource();
 
 	public:
