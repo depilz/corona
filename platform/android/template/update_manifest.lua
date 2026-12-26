@@ -88,6 +88,7 @@ local intentFilters = {}
 local usesExpansionFile = false
 local largeHeap = false
 local isGame = false
+local appCategory
 local supportsFoldables = false
 local installLocation = "auto"
 local targetedAppStore = "none"
@@ -477,6 +478,17 @@ if "table" == type(buildSettings) then
 			isGame = buildSettings.android.isGame
 		end
 
+		-- Fetch the app category. Android's packager fails the build on a value it does not know.
+		local category = buildSettings.android.appCategory
+		if category ~= nil then
+			local known = { accessibility = true, audio = true, game = true, image = true, maps = true, news = true, productivity = true, social = true, video = true }
+			if known[category] then
+				appCategory = category
+			else
+				print("WARNING: android.appCategory '" .. tostring(category) .. "' is not an Android app category, so it is ignored.")
+			end
+		end
+
 		-- Fetch the "supportsFoldables" flag. It links Jetpack WindowManager (androidx.window) into the app,
 		-- which backs the Lua "fold" event and system.getInfo("foldState").
 		if type(buildSettings.android.supportsFoldables) == "boolean" then
@@ -750,6 +762,10 @@ manifestKeys.USER_LARGE_HEAP = stringBuffer
 stringBuffer = ""
 if isGame == true then
 	stringBuffer = 'android:isGame="true"'
+	appCategory = appCategory or "game"
+end
+if appCategory then
+	stringBuffer = stringBuffer .. ' android:appCategory="' .. appCategory .. '"'
 end
 manifestKeys.USER_IS_GAME = stringBuffer
 
