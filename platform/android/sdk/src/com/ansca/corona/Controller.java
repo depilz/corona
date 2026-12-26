@@ -1176,21 +1176,21 @@ public class Controller {
 							}
 						}
 
-						if (myRuntime != null && myRuntime.canQueueAnswers()) {
-							myRuntime.getTaskDispatcher().send(new com.ansca.corona.events.AlertTask(buttonIndex, false));
-						}
 						synchronized (Controller.this) {
 							myAlertDialog = null;
+						}
+						if (myRuntime != null && myRuntime.canQueueAnswers()) {
+							myRuntime.getTaskDispatcher().send(new com.ansca.corona.events.AlertTask(buttonIndex, false));
 						}
 					}
 				};
 				android.content.DialogInterface.OnCancelListener cancelListener = new android.content.DialogInterface.OnCancelListener() {
 					public void onCancel(android.content.DialogInterface dialog) {
-						if (myRuntime != null && myRuntime.canQueueAnswers()) {
-							myRuntime.getTaskDispatcher().send(new com.ansca.corona.events.AlertTask(-1, true));
-						}
 						synchronized (Controller.this) {
 							myAlertDialog = null;
+						}
+						if (myRuntime != null && myRuntime.canQueueAnswers()) {
+							myRuntime.getTaskDispatcher().send(new com.ansca.corona.events.AlertTask(-1, true));
 						}
 					}
 				};
@@ -1241,7 +1241,8 @@ public class Controller {
 		myHandler.post(new Runnable() {
 			@Override
 			public void run() {
-				theDialog.cancel();
+				// Dismiss, not cancel: a cancel would also send an answer from the cancel listener.
+				theDialog.dismiss();
 				if (myRuntime != null && myRuntime.canQueueAnswers()) {
 					myRuntime.getTaskDispatcher().send(new com.ansca.corona.events.AlertTask(buttonIndex, true));
 				}

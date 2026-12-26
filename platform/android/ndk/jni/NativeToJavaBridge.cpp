@@ -1242,11 +1242,13 @@ NativeToJavaBridge::CancelNativeAlert( int which )
 void
 NativeToJavaBridge::AlertCallback( int which , bool cancelled)
 {
-	if ( fAlertCallbackResource != NULL ) {
-		Rtt::LuaLibNative::AlertComplete( *fAlertCallbackResource, which, cancelled );
-
-		Rtt_DELETE( fAlertCallbackResource );
+	// Clear the member before calling: the listener may show another alert, which stores its own resource here.
+	Rtt::LuaResource *resource = fAlertCallbackResource;
+	if ( resource != NULL ) {
 		fAlertCallbackResource = NULL;
+		Rtt::LuaLibNative::AlertComplete( *resource, which, cancelled );
+
+		Rtt_DELETE( resource );
 	}
 }
 
