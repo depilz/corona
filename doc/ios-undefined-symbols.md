@@ -43,7 +43,9 @@ In a native project the plugin keeps the flag only for the SDK whose package ask
 
 ## What does not change
 
-- An app without native plugins is already linked without the flag.
+- A Corona Simulator build of an app without native plugins is already linked without the flag.
+  A native project's xcconfig carries the flag for both SDKs whether or not the app uses plugins,
+  and setting the key to false removes it there too.
 - tvOS is never linked with the flag.
 - A build template that predates this setting ignores the key and links as before.
 - A plugin that relied on the flag without asking for it now fails the link, and the linker names the missing symbol.
