@@ -2807,7 +2807,7 @@ DisplayLibrary::colorSample( lua_State *L )
 
     // Result callback.
     LuaResource *resource = Rtt_NEW( LuaContext::GetAllocator( L ),
-                                        LuaResource( LuaContext::GetContext( L )->LuaState(),
+                                        LuaResource( LuaContext::GetContext( L )->LuaState(), L,
                                                         3 /*!< Callback index. */ ) );
     RGBA color;
     color.Clear();

@@ -46,7 +46,7 @@ login( lua_State *L )
 		{
 			resource = Rtt_NEW(
 				& platform.GetAllocator(),
-				LuaResource( runtime->VMContext().LuaState(), 2 ) );
+				LuaResource( runtime->VMContext().LuaState(), L, 2 ) );
 		}
 
 		const char **permissions = NULL;

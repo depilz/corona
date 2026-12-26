@@ -1176,21 +1176,28 @@ public class Controller {
 							}
 						}
 
+						synchronized (Controller.this) {
+							// The first to clear the dialog answers. A second tap, or a tap after cancelNativeAlert(), finds it cleared.
+							if (myAlertDialog != arg0) {
+								return;
+							}
+							myAlertDialog = null;
+						}
 						if (myRuntime != null && myRuntime.canQueueAnswers()) {
 							myRuntime.getTaskDispatcher().send(new com.ansca.corona.events.AlertTask(buttonIndex, false));
-						}
-						synchronized (Controller.this) {
-							myAlertDialog = null;
 						}
 					}
 				};
 				android.content.DialogInterface.OnCancelListener cancelListener = new android.content.DialogInterface.OnCancelListener() {
 					public void onCancel(android.content.DialogInterface dialog) {
+						synchronized (Controller.this) {
+							if (myAlertDialog != dialog) {
+								return;
+							}
+							myAlertDialog = null;
+						}
 						if (myRuntime != null && myRuntime.canQueueAnswers()) {
 							myRuntime.getTaskDispatcher().send(new com.ansca.corona.events.AlertTask(-1, true));
-						}
-						synchronized (Controller.this) {
-							myAlertDialog = null;
 						}
 					}
 				};
@@ -1241,7 +1248,8 @@ public class Controller {
 		myHandler.post(new Runnable() {
 			@Override
 			public void run() {
-				theDialog.cancel();
+				// Dismiss, not cancel: a cancel would also send an answer from the cancel listener.
+				theDialog.dismiss();
 				if (myRuntime != null && myRuntime.canQueueAnswers()) {
 					myRuntime.getTaskDispatcher().send(new com.ansca.corona.events.AlertTask(buttonIndex, true));
 				}

@@ -104,7 +104,7 @@ showAlert( lua_State *L )
 		LuaResource *resource = NULL;
 		if ( callbackIndex > 0 )
 		{
-			resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), callbackIndex ) );
+			resource = Rtt_NEW( & platform.GetAllocator(), LuaResource( LuaContext::GetContext( L )->LuaState(), L, callbackIndex ) );
 		}
 
 		NativeAlertRef *p = (NativeAlertRef*)lua_newuserdata( L, sizeof( NativeAlertRef ) );
@@ -223,7 +223,7 @@ showWebPopup( lua_State *L )
 			{
 				LuaResource *resource = Rtt_NEW(
 					& platform.GetAllocator(), 
-					LuaResource( runtime->VMContext().LuaState(), -1 ) );
+					LuaResource( runtime->VMContext().LuaState(), L, -1 ) );
 				popup->SetCallback( resource );
 			}
 			else

@@ -1,0 +1,16 @@
+coroutine.a=1
+coroutine.b=0
+coroutine.calls=1
+coroutine.g=0
+coroutine.name=colorSample
+coroutine.r=1
+coroutine.x=160
+coroutine.y=240
+main.a=1
+main.b=0
+main.calls=1
+main.g=0
+main.name=colorSample
+main.r=1
+main.x=160
+main.y=240
