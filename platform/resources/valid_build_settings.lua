@@ -119,6 +119,7 @@ settings =
 		onDemandResources = { },
 		iCloud = true,
 		skipPNGCrush = true,
+		allowUndefinedSymbols = true,
 		xcassets = "",
 		entitlements = { },
 		plist =  -- most of these keys are probably valid for tvos too.

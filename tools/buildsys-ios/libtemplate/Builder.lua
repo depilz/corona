@@ -74,11 +74,33 @@ function M:checkSwift( options, pluginManifest )
 	end
 end
 
+local UNDEFINED_FLAG = '-Xlinker -undefined -Xlinker dynamic_lookup'
+
+-- iphone.allowUndefinedSymbols = false links without UNDEFINED_FLAG, so a symbol that no library provides fails the
+-- link. A plugin that needs the flag asks for it with allowUndefinedSymbols = true and puts it back for the whole app.
+function M:checkUndefinedSymbols( options, pluginManifest )
+	local iphone = options.settings and options.settings.iphone or {}
+	if iphone.allowUndefinedSymbols ~= false then return end
+	for i=1, #pluginManifest do
+		if pluginManifest[i].allowUndefinedSymbols == true then
+			print( "Undefined symbols stay allowed, a plugin asks for it: " .. pluginManifest[i].path )
+			return
+		end
+	end
+	-- a copy: the defaults are never edited in place
+	local flags = {}
+	for _,flag in ipairs( options.flags or self.defaults.options.flags ) do
+		if flag ~= UNDEFINED_FLAG then table.insert( flags, flag ) end
+	end
+	options.flags = flags
+end
+
 function M:analyzePlugins( options )
 	local pluginManifest = self:findPlugins( options )
 	self:updateOptionsWithPluginManifest( options, pluginManifest )
 	self:copyBundles( options, pluginManifest )
 	self:checkSwift( options, pluginManifest )
+	self:checkUndefinedSymbols( options, pluginManifest )
 end
 
 -- Returns a manifest (array of plugin metadata)
