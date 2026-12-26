@@ -1,0 +1,7 @@
+coroutine.action=cancelled
+coroutine.alert=userdata
+coroutine.calls=1
+coroutine.name=completion
+main.action=cancelled
+main.calls=1
+main.name=completion
