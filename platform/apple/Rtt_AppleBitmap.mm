@@ -1036,15 +1036,18 @@ AppleTextBitmap::UpdateBleed() const
 
 	const size_t stride = w + 2 * mx;
 	const size_t rows = h + ( fIsCutAtHeight ? my : 2 * my );
-	size_t x = mx;
-	while ( x > 0
+	// A redraw keeps the size of the first drawing, which the text object and its texture use
+	const bool isRedraw = fBleedX || fBleedY;
+	// The ink can differ in a redraw: a Mac draws it at the scale of the sharpest screen, which can change
+	size_t x = isRedraw ? fBleedX : mx;
+	while ( ! isRedraw && x > 0
 			&& ! HasInk( bits + mx - x, 2, rows, stride )
 			&& ! HasInk( bits + mx + w + x - 2, 2, rows, stride ) )
 	{
 		x -= 2;
 	}
-	size_t y = my;
-	while ( y > 0
+	size_t y = isRedraw ? fBleedY : my;
+	while ( ! isRedraw && y > 0
 			&& ! HasInk( bits + ( my - y ) * stride, stride, 2, stride )
 			&& ( fIsCutAtHeight || ! HasInk( bits + ( my + h + y - 2 ) * stride, stride, 2, stride ) ) )
 	{
