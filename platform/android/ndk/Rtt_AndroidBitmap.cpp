@@ -259,6 +259,10 @@ AndroidTextBitmap::GetBits( Rtt_Allocator * context ) const
 	const void * bits = Super::GetBits( context );
 	if (NULL == bits)
 	{
+		// A redraw keeps the size of the first drawing, which the text object and its texture use
+		const U32 width = Width();
+		const U32 height = Height();
+		const bool isRedraw = width > 0;
 		bool wasRendered = fNativeToJavaBridge->RenderText(
 				fText.GetString(), fFont.Name(), fFont.Size(), fFont.IsBold(),
 				fWrapWidth, fClipWidth, fClipHeight, fAlignment.GetString(), fImageData, fBaselineOffset, fBleedX, fBleedY );
@@ -272,9 +276,18 @@ AndroidTextBitmap::GetBits( Rtt_Allocator * context ) const
 				&& IsEmpty( bytes + stride - sideSize, sideSize, Height(), stride );
 			const bool isEmptyY = IsEmpty( bytes, stride, fBleedY, stride )
 				&& IsEmpty( bytes + ( Height() - fBleedY ) * stride, stride, fBleedY, stride );
-			fImageData.Crop( isEmptyX ? fBleedX : 0, isEmptyY ? fBleedY : 0 );
-			fBleedX = isEmptyX ? 0 : fBleedX;
-			fBleedY = isEmptyY ? 0 : fBleedY;
+			// The ink can differ in a redraw: the user can switch high-contrast text, which draws further out than the letters
+			const bool shouldCropX = isRedraw ? Width() > width : isEmptyX;
+			const bool shouldCropY = isRedraw ? Height() > height : isEmptyY;
+			fImageData.Crop( shouldCropX ? fBleedX : 0, shouldCropY ? fBleedY : 0 );
+			fBleedX = shouldCropX ? 0 : fBleedX;
+			fBleedY = shouldCropY ? 0 : fBleedY;
+		}
+		else if ( isRedraw )
+		{
+			// A failed copy can already have changed the size
+			fImageData.SetWidth( width );
+			fImageData.SetHeight( height );
 		}
 		bits = Super::GetBits( context );
 	}
