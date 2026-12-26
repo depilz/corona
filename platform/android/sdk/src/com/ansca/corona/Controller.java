@@ -1177,6 +1177,10 @@ public class Controller {
 						}
 
 						synchronized (Controller.this) {
+							// The first to clear the dialog answers. A second tap, or a tap after cancelNativeAlert(), finds it cleared.
+							if (myAlertDialog != arg0) {
+								return;
+							}
 							myAlertDialog = null;
 						}
 						if (myRuntime != null && myRuntime.canQueueAnswers()) {
@@ -1187,6 +1191,9 @@ public class Controller {
 				android.content.DialogInterface.OnCancelListener cancelListener = new android.content.DialogInterface.OnCancelListener() {
 					public void onCancel(android.content.DialogInterface dialog) {
 						synchronized (Controller.this) {
+							if (myAlertDialog != dialog) {
+								return;
+							}
 							myAlertDialog = null;
 						}
 						if (myRuntime != null && myRuntime.canQueueAnswers()) {
