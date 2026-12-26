@@ -1,12 +1,15 @@
--- iOS link flag cases for the template link (tools/buildsys-ios/libtemplate) and the build.settings check,
--- run by run.sh on the engine's own Lua 5.1.
--- Usage: lua cases.lua <libtemplate folder> <platform/resources folder> <scratch folder holding lua>
+-- iOS link flag cases for the template link (tools/buildsys-ios/libtemplate), the xcconfig of native projects
+-- (tools/CoronaBuilder/BuilderPluginDownloader.lua) and the build.settings check, run by run.sh on the
+-- engine's own Lua 5.1.
+-- Usage: HOME=<private folder> lua cases.lua <libtemplate folder> <platform/resources folder>
+--        <scratch folder holding lua> <tools/CoronaBuilder folder>
 --
 -- Every shell call of the Builder is stubbed: Xcode answers with made-up paths and the link commands are
 -- recorded, not run. Commands are only compared with commands of the same tree, never with recorded text,
--- so a change to the default flags or frameworks does not break the cases.
+-- so a change to the default flags or frameworks does not break the cases. The same goes for the native
+-- xcconfig, whose plugin download is stubbed.
 
-local libtemplate, resources, work = arg[1], arg[2], arg[3]
+local libtemplate, resources, work, coronaBuilder = arg[1], arg[2], arg[3], arg[4]
 package.path = libtemplate .. "/?.lua;" .. resources .. "/?.lua;" .. package.path
 
 local FLAG = "-Xlinker -undefined -Xlinker dynamic_lookup"
@@ -173,6 +176,106 @@ for _, sdk in ipairs({ "iphoneos", "iphonesimulator" }) do
     test(sdk .. ": a plugin's ask other than true is not an ask", function()
         local plugins = { ["plugin.plain"] = PLAIN, ["plugin.asks"] = ASKS_AS_TEXT }
         withoutFlag(command(link(sdk, iphone(nil), plugins)), command(link(sdk, iphone(false), plugins)), "ask given as text")
+    end)
+end
+
+-- Native projects: the plugin download writes one made-up plugin per SDK, whose metadata is asks[platform]
+-- (the platform folder is "iphone" for the device and "iphone-sim" for the Simulator), or PLAIN.
+local asks = {}
+package.loaded.builder = { download = function() end, fetch = function() end }
+package.loaded.CoronaBuilderPluginCollector = {
+    collect = function(params)
+        local src = work .. "/native-src/" .. params.pluginPlatform
+        write(src .. "/metadata.lua", "return { plugin = " .. (asks[params.pluginPlatform] or PLAIN) .. " }\n")
+        local dst = params.destinationDirectory .. "plugin.sample"
+        sh("mkdir -p " .. q(dst) .. " && /usr/bin/tar -czf " .. q(dst .. "/data.tgz") .. " -C " .. q(src) .. " metadata.lua")
+    end,
+}
+dofile(coronaBuilder .. "/BuilderPluginDownloader.lua")
+local NATIVE_PLUGINS = os.getenv("HOME") .. "/Library/Application Support/Corona/Native Plugins/"
+
+-- The xcconfig and the printed log of a native project with the given settings table text and plugin asks.
+local natives = 0
+local function native(settingsText, pluginAsks, forceLoad)
+    natives = natives + 1
+    local dir = work .. "/native" .. natives
+    write(dir .. "/build.settings", "settings = " .. settingsText .. "\n")
+    asks = pluginAsks or {}
+    local lines = {}
+    local realPrint = print
+    print = function(...)
+        local parts = {}
+        for i = 1, select("#", ...) do parts[i] = tostring(select(i, ...)) end
+        lines[#lines + 1] = table.concat(parts, "\t")
+    end
+    local ok, rc = pcall(DownloadPluginsMain, { "download", "ios", dir .. "/build.settings", dir .. "/out.xcconfig", forceLoad }, nil, "2100", "9999")
+    print = realPrint
+    local log = replacePlain(table.concat(lines, "\n"), NATIVE_PLUGINS, "PLUGINS/")
+    check(ok and (rc or 0) == 0, "the xcconfig run failed: " .. tostring(rc) .. "\n" .. log)
+    local f = io.open(dir .. "/out.xcconfig", "rb")
+    local text = f and f:read("*all") or ""
+    if f then f:close() end
+    return text, log
+end
+
+-- The xcconfig text minus the flag on the lines of one SDK, which must carry it exactly once.
+local function strip(text, sdk)
+    local prefix = "OTHER_LDFLAGS[sdk=" .. sdk .. "*] ="
+    local out, found = {}, 0
+    for line in text:gmatch("[^\n]*\n?") do
+        if line:sub(1, #prefix) == prefix and line:find(" " .. FLAG, 1, true) then
+            found = found + 1
+            line = replacePlain(line, " " .. FLAG, "")
+        end
+        out[#out + 1] = line
+    end
+    check(found == 1, "today's xcconfig carries the flag " .. found .. " times for " .. sdk .. ":\n" .. text)
+    return table.concat(out)
+end
+
+local function nativeSettings(section, key)
+    return "{ " .. section .. " = { allowUndefinedSymbols = " .. key .. " }, plugins = { ['plugin.sample'] = { publisherId = 'com.example' } } }"
+end
+
+local NATIVE_ASKED = "Undefined symbols stay allowed, a plugin asks for it: PLUGINS/"
+
+for _, forceLoad in ipairs({ false, "--force-load" }) do
+    local mode = "native" .. (forceLoad and " " .. forceLoad or "")
+    local function today(pluginAsks) return native(nativeSettings("iphone", "nil"), pluginAsks, forceLoad) end
+
+    test(mode .. ": key absent, no iphone table, true, a string or a number give today's xcconfig", function()
+        local base = today()
+        strip(strip(base, "iphoneos"), "iphonesimulator")
+        same(base, native("{ plugins = { ['plugin.sample'] = { publisherId = 'com.example' } } }", nil, forceLoad), "no iphone table")
+        for _, key in ipairs({ "true", "'false'", "0" }) do
+            same(base, native(nativeSettings("iphone", key), nil, forceLoad), "allowUndefinedSymbols = " .. key)
+        end
+    end)
+
+    test(mode .. ": false takes away exactly the flag for device and Simulator, also under settings.ios", function()
+        local expected = strip(strip(today(), "iphoneos"), "iphonesimulator")
+        local off, log = native(nativeSettings("iphone", "false"), nil, forceLoad)
+        same(expected, off, "allowUndefinedSymbols = false")
+        check(not log:find("a plugin asks", 1, true), "logged a plugin's ask with none asking")
+        local viaIos = "{ ios = { allowUndefinedSymbols = false }, iphone = { allowUndefinedSymbols = true }, "
+            .. "plugins = { ['plugin.sample'] = { publisherId = 'com.example' } } }"
+        same(expected, native(viaIos, nil, forceLoad), "settings.ios with false over settings.iphone with true")
+    end)
+
+    test(mode .. ": a plugin that asks keeps the flag for its SDK only and is named", function()
+        for platform, other in pairs({ iphone = "iphonesimulator", ["iphone-sim"] = "iphoneos" }) do
+            local pluginAsks = { [platform] = ASKS }
+            local text, log = native(nativeSettings("iphone", "false"), pluginAsks, forceLoad)
+            same(strip(today(pluginAsks), other), text, "false with a plugin that asks in " .. platform)
+            check(log:find(NATIVE_ASKED .. platform .. "/com.example_plugin.sample", 1, true),
+                "the log does not name the plugin that asks in " .. platform .. ":\n" .. log)
+        end
+    end)
+
+    test(mode .. ": a plugin's ask other than true is not an ask", function()
+        local pluginAsks = { iphone = ASKS_AS_TEXT, ["iphone-sim"] = ASKS_AS_TEXT }
+        local expected = strip(strip(today(pluginAsks), "iphoneos"), "iphonesimulator")
+        same(expected, native(nativeSettings("iphone", "false"), pluginAsks, forceLoad), "ask given as text")
     end)
 end
 

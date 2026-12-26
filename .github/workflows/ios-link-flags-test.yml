@@ -1,13 +1,14 @@
 name: iOS link flags
 
-# Runs the iOS template link cases on the engine's own Lua 5.1, with every shell call stubbed, whenever
-# the link scripts, the build.settings check, the JSON modules they load, the Lua or LuaFileSystem
-# sources, or the cases change.
+# Runs the iOS link cases of the template and of native projects on the engine's own Lua 5.1, with every
+# shell call stubbed, whenever the link scripts, the build.settings check, the JSON modules they load, the
+# Lua or LuaFileSystem sources, or the cases change.
 
 on:
   pull_request:
     paths:
       - "tools/buildsys-ios/libtemplate/**"
+      - "tools/CoronaBuilder/BuilderPluginDownloader.lua"
       - "platform/resources/valid_build_settings.lua"
       - "platform/resources/ValidateSettings.lua"
       - "platform/resources/json.lua"

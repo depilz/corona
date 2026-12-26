@@ -1,8 +1,9 @@
 #!/bin/sh
 # Builds the engine's own Lua 5.1 and LuaFileSystem from external/ with cc, then runs the iOS link flag
-# cases against tools/buildsys-ios/libtemplate and platform/resources/valid_build_settings.lua. The cases
-# stub every shell call, so no Xcode is needed. Everything it builds or writes goes into a temporary
-# folder that is removed at the end.
+# cases against tools/buildsys-ios/libtemplate, tools/CoronaBuilder/BuilderPluginDownloader.lua and
+# platform/resources/valid_build_settings.lua. The cases stub every shell call and plugin download, so no
+# Xcode or network is needed. Everything it builds or writes, the plugin folder of a private HOME included,
+# goes into a temporary folder that is removed at the end.
 #
 # Usage: .github/ios-link-flags-test/run.sh   (from anywhere; needs cc)
 
@@ -40,6 +41,7 @@ cc -O1 -w -DLUA_USE_POSIX -DLUA_USE_DLOPEN -I"$lua_src" $sources -o "$work/lua" 
 # shellcheck disable=SC2086
 cc -O1 -w $module_flags -I"$lua_src" "$lfs_src" -o "$work/lfs.so"
 
+mkdir -p "$work/home/Library"
 cd "$work"
-LUA_CPATH="$work/?.so" "$work/lua" "$root/.github/ios-link-flags-test/cases.lua" \
-	"$root/tools/buildsys-ios/libtemplate" "$root/platform/resources" "$work"
+HOME="$work/home" LUA_CPATH="$work/?.so" "$work/lua" "$root/.github/ios-link-flags-test/cases.lua" \
+	"$root/tools/buildsys-ios/libtemplate" "$root/platform/resources" "$work" "$root/tools/CoronaBuilder"
