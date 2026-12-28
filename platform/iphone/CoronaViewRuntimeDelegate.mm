@@ -45,9 +45,6 @@ CoronaViewRuntimeDelegate::DidInitLuaLibraries( const Runtime& sender ) const
 {
 	lua_State *L = sender.VMContext().L();
 	Corona::IOSLoader::Register( L, GetPluginContext() );
-	
-	//Add verification library
-	//Lua::InsertPackageLoader( L, & (Corona::DependencyLoader::CCDataLoader), -1 );
 }
 
 bool

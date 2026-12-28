@@ -98,8 +98,6 @@ SET( LUA_SOURCES
 	"${CORONA_ROOT}/platform/resources/json.lua"
 	"${CORONA_ROOT}/platform/resources/dkjson.lua"
 	"${CORONA_ROOT}/platform/resources/runtime.lua"
-	"${CORONA_ROOT}/platform/resources/loader_ccdata.lua"
-	"${CORONA_ROOT}/platform/resources/loader_callback.lua"
 	"${CORONA_ROOT}/platform/resources/launchpad.lua"
 	"${CORONA_ROOT}/subrepos/easing/easing.lua"
 	"${CORONA_ROOT}/subrepos/composer/composer.lua" 
@@ -336,8 +334,6 @@ SET( SOLAR2D_SOURCES
 		${Lua2CppOutputDir}/easing.cpp
 		${Lua2CppOutputDir}/json.cpp
 		${Lua2CppOutputDir}/dkjson.cpp
-		${Lua2CppOutputDir}/loader_ccdata.cpp
-		${Lua2CppOutputDir}/loader_callback.cpp
 		${Lua2CppOutputDir}/launchpad.cpp
 		${Lua2CppOutputDir}/composer.cpp
 		${Lua2CppOutputDir}/composer_scene.cpp

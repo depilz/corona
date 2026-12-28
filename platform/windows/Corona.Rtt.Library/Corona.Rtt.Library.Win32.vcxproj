@@ -310,7 +310,6 @@
     <ClCompile Include="..\..\..\plugins\shared\CoronaLuaLibrary.cpp" />
     <ClCompile Include="..\..\..\plugins\shared\CoronaLuaLibraryMetadata.cpp" />
     <ClCompile Include="..\..\shared\Rtt_DependencyLoader.cpp" />
-    <ClCompile Include="..\..\shared\Rtt_DependencyUtilsWin.cpp" />
     <ClCompile Include="..\..\shared\Rtt_NativeWindowMode.cpp" />
     <ClCompile Include="..\..\shared\Rtt_ProjectSettings.cpp" />
     <ClCompile Include="..\..\shared\Rtt_ReadOnlyProjectSettings.cpp" />
@@ -630,7 +629,6 @@
     <ClInclude Include="..\..\..\plugins\shared\CoronaLuaLibrary.h" />
     <ClInclude Include="..\..\..\plugins\shared\CoronaLuaLibraryMetadata.h" />
     <ClInclude Include="..\..\shared\Rtt_DependencyLoader.h" />
-    <ClInclude Include="..\..\shared\Rtt_DependencyUtils.h" />
     <ClInclude Include="..\..\shared\Rtt_NativeWindowMode.h" />
     <ClInclude Include="..\..\shared\Rtt_ProjectSettings.h" />
     <ClInclude Include="..\..\shared\Rtt_ReadOnlyProjectSettings.h" />
@@ -791,8 +789,6 @@
     <LuaToCpp Include="..\..\resources\dkjson.lua" />
     <LuaToCpp Include="..\..\resources\init.lua" />
     <LuaToCpp Include="..\..\resources\json.lua" />
-    <LuaToCpp Include="..\..\resources\loader_callback.lua" />
-    <LuaToCpp Include="..\..\resources\loader_ccdata.lua" />
     <LuaToCpp Include="..\..\resources\runtime.lua" />
     <LuaToCpp Include="..\..\resources\launchpad.lua" />
   </ItemGroup>

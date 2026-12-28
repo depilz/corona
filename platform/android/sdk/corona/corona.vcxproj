@@ -486,7 +486,6 @@
     <ClCompile Include="..\..\..\..\librtt\Rtt_Runtime.cpp" />
     <ClCompile Include="..\..\..\..\plugins\shared\CoronaLuaLibraryMetadata.cpp" />
     <ClCompile Include="..\..\..\shared\Rtt_DependencyLoader.cpp" />
-    <ClCompile Include="..\..\..\shared\Rtt_DependencyUtilsAndroid.cpp" />
     <ClCompile Include="..\..\ndk\AndroidBaseImageDecoder.cpp" />
     <ClCompile Include="..\..\ndk\AndroidBaseNativeImageDecoder.cpp" />
     <ClCompile Include="..\..\ndk\AndroidBinaryReader.cpp" />
@@ -606,8 +605,6 @@
     <ClCompile Include="..\..\ndk\generated\kernel_generator_stripes_gl.cpp" />
     <ClCompile Include="..\..\ndk\generated\kernel_generator_sunbeams_gl.cpp" />
     <ClCompile Include="..\..\ndk\generated\launchpad.cpp" />
-    <ClCompile Include="..\..\ndk\generated\loader_callback.cpp" />
-    <ClCompile Include="..\..\ndk\generated\loader_ccdata.cpp" />
     <ClCompile Include="..\..\ndk\generated\ltn12.cpp" />
     <ClCompile Include="..\..\ndk\generated\mbox.cpp" />
     <ClCompile Include="..\..\ndk\generated\mime_generated.cpp" />
@@ -995,7 +992,6 @@
     <ClInclude Include="..\..\..\..\librtt\Rtt_SurfaceInfo.h" />
     <ClInclude Include="..\..\..\..\librtt\Rtt_TesselatorStream.h" />
     <ClInclude Include="..\..\..\..\librtt\Rtt_Transform.h" />
-    <ClInclude Include="..\..\..\..\librtt\Rtt_WorkFlowConstants.h" />
     <ClInclude Include="..\..\..\..\plugins\shared\CoronaLuaLibraryMetadata.h" />
     <ClInclude Include="..\..\..\..\plugins\shared\CoronaLuaLibraryShared.h" />
     <ClInclude Include="..\..\..\shared\Rtt_DependencyLoader.h" />

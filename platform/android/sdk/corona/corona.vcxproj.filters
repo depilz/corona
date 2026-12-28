@@ -310,12 +310,6 @@
     <ClCompile Include="..\..\ndk\generated\launchpad.cpp">
       <Filter>generated</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\ndk\generated\loader_callback.cpp">
-      <Filter>generated</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\ndk\generated\loader_ccdata.cpp">
-      <Filter>generated</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\ndk\generated\ltn12.cpp">
       <Filter>generated</Filter>
     </ClCompile>
@@ -1100,9 +1094,6 @@
       <Filter>plugins-shared</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\shared\Rtt_DependencyLoader.cpp">
-      <Filter>plugins-shared</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\..\shared\Rtt_DependencyUtilsAndroid.cpp">
       <Filter>plugins-shared</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\external\lpng1256\pngerror.c">
@@ -2633,9 +2624,6 @@
       <Filter>rtt</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\librtt\Rtt_Transform.h">
-      <Filter>rtt</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\..\..\librtt\Rtt_WorkFlowConstants.h">
       <Filter>rtt</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\librtt\Rtt_Runtime.h">

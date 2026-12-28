@@ -27,11 +27,7 @@ namespace Corona
 class DependencyLoader
 {
 	public:
-		static int CCDataLoader( lua_State *L );
 		static bool CCDependencyCheck( const Rtt::Runtime& sender );
-		
-	private:
-		static const char *GetK();
 };
 
 // ----------------------------------------------------------------------------

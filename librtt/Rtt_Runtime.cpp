@@ -182,7 +182,6 @@ Runtime::Runtime(const MPlatform& platform, MCallback* viewCallback)
 	fDownloadablePluginsRef(LUA_NOREF),
 	fDownloadablePluginsCount(0),
 	fDelegate(NULL),
-	fShowingTrialMessages(false),
 #ifdef Rtt_AUTHORING_SIMULATOR
 	m_fAsyncListener(nullptr),
 	m_fAsyncResultStr(nullptr),
@@ -568,10 +567,6 @@ pushShellArgs( lua_State* L )
 			overlay->InitProxy( L );
 			overlay->GetProxy()->PushTable( L );
 			lua_setfield( L, -2, "overlay" ); // params.overlay
-		
-			bool showTrialMessage = runtime->IsShowingTrialMessage();
-			lua_pushboolean(L, showTrialMessage);
-			lua_setfield(L, -2, "showMessage");
 		}
 		
 
@@ -1741,18 +1736,6 @@ Runtime::SetSuspendOverrideProperty( U32 mask, bool value )
 {
 	const U32 p = fSuspendOverrideProperties;
 	fSuspendOverrideProperties = ( value ? p | mask : p & ~mask );
-}
-
-void
-Runtime::SetShowingTrialMessage( bool showMsg ) const
-{
-	fShowingTrialMessages = showMsg;
-}
-
-bool
-Runtime::IsShowingTrialMessage()
-{
-	return fShowingTrialMessages;
 }
 
 PlatformExitCallback*

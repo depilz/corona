@@ -873,9 +873,6 @@
     <ClCompile Include="..\..\..\external\hmac\sha2.c">
       <Filter>external\hmac</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\shared\Rtt_DependencyUtilsWin.cpp">
-      <Filter>platform\shared</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\plugins\licensing\shared\CoronaLicensingLibrary.cpp">
       <Filter>plugins\licensing\shared</Filter>
     </ClCompile>
@@ -966,9 +963,6 @@
       <Filter>external\smoothpolygon</Filter>
     </ClInclude>
     <ClInclude Include="..\..\shared\Rtt_DependencyLoader.h">
-      <Filter>platform\shared</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\shared\Rtt_DependencyUtils.h">
       <Filter>platform\shared</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\librtt\Rtt_PlatformNotifier.h">
@@ -1909,13 +1903,7 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <LuaToCpp Include="..\..\resources\loader_callback.lua">
-      <Filter>platform\resources</Filter>
-    </LuaToCpp>
     <LuaToCpp Include="..\..\resources\CoronaBuilderPluginCollector.lua">
-      <Filter>platform\resources</Filter>
-    </LuaToCpp>
-    <LuaToCpp Include="..\..\resources\loader_ccdata.lua">
       <Filter>platform\resources</Filter>
     </LuaToCpp>
     <LuaToCpp Include="..\..\resources\runtime.lua">
