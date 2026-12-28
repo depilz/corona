@@ -53,6 +53,9 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 	private int fHeaderMetatableRef = CoronaLua.REFNIL;
 	private int fCallMethodRef = CoronaLua.REFNIL;
 
+	// Created with the first runtime, so it reads the process defaults before other code can replace them.
+	private final TransportGate fGate = TransportGate.INSTANCE;
+
 	private static final String HEADER_METATABLE =
 		"local type, pairs, lower = type, pairs, string.lower\n" +
 		"return { __index = function(headers, name)\n" +
@@ -1441,7 +1444,7 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 
 	}
 
-	private static String originOf( URL url )
+	static String originOf( URL url )
 	{
 		int port = url.getPort() != -1 ? url.getPort() : url.getDefaultPort();
 		return url.getProtocol().toLowerCase(Locale.US) + "://" + url.getHost().toLowerCase(Locale.US) + ":" + port;
@@ -1464,13 +1467,13 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 		return null;
 	}
 
-	private static String lastHeaderValue( Map<String, List<String>> headers, String name )
+	static String lastHeaderValue( Map<String, List<String>> headers, String name )
 	{
 		List<String> values = headerValues( headers, name );
 		return ( null == values || values.isEmpty() ) ? null : values.get( values.size() - 1 );
 	}
 
-	private static long contentLength( Map<String, List<String>> headers )
+	static long contentLength( Map<String, List<String>> headers )
 	{
 		try
 		{
@@ -1911,10 +1914,18 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 			return new Hop( url, method, headers, null, body );
 		}
 
-		// Sets up the exchange of a hop; it is sent later.
+		// Sets up the exchange of a hop through the client the gate picks; it is sent later.
 		private HttpExchange exchangeFor( Hop hop ) throws IOException
 		{
-			HttpExchange exchange = new HttpExchange.UrlConnectionExchange( hop.url, hop.method, hop.headersToSend(), hop.body, this.requestParameters.timeout * 1000 );
+			Map<String, List<String>> headers = hop.headersToSend();
+			int timeoutMs = this.requestParameters.timeout * 1000;
+			HttpExchange exchange = new HttpExchange.UrlConnectionExchange( hop.url, hop.method, headers, hop.body, timeoutMs );
+			String closedBy = fGate.closedBy( hop.url, headers, this.requestParameters.bHandleRedirects );
+			if ( null == closedBy )
+			{
+				exchange = new HttpEngineTransport( hop.url, hop.method, headers, hop.body, timeoutMs, exchange );
+			}
+			this.requestState.setDebugValue( "gate", ( null == closedBy ) ? "open" : closedBy );
 			this.currentExchange = exchange;
 			if ( this.requestState.isRequestCancelled.get() )
 			{
