@@ -1,0 +1,13 @@
+-- Pack this app as com.example.networktest: run.sh drives that package.
+settings =
+{
+	orientation = { default = "portrait", supported = { "portrait" } },
+	android =
+	{
+		usesPermissions =
+		{
+			"android.permission.INTERNET",
+			"android.permission.ACCESS_NETWORK_STATE",
+		},
+	},
+}
