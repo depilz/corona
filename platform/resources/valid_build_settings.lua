@@ -97,6 +97,7 @@ settings =
 	build = {
 		custom = "",
 		neverStripDebugInfo = true,
+		relativeChunkNames = true,
 	},
 
 	corona_sdk_simulator_path = "", -- used by Corona Editor

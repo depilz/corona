@@ -108,6 +108,7 @@ AppPackagerParams::AppPackagerParams( const char* appName,
 	fTargetVersion( targetVersion ),
 	fTargetDevice( targetDevice ),
 	fIsStripDebug( true ),
+	fRelativeChunkNames( false ),
 	fDeviceBuildData( NULL ),
 	fIncludeBuildSettings( false )
 ,   fLiveBuild( false )
@@ -258,7 +259,8 @@ PlatformAppPackager::PlatformAppPackager( const MPlatformServices& services,
 	fCustomBuildId( & fServices.Platform().GetAllocator() ),
 	fGlobalCustomBuildId( & fServices.Platform().GetAllocator() ),
 	fAppSettingsCustomBuildId( & fServices.Platform().GetAllocator() ),
-    fNeverStripDebugInfo( false )
+    fNeverStripDebugInfo( false ),
+	fRelativeChunkNames( false )
 {
 	fCustomBuildId.Set( "" );
 	fGlobalCustomBuildId.Set( "" );
@@ -622,7 +624,14 @@ CompileScriptsInDirectory( lua_State *L, AppPackagerParams& params, const char *
 						
 						// Compile the file.
 						const char *sources = srcPath;
+#if defined(Rtt_WIN_ENV) && ( _MSC_VER >= 1800 ) && !defined(Rtt_LINUX_ENV)
+						// The Windows "lua.dll" exports no named compile, so these builds keep absolute names.
 						int status = Rtt_LuaCompile( L, 1, & sources, dstPath, params.IsStripDebug() );
+#else
+						// With "relativeChunkNames", the chunk is named by its path from the project folder (baseDir).
+						const char *chunkName = params.IsRelativeChunkNames() ? srcPath + kBaseDirLen + strlen( LUA_DIRSEP ) : NULL;
+						int status = Rtt_LuaCompileNamed( L, 1, & sources, dstPath, params.IsStripDebug(), chunkName );
+#endif
 						result = Rtt_VERIFY( 0 == status ) ? true : false;
 						if ( ! result )
 						{
@@ -891,6 +900,7 @@ PlatformAppPackager::CompileScripts( AppPackagerParams * params, const char* tmp
 
         params->SetStripDebug(false);
     }
+	params->SetRelativeChunkNames( fRelativeChunkNames );
     
 	bool result = CompileScriptsInDirectory( fVM, * params, dstDir, baseDir );
 #endif
@@ -1532,6 +1542,13 @@ PlatformAppPackager::ReadBuildSettings( const char * srcDir )
 				if ( lua_isboolean( L, -1 ) )
 				{
 					fNeverStripDebugInfo = lua_toboolean( L, 1 ) ? true : false;
+				}
+				lua_pop( L, 1 );
+
+				lua_getfield( L, -1, "relativeChunkNames" );
+				if ( lua_isboolean( L, -1 ) )
+				{
+					fRelativeChunkNames = lua_toboolean( L, -1 ) ? true : false;
 				}
 				lua_pop( L, 1 );
 			}
