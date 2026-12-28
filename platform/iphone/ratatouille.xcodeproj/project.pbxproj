@@ -38,9 +38,7 @@
 
 /* Begin PBXBuildFile section */
 		070F390C18CE1FD600BC2BEE /* Rtt_DependencyLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 070F390818CE1FD600BC2BEE /* Rtt_DependencyLoader.cpp */; };
-		070F390F18CE1FD600BC2BEE /* Rtt_DependencyUtilsApple.mm in Sources */ = {isa = PBXBuildFile; fileRef = 070F390B18CE1FD600BC2BEE /* Rtt_DependencyUtilsApple.mm */; };
 		070F391018CE208700BC2BEE /* Rtt_DependencyLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 070F390818CE1FD600BC2BEE /* Rtt_DependencyLoader.cpp */; };
-		070F391118CE209B00BC2BEE /* Rtt_DependencyUtilsApple.mm in Sources */ = {isa = PBXBuildFile; fileRef = 070F390B18CE1FD600BC2BEE /* Rtt_DependencyUtilsApple.mm */; };
 		0720731917CD2CC2004720D2 /* Rtt_IPhoneTimer.mm in Sources */ = {isa = PBXBuildFile; fileRef = 0720731117CD2C93004720D2 /* Rtt_IPhoneTimer.mm */; };
 		0748724918C1C469004FB786 /* NSData+Base64.h in Headers */ = {isa = PBXBuildFile; fileRef = 0748724718C1C469004FB786 /* NSData+Base64.h */; };
 		0748724A18C1C469004FB786 /* NSData+Base64.m in Sources */ = {isa = PBXBuildFile; fileRef = 0748724818C1C469004FB786 /* NSData+Base64.m */; };
@@ -332,7 +330,6 @@
 		F576AD1E2A99C5A000B85312 /* CoronaViewPluginContext.mm in Sources */ = {isa = PBXBuildFile; fileRef = A40D2F5C1887699100B4A354 /* CoronaViewPluginContext.mm */; };
 		F576AD1F2A99C5A000B85312 /* Rtt_IPhoneDevice.mm in Sources */ = {isa = PBXBuildFile; fileRef = A46936C6169DED9200723568 /* Rtt_IPhoneDevice.mm */; };
 		F576AD202A99C5A000B85312 /* AutoLinkModules.m in Sources */ = {isa = PBXBuildFile; fileRef = F5FD0AE02373933C0066F6A6 /* AutoLinkModules.m */; };
-		F576AD212A99C5A000B85312 /* Rtt_DependencyUtilsApple.mm in Sources */ = {isa = PBXBuildFile; fileRef = 070F390B18CE1FD600BC2BEE /* Rtt_DependencyUtilsApple.mm */; };
 		F576AD222A99C5A000B85312 /* Rtt_DependencyLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 070F390818CE1FD600BC2BEE /* Rtt_DependencyLoader.cpp */; };
 		F576AD252A99C5A000B85312 /* libalmixer.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A44D435D164B1D5200CFE7B3 /* libalmixer.a */; };
 		F576AD262A99C5A000B85312 /* libbox2d.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A44D435B164B1D5200CFE7B3 /* libbox2d.a */; };
@@ -437,7 +434,6 @@
 		F5C36C3524FAB49F00775C6E /* Rtt_IPhonePlatformBase.mm in Sources */ = {isa = PBXBuildFile; fileRef = A482FAE9183D7F460005831B /* Rtt_IPhonePlatformBase.mm */; };
 		F5C36C3624FAB49F00775C6E /* Rtt_IPhoneGLVideoTexture.mm in Sources */ = {isa = PBXBuildFile; fileRef = A4D0AF6517D1848A000C432B /* Rtt_IPhoneGLVideoTexture.mm */; };
 		F5C36C3724FAB49F00775C6E /* Rtt_AppleTextAlignment.mm in Sources */ = {isa = PBXBuildFile; fileRef = 078DA955176FD1EE00A5193E /* Rtt_AppleTextAlignment.mm */; };
-		F5C36C3824FAB49F00775C6E /* Rtt_DependencyUtilsApple.mm in Sources */ = {isa = PBXBuildFile; fileRef = 070F390B18CE1FD600BC2BEE /* Rtt_DependencyUtilsApple.mm */; };
 		F5C36C3924FAB49F00775C6E /* CoronaLuaObjCHelper.mm in Sources */ = {isa = PBXBuildFile; fileRef = F5A7520D1BFA3D3400CCDB94 /* CoronaLuaObjCHelper.mm */; };
 		F5C36C3A24FAB49F00775C6E /* Rtt_DependencyLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 070F390818CE1FD600BC2BEE /* Rtt_DependencyLoader.cpp */; };
 		F5C36C3D24FAB49F00775C6E /* libalmixer.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A44D435D164B1D5200CFE7B3 /* libalmixer.a */; };
@@ -1482,8 +1478,6 @@
 		00F2E31312B2E3C8000C2022 /* libbox2d.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libbox2d.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		070F390818CE1FD600BC2BEE /* Rtt_DependencyLoader.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Rtt_DependencyLoader.cpp; path = ../shared/Rtt_DependencyLoader.cpp; sourceTree = "<group>"; };
 		070F390918CE1FD600BC2BEE /* Rtt_DependencyLoader.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_DependencyLoader.h; path = ../shared/Rtt_DependencyLoader.h; sourceTree = "<group>"; };
-		070F390A18CE1FD600BC2BEE /* Rtt_DependencyUtils.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_DependencyUtils.h; path = ../shared/Rtt_DependencyUtils.h; sourceTree = "<group>"; };
-		070F390B18CE1FD600BC2BEE /* Rtt_DependencyUtilsApple.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = Rtt_DependencyUtilsApple.mm; path = ../shared/Rtt_DependencyUtilsApple.mm; sourceTree = "<group>"; };
 		0720731017CD2C93004720D2 /* Rtt_IPhoneTimer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_IPhoneTimer.h; path = platform/iphone/Rtt_IPhoneTimer.h; sourceTree = "<group>"; };
 		0720731117CD2C93004720D2 /* Rtt_IPhoneTimer.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = Rtt_IPhoneTimer.mm; path = platform/iphone/Rtt_IPhoneTimer.mm; sourceTree = "<group>"; };
 		0748724718C1C469004FB786 /* NSData+Base64.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = "NSData+Base64.h"; path = "../../../plugins/ios/NSData+Base64.h"; sourceTree = "<group>"; };
@@ -1573,7 +1567,6 @@
 		A46936EC169DED9300723568 /* Rtt_IPhoneWebViewObject.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = Rtt_IPhoneWebViewObject.mm; path = platform/iphone/Rtt_IPhoneWebViewObject.mm; sourceTree = "<group>"; };
 		A4693764169DF23D00723568 /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A4698817169E225600EAA645 /* Rtt_IPhoneTemplate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = Rtt_IPhoneTemplate.h; path = libtemplate/Rtt_IPhoneTemplate.h; sourceTree = "<group>"; };
-		A469881A169E23A000EAA645 /* Rtt_IPhoneTemplate-Trial.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = "Rtt_IPhoneTemplate-Trial.mm"; path = "libtemplate/Rtt_IPhoneTemplate-Trial.mm"; sourceTree = "<group>"; };
 		A469881B169E23B200EAA645 /* Rtt_IPhoneTemplate-Sub.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = "Rtt_IPhoneTemplate-Sub.mm"; path = "libtemplate/Rtt_IPhoneTemplate-Sub.mm"; sourceTree = "<group>"; };
 		A4698837169E642E00EAA645 /* main.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = main.mm; path = libtemplate/main.mm; sourceTree = "<group>"; };
 		A47098D5169E9F2400D31091 /* libplayer.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libplayer.a; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1892,8 +1885,6 @@
 				A4728FE61AE7F77B00BC088D /* CoronaLuaObjC+NSObject.m */,
 				070F390818CE1FD600BC2BEE /* Rtt_DependencyLoader.cpp */,
 				070F390918CE1FD600BC2BEE /* Rtt_DependencyLoader.h */,
-				070F390A18CE1FD600BC2BEE /* Rtt_DependencyUtils.h */,
-				070F390B18CE1FD600BC2BEE /* Rtt_DependencyUtilsApple.mm */,
 				07BB15CC17614EBE00F55D34 /* Rtt_AppleTextAlignment.h */,
 				078DA955176FD1EE00A5193E /* Rtt_AppleTextAlignment.mm */,
 				000DCD2712B073A000042A5E /* Rtt_AppleAudioPlayer.cpp */,
@@ -2193,7 +2184,6 @@
 				A4698817169E225600EAA645 /* Rtt_IPhoneTemplate.h */,
 				A41AC4DA184DE09400313BF9 /* Rtt_IPhoneTemplate-CoronaCards.mm */,
 				A469881B169E23B200EAA645 /* Rtt_IPhoneTemplate-Sub.mm */,
-				A469881A169E23A000EAA645 /* Rtt_IPhoneTemplate-Trial.mm */,
 			);
 			name = libtemplate;
 			sourceTree = "<group>";
@@ -4210,7 +4200,6 @@
 				A40D2F6818876D5200B4A354 /* CoronaViewPluginContext.mm in Sources */,
 				A48E9C01183F57B400F67CB3 /* Rtt_IPhoneDevice.mm in Sources */,
 				F522FE8824338E1500E64744 /* AutoLinkModules.m in Sources */,
-				070F391118CE209B00BC2BEE /* Rtt_DependencyUtilsApple.mm in Sources */,
 				070F391018CE208700BC2BEE /* Rtt_DependencyLoader.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -4281,7 +4270,6 @@
 				A482FAEB183D7F460005831B /* Rtt_IPhonePlatformBase.mm in Sources */,
 				A4D0AF6717D1848B000C432B /* Rtt_IPhoneGLVideoTexture.mm in Sources */,
 				078DA95B176FD45500A5193E /* Rtt_AppleTextAlignment.mm in Sources */,
-				070F390F18CE1FD600BC2BEE /* Rtt_DependencyUtilsApple.mm in Sources */,
 				F5A7520F1BFA3D3400CCDB94 /* CoronaLuaObjCHelper.mm in Sources */,
 				070F390C18CE1FD600BC2BEE /* Rtt_DependencyLoader.cpp in Sources */,
 			);
@@ -4387,7 +4375,6 @@
 				F576AD1E2A99C5A000B85312 /* CoronaViewPluginContext.mm in Sources */,
 				F576AD1F2A99C5A000B85312 /* Rtt_IPhoneDevice.mm in Sources */,
 				F576AD202A99C5A000B85312 /* AutoLinkModules.m in Sources */,
-				F576AD212A99C5A000B85312 /* Rtt_DependencyUtilsApple.mm in Sources */,
 				F576AD222A99C5A000B85312 /* Rtt_DependencyLoader.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -4469,7 +4456,6 @@
 				F5C36C3524FAB49F00775C6E /* Rtt_IPhonePlatformBase.mm in Sources */,
 				F5C36C3624FAB49F00775C6E /* Rtt_IPhoneGLVideoTexture.mm in Sources */,
 				F5C36C3724FAB49F00775C6E /* Rtt_AppleTextAlignment.mm in Sources */,
-				F5C36C3824FAB49F00775C6E /* Rtt_DependencyUtilsApple.mm in Sources */,
 				F5C36C3924FAB49F00775C6E /* CoronaLuaObjCHelper.mm in Sources */,
 				F5C36C3A24FAB49F00775C6E /* Rtt_DependencyLoader.cpp in Sources */,
 			);

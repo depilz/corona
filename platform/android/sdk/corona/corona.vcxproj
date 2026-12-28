@@ -416,7 +416,6 @@
     <ClCompile Include="..\..\..\..\librtt\Renderer\Rtt_VideoTexture.cpp" />
     <ClCompile Include="..\..\..\..\librtt\Rtt_Archive.cpp" />
     <ClCompile Include="..\..\..\..\librtt\Rtt_CachedPath.cpp" />
-    <ClCompile Include="..\..\..\..\librtt\Rtt_CKWorkflow.cpp" />
     <ClCompile Include="..\..\..\..\librtt\Rtt_DeviceOrientation.cpp" />
     <ClCompile Include="..\..\..\..\librtt\Rtt_DisplayObjectExtensions.cpp" />
     <ClCompile Include="..\..\..\..\librtt\Rtt_EllipsePath.cpp" />
@@ -487,7 +486,6 @@
     <ClCompile Include="..\..\..\..\librtt\Rtt_Runtime.cpp" />
     <ClCompile Include="..\..\..\..\plugins\shared\CoronaLuaLibraryMetadata.cpp" />
     <ClCompile Include="..\..\..\shared\Rtt_DependencyLoader.cpp" />
-    <ClCompile Include="..\..\..\shared\Rtt_DependencyUtilsAndroid.cpp" />
     <ClCompile Include="..\..\ndk\AndroidBaseImageDecoder.cpp" />
     <ClCompile Include="..\..\ndk\AndroidBaseNativeImageDecoder.cpp" />
     <ClCompile Include="..\..\ndk\AndroidBinaryReader.cpp" />
@@ -607,8 +605,6 @@
     <ClCompile Include="..\..\ndk\generated\kernel_generator_stripes_gl.cpp" />
     <ClCompile Include="..\..\ndk\generated\kernel_generator_sunbeams_gl.cpp" />
     <ClCompile Include="..\..\ndk\generated\launchpad.cpp" />
-    <ClCompile Include="..\..\ndk\generated\loader_callback.cpp" />
-    <ClCompile Include="..\..\ndk\generated\loader_ccdata.cpp" />
     <ClCompile Include="..\..\ndk\generated\ltn12.cpp" />
     <ClCompile Include="..\..\ndk\generated\mbox.cpp" />
     <ClCompile Include="..\..\ndk\generated\mime_generated.cpp" />
@@ -894,8 +890,6 @@
     <ClInclude Include="..\..\..\..\librtt\Rtt_Archive.h" />
     <ClInclude Include="..\..\..\..\librtt\Rtt_CachedPath.h" />
     <ClInclude Include="..\..\..\..\librtt\Rtt_Callback.h" />
-    <ClInclude Include="..\..\..\..\librtt\Rtt_CKWorkflow.h" />
-    <ClInclude Include="..\..\..\..\librtt\Rtt_CKWorkFlowConstants.h" />
     <ClInclude Include="..\..\..\..\librtt\Rtt_DeviceOrientation.h" />
     <ClInclude Include="..\..\..\..\librtt\Rtt_DisplayObjectExtensions.h" />
     <ClInclude Include="..\..\..\..\librtt\Rtt_EllipsePath.h" />
@@ -998,7 +992,6 @@
     <ClInclude Include="..\..\..\..\librtt\Rtt_SurfaceInfo.h" />
     <ClInclude Include="..\..\..\..\librtt\Rtt_TesselatorStream.h" />
     <ClInclude Include="..\..\..\..\librtt\Rtt_Transform.h" />
-    <ClInclude Include="..\..\..\..\librtt\Rtt_WorkFlowConstants.h" />
     <ClInclude Include="..\..\..\..\plugins\shared\CoronaLuaLibraryMetadata.h" />
     <ClInclude Include="..\..\..\..\plugins\shared\CoronaLuaLibraryShared.h" />
     <ClInclude Include="..\..\..\shared\Rtt_DependencyLoader.h" />

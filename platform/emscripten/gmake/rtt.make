@@ -402,8 +402,6 @@ OBJECTS := \
 	$(OBJDIR)/dkjson.o \
 	$(OBJDIR)/CoronaLibrary-lua.o \
 	$(OBJDIR)/launchpad.o \
-	$(OBJDIR)/loader_callback.o \
-	$(OBJDIR)/loader_ccdata.o \
 
 RESOURCES := \
 
@@ -1784,14 +1782,6 @@ $(OBJDIR)/CoronaLibrary-lua.o: ../lua/CoronaLibrary.cpp
 	$(SILENT) $(CXX) $(ALL_CXXFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
 $(OBJDIR)/launchpad.o: ../lua/launchpad.cpp
-	@echo $(notdir $<)
-	$(SILENT) $(CXX) $(ALL_CXXFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
-
-$(OBJDIR)/loader_callback.o: ../lua/loader_callback.cpp
-	@echo $(notdir $<)
-	$(SILENT) $(CXX) $(ALL_CXXFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
-
-$(OBJDIR)/loader_ccdata.o: ../lua/loader_ccdata.cpp
 	@echo $(notdir $<)
 	$(SILENT) $(CXX) $(ALL_CXXFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 

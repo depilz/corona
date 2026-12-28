@@ -44,8 +44,6 @@ SET( LUA_SOURCES
 	"${CORONA_ROOT}/platform/resources/json.lua"
 	"${CORONA_ROOT}/platform/resources/dkjson.lua"
 	"${CORONA_ROOT}/platform/resources/runtime.lua"
-	"${CORONA_ROOT}/platform/resources/loader_ccdata.lua"
-	"${CORONA_ROOT}/platform/resources/loader_callback.lua"
 	"${CORONA_ROOT}/platform/resources/launchpad.lua"
 	"${CORONA_ROOT}/subrepos/easing/easing.lua"
 	"${CORONA_ROOT}/subrepos/composer/composer.lua"
@@ -258,8 +256,6 @@ add_library( corona SHARED
 		${Lua2CppOutputDir}/easing.cpp
 		${Lua2CppOutputDir}/json.cpp
 		${Lua2CppOutputDir}/dkjson.cpp
-		${Lua2CppOutputDir}/loader_ccdata.cpp
-		${Lua2CppOutputDir}/loader_callback.cpp
 		${Lua2CppOutputDir}/launchpad.cpp
 		${Lua2CppOutputDir}/composer.cpp
 		${Lua2CppOutputDir}/composer_scene.cpp
@@ -448,7 +444,6 @@ add_library( corona SHARED
 		${CORONA_ROOT}/librtt/Input/Rtt_ReadOnlyInputDeviceCollection.cpp
 		${CORONA_ROOT}/librtt/b2GLESDebugDraw.cpp
 		${CORONA_ROOT}/librtt/Rtt_Archive.cpp
-		${CORONA_ROOT}/librtt/Rtt_CKWorkflow.cpp
 		${CORONA_ROOT}/librtt/Rtt_DeviceOrientation.cpp
 		${CORONA_ROOT}/librtt/Rtt_DisplayObjectExtensions.cpp
 		${CORONA_ROOT}/librtt/Rtt_Event.cpp
@@ -645,7 +640,6 @@ add_library( corona SHARED
 		${CORONA_ROOT}/plugins/shared/CoronaLuaLibraryMetadata.cpp
 
 		${CORONA_ROOT}/platform/shared/Rtt_DependencyLoader.cpp
-		${CORONA_ROOT}/platform/shared/Rtt_DependencyUtilsAndroid.cpp
 
 		${CORONA_ROOT}/external/lpng1256/png.c
 		${CORONA_ROOT}/external/lpng1256/pngerror.c

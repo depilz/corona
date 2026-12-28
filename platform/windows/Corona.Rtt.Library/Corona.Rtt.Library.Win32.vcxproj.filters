@@ -171,9 +171,6 @@
     <ClCompile Include="..\..\..\librtt\Rtt_CachedPath.cpp">
       <Filter>librtt</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\librtt\Rtt_CKWorkflow.cpp">
-      <Filter>librtt</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\librtt\Rtt_DeviceOrientation.cpp">
       <Filter>librtt</Filter>
     </ClCompile>
@@ -876,9 +873,6 @@
     <ClCompile Include="..\..\..\external\hmac\sha2.c">
       <Filter>external\hmac</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\shared\Rtt_DependencyUtilsWin.cpp">
-      <Filter>platform\shared</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\plugins\licensing\shared\CoronaLicensingLibrary.cpp">
       <Filter>plugins\licensing\shared</Filter>
     </ClCompile>
@@ -971,9 +965,6 @@
     <ClInclude Include="..\..\shared\Rtt_DependencyLoader.h">
       <Filter>platform\shared</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\shared\Rtt_DependencyUtils.h">
-      <Filter>platform\shared</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\..\librtt\Rtt_PlatformNotifier.h">
       <Filter>librtt</Filter>
     </ClInclude>
@@ -990,12 +981,6 @@
       <Filter>librtt</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\librtt\Rtt_Callback.h">
-      <Filter>librtt</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\..\librtt\Rtt_CKWorkflow.h">
-      <Filter>librtt</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\..\librtt\Rtt_CKWorkFlowConstants.h">
       <Filter>librtt</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\librtt\Rtt_DeviceOrientation.h">
@@ -1918,13 +1903,7 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <LuaToCpp Include="..\..\resources\loader_callback.lua">
-      <Filter>platform\resources</Filter>
-    </LuaToCpp>
     <LuaToCpp Include="..\..\resources\CoronaBuilderPluginCollector.lua">
-      <Filter>platform\resources</Filter>
-    </LuaToCpp>
-    <LuaToCpp Include="..\..\resources\loader_ccdata.lua">
       <Filter>platform\resources</Filter>
     </LuaToCpp>
     <LuaToCpp Include="..\..\resources\runtime.lua">

@@ -266,7 +266,6 @@ options.sdkType = "iphoneos" -- default (see keys in options.archSlices for othe
 -- AddressBook.framework
 -- AddressBookUI.framework
 -- Accounts.framework
--- Social.framework
 -- iAds.framework
 -- 
 options.frameworks = {
@@ -299,8 +298,7 @@ options.frameworksOptional = {
 	'GameController',
 	'AssetsLibrary',
 	'Photos',
-	'Foundation', -- NOTE: This is optional b/c libFuseAds.a references an iOS7 API
-	'Twitter',
+	'Foundation',
 }
 
 options.staticLibs = {

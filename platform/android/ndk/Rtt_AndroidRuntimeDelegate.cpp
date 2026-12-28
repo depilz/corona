@@ -145,7 +145,6 @@ AndroidRuntimeDelegate::DidInitLuaLibraries( const Runtime& sender ) const
 
 	if (fIsCoronaKit)
 	{
-		// Lua::InsertPackageLoader( L, & (Corona::DependencyLoader::CCDataLoader), -1 );
 		//When require is called in corona kit this will read the file form the assets dir instead of resource.car
 		Lua::InsertPackageLoader( L, & FileLoader, -1, fNativeToJavaBridge );
 	}

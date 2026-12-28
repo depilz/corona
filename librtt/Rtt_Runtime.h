@@ -291,9 +291,6 @@ class Runtime : public MCallback,
 		void SetSuspendOverrideProperty( U32 mask, bool value );
 	
 		bool IsCoronaKit() const { return kIsCoronaKit == ( fProperties & kIsCoronaKit ); }
-		
-		void SetShowingTrialMessage( bool showMsg ) const;
-		bool IsShowingTrialMessage();
 	
 	public:
 		PlatformExitCallback* GetExitCallback();
@@ -391,7 +388,6 @@ class Runtime : public MCallback,
 		int fDownloadablePluginsRef;
 		int fDownloadablePluginsCount;
 		const MRuntimeDelegate *fDelegate;
-		mutable bool fShowingTrialMessages;
 
 	private:
 		friend class LoadMainTask;

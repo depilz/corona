@@ -310,12 +310,6 @@
     <ClCompile Include="..\..\ndk\generated\launchpad.cpp">
       <Filter>generated</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\ndk\generated\loader_callback.cpp">
-      <Filter>generated</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\ndk\generated\loader_ccdata.cpp">
-      <Filter>generated</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\ndk\generated\ltn12.cpp">
       <Filter>generated</Filter>
     </ClCompile>
@@ -859,9 +853,6 @@
     <ClCompile Include="..\..\..\..\librtt\Rtt_CachedPath.cpp">
       <Filter>rtt</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\librtt\Rtt_CKWorkflow.cpp">
-      <Filter>rtt</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\..\librtt\Rtt_DeviceOrientation.cpp">
       <Filter>rtt</Filter>
     </ClCompile>
@@ -1103,9 +1094,6 @@
       <Filter>plugins-shared</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\shared\Rtt_DependencyLoader.cpp">
-      <Filter>plugins-shared</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\..\shared\Rtt_DependencyUtilsAndroid.cpp">
       <Filter>plugins-shared</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\external\lpng1256\pngerror.c">
@@ -2299,12 +2287,6 @@
     <ClInclude Include="..\..\..\..\librtt\Rtt_Callback.h">
       <Filter>rtt</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\librtt\Rtt_CKWorkflow.h">
-      <Filter>rtt</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\..\..\librtt\Rtt_CKWorkFlowConstants.h">
-      <Filter>rtt</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\..\..\librtt\Rtt_DeviceOrientation.h">
       <Filter>rtt</Filter>
     </ClInclude>
@@ -2642,9 +2624,6 @@
       <Filter>rtt</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\librtt\Rtt_Transform.h">
-      <Filter>rtt</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\..\..\librtt\Rtt_WorkFlowConstants.h">
       <Filter>rtt</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\librtt\Rtt_Runtime.h">
