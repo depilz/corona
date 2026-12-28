@@ -89,8 +89,12 @@ a() { adb -s "$SERIAL" "$@"; }
 W=$DIR/run-$SERIAL; rm -rf "$W"; mkdir -p "$W"
 PIDS=""
 
+# While port 443 is muted (-I), the device does not hear that the server closed a connection; -D ends it.
+mute443() { local x; for x in iptables ip6tables; do a shell $x "$1" INPUT -i lo -p tcp --sport 443 -j DROP >/dev/null 2>&1 || true; done; }
+
 cleanup() {
 	for p in $PIDS; do kill "$p" 2>/dev/null || true; done
+	mute443 -D
 	for r in $REVERSE; do a reverse --remove "tcp:${r%%:*}" >/dev/null 2>&1 || true; done
 }
 trap cleanup EXIT
@@ -140,6 +144,8 @@ frozen() {
 act() {
 	case $1 in
 		*.before|*.after) echo "$1 $(globals)" >> "$W/sync.txt" ;;
+		t14.mute) mute443 -I ;;
+		t14.unmute) mute443 -D ;;
 		t10.away-2s) home; sleep 2; resume ;;
 		t10.away-past-timeout) home; sleep 5; resume ;;
 		t10.frozen) echo "$1 $(frozen)" >> "$W/sync.txt"; resume ;;

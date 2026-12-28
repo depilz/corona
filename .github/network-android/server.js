@@ -148,6 +148,7 @@ function handle(req, res) {
   if (path === '/hops') return hopsReply(q, res);
   if (path === '/h1only') return h1only(q, res);
   if (path === '/cert') return useCert(q, res);
+  if (path === '/closeall') { sockets.forEach((c) => c.destroy()); return res.end('closed'); }
   const m = /^\/c\/([^/]+)\/(.*)$/.exec(path);
   const action = m && ACTIONS[m[2].split('/').pop()];
   if (!action) { res.statusCode = 404; res.end('unknown'); return; }

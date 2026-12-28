@@ -642,7 +642,7 @@ case("t13.upload-progress", function(ctx)
 	end)
 end)
 
--- T14: a connection in use that is lost; a request with a body must reach the server once ------------------------
+-- T14: connections that are lost or closed; a request with a body must reach the server once -------------------------
 
 for _, method in ipairs({ "POST", "PUT" }) do
 	case("t14.lost-" .. method:lower(), function(ctx)
@@ -655,11 +655,32 @@ for _, method in ipairs({ "POST", "PUT" }) do
 	end)
 end
 
--- The server closed the idle connection before the request, so nothing was sent on it: the request must succeed.
+-- The server closed the idle connection and the device was told: the request must succeed.
 case("t14.idle-closed-post", function(ctx)
 	warm(function()
 		network.request(ctx.url("closeidle"), "GET", function()
 			after(2000, function() gatedOne(ctx, ctx.url("echo"), "POST", { body = "abc" }, ctx.done) end)
+		end)
+	end)
+end)
+
+-- The server closed the idle connection and the device was not told, because run.sh mutes the port meanwhile. Both clients send the
+-- POST on the dead connection: the app gets an error, each client in its own words, and the server gets nothing.
+case("t14.unheard-close-post", function(ctx)
+	warm(function()
+		sync("t14.mute")
+		after(3000, function()
+			network.request(CLEAR .. "/closeall", "GET", function()
+				after(7000, function()
+					sync("t14.unmute")
+					after(2000, function()
+						gatedOne(ctx, ctx.url("echo"), "POST", { body = "abc" }, function(line)
+							local _, sent = line:gsub("/echo v", "")
+							ctx.done("sent=" .. sent .. " err=" .. tostring(line:match(" err=(%a+)")))
+						end)
+					end)
+				end)
+			end)
 		end)
 	end)
 end)
