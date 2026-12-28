@@ -1580,7 +1580,7 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 		final URL url;
 		final String method;
 		final Map<String, List<String>> headers; // the app's
-		final String cookie; // added to the app's Cookie values, if any
+		final String cookie;
 		final HttpExchange.Body body;
 
 		Hop( URL url, String method, Map<String, List<String>> headers, String cookie, HttpExchange.Body body )
@@ -1985,7 +1985,7 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 			@Override
 			public void sent( long bytesSent )
 			{
-				// A later hop or a rewind sends the body again from its start, and the progress must not go back.
+				// A later hop sends the body again from its start, and the progress must not go back.
 				if ( bytesSent <= this.bytesReported )
 				{
 					return;

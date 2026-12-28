@@ -476,6 +476,7 @@ final class HttpEngineTransport implements HttpExchange
 					if ( !fIsReading )
 					{
 						fIsReading = true;
+						fLastActivity = SystemClock.uptimeMillis();
 						fBuffer = ( null == fBuffer ) ? ByteBuffer.allocateDirect( BUFFER_SIZE ) : fBuffer;
 						fBuffer.clear();
 						readFrom = fRequest;
@@ -771,14 +772,10 @@ final class HttpEngineTransport implements HttpExchange
 		}
 
 		@Override
-		public void rewind( UploadDataSink sink ) throws IOException
+		public void rewind( UploadDataSink sink )
 		{
-			close();
-			synchronized (HttpEngineTransport.this)
-			{
-				fBytesSent = 0;
-			}
-			sink.onRewindSucceeded();
+			// HttpEngine asks for the body again after it lost a connection it had reused; the server may have the request already.
+			sink.onRewindError( new ProtocolException("unexpected end of stream") );
 		}
 
 		@Override

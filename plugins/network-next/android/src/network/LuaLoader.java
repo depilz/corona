@@ -61,7 +61,7 @@ public class LuaLoader implements JavaFunction, CoronaRuntimeListener {
 		// Add functions to library
 		NamedJavaFunction[] luaFunctions = new NamedJavaFunction[] {
 			networkRequest,
-			new NetworkCancel(this),
+			new NetworkCancel(networkRequest),
 			new NetworkGetConnectionStatus(this),
 		};
 
@@ -185,12 +185,6 @@ public class LuaLoader implements JavaFunction, CoronaRuntimeListener {
 		
 		// Post the runnable object onto the UI thread's message queue.
 		return handler.post(runnable);
-	}
-
-	/** Gets the network.request() implementation of the runtime that owns the given Lua state, or null. */
-	public NetworkRequest getNetworkRequest( LuaState luaState )
-	{
-		return fNetworkRequests.get( luaState );
 	}
 
 	/**

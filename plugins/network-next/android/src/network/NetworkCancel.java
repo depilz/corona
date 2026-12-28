@@ -13,11 +13,11 @@ package network;
  */
 public class NetworkCancel implements com.naef.jnlua.NamedJavaFunction 
 {
-	private LuaLoader fLoader;
+	private final NetworkRequest fNetworkRequest;
 
-	public NetworkCancel(LuaLoader loader)
+	public NetworkCancel(NetworkRequest networkRequest)
 	{
-		this.fLoader = loader;
+		this.fNetworkRequest = networkRequest;
 	}
 
 	/**
@@ -43,8 +43,7 @@ public class NetworkCancel implements com.naef.jnlua.NamedJavaFunction
 	{
 		int nPushed = 0;
 
-		NetworkRequest networkRequest = fLoader.getNetworkRequest( luaState );
-		if ( ! luaState.isNoneOrNil( 1 ) && null != networkRequest && networkRequest.cancel( luaState, 1 ) )
+		if ( ! luaState.isNoneOrNil( 1 ) && fNetworkRequest.cancel( luaState, 1 ) )
 		{
 			NetworkRequest.debug("Cancelling request");
 
