@@ -306,8 +306,9 @@ timed("t4.no-limit", function(ctx) return ctx.url("delay", "ms=3000") end, "GET"
 
 -- T5: cancel; no event may follow it --------------------------------------------------------------------
 
-local function cancelled(name, action, query, method, params, at, base)
+local function cancelled(name, action, query, method, params, at, base, prelude)
 	case(name, function(ctx)
+		if prelude then prelude() end
 		local events, afterCancel, answer, cancelledAt = 0, 0, nil, nil
 		local id
 		id = network.request(ctx.url(action, query, base), method, function(e)
@@ -639,6 +640,34 @@ case("t13.upload-progress", function(ctx)
 			end
 		end, { debug = true, progress = "upload", bodyType = "binary", headers = { ["Content-Type"] = "application/octet-stream" }, body = bytes(6000000) })
 	end)
+end)
+
+-- T14: a connection in use that is lost; a request with a body must reach the server once ------------------------
+
+for _, method in ipairs({ "POST", "PUT" }) do
+	case("t14.lost-" .. method:lower(), function(ctx)
+		warm(function()
+			gatedOne(ctx, ctx.url("loseonce"), method, { body = "abc" }, function(line)
+				local _, sent = line:gsub("/loseonce v", "")
+				ctx.done("sent=" .. sent .. " " .. (line:gsub("Address@%x+", "Address@-")))
+			end)
+		end)
+	end)
+end
+
+-- The server closed the idle connection before the request, so nothing was sent on it: the request must succeed.
+case("t14.idle-closed-post", function(ctx)
+	warm(function()
+		network.request(ctx.url("closeidle"), "GET", function()
+			after(2000, function() gatedOne(ctx, ctx.url("echo"), "POST", { body = "abc" }, ctx.done) end)
+		end)
+	end)
+end)
+
+-- T15: cancel after system.getInfo in a coroutine; the last case, because what the coroutine changes stays for the process
+
+cancelled("t15.cancel-after-coroutine", "delay", "ms=1500", "GET", { timeout = 10 }, 500, nil, function()
+	coroutine.resume(coroutine.create(function() system.getInfo("appName") end))
 end)
 
 -- Extra cases: a project may add extra.lua, returning function(case, helpers) --------------------------

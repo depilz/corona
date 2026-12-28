@@ -118,6 +118,16 @@ const ACTIONS = {
     res.setHeader('Content-Length', '100000'); res.setHeader('Content-Type', 'text/plain'); res.write('c'.repeat(1000));
     setTimeout(() => endEarly(req, res, 'drop'), 200);
   },
+  // Reads the whole request and loses the connection without an answer; a second copy of the request is answered.
+  loseonce: (req, res) => {
+    const isFirst = hops.get(req.url.split('/')[2]).length === 1;
+    req.resume(); req.on('end', () => setTimeout(() => (isFirst ? endEarly(req, res, 'drop') : ACTIONS.text(req, res)), 50));
+  },
+  // Answers, then closes the connection once it is idle.
+  closeidle: (req, res) => {
+    const { session } = isH2(req) ? req.stream : {};
+    ACTIONS.text(req, res); if (session) setTimeout(() => session.destroy(), 300);
+  },
   short: (req, res, q) => shortBody(req, res, q, false),
   shortgz: (req, res, q) => shortBody(req, res, q, true),
   r: (req, res, q) => {
@@ -143,7 +153,8 @@ function handle(req, res) {
   if (!action) { res.statusCode = 404; res.end('unknown'); return; }
   const hop = record(decodeURIComponent(m[1]), req, req.url.slice(m[0].length - m[2].length));
   res.on('finish', () => { hop.done = true; });
-  res.on('close', () => { if (!hop.done) hop.closed = Date.now() - hop.t0; });
+  // Node marks an HTTP/2 response as finished also when the client reset its stream.
+  res.on('close', () => { if (!hop.done || (res.stream && res.stream.rstCode)) hop.closed = Date.now() - hop.t0; });
   action(req, res, q);
 }
 

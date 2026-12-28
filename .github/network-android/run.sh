@@ -26,7 +26,7 @@ prepare() {
 	local c=$DIR/certs res=$DIR/app/AndroidResources/res
 	openssl version 2>/dev/null | awk '{ split($2, v, "."); ok = $1 == "OpenSSL" && (v[1] > 3 || v[1] == 3 && v[2] >= 4) }
 		END { exit !ok }' || die "openssl 3.4 or later needed for the expired certificate, found: $(openssl version 2>&1)"
-	rm -rf "$DIR"; mkdir -p "$c" "$res/xml" "$res/raw"
+	rm -rf "$DIR/certs" "$DIR/app"; mkdir -p "$c" "$res/xml" "$res/raw"
 	for ca in test other pin; do
 		openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=network test $ca" -keyout "$c/$ca-ca.key" \
 			-out "$c/$ca-ca.crt" -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign 2>/dev/null
