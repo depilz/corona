@@ -3268,11 +3268,11 @@
     <LuaToCpp Include="..\..\..\plugins\network\shared\network.lua">
       <Filter>LuaFiles</Filter>
     </LuaToCpp>
-    <LuaToCpp Include="..\..\..\subrepos\timer\timer.lua">
-      <Filter>LuaFiles</Filter>
+    <LuaToCpp Include="..\..\resources\timer.lua">
+      <Filter>LuaFiles\resources</Filter>
     </LuaToCpp>
-    <LuaToCpp Include="..\..\..\subrepos\transition\transition.lua">
-      <Filter>LuaFiles</Filter>
+    <LuaToCpp Include="..\..\resources\transition.lua">
+      <Filter>LuaFiles\resources</Filter>
     </LuaToCpp>
     <LuaToCpp Include="..\..\..\subrepos\transition\transition_v1.lua">
       <Filter>LuaFiles</Filter>

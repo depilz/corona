@@ -15,8 +15,8 @@ SRCS =	../shell.lua \
 		$(ROOT)/../subrepos/easing/easing.lua \
 		$(ROOT)/../subrepos/composer/composer.lua \
 		$(ROOT)/../subrepos/composer/composer_scene.lua \
-		$(ROOT)/../subrepos/timer/timer.lua \
-		$(ROOT)/../subrepos/transition/transition.lua \
+		$(ROOT)/resources/timer.lua \
+		$(ROOT)/resources/transition.lua \
 		$(ROOT)/../subrepos/transition/transition_v1.lua \
 		$(ROOT)/../subrepos/widget/widgetLibrary/widget.lua \
 		$(ROOT)/../subrepos/widget/widgetLibrary/widget_button.lua \

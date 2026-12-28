@@ -2499,8 +2499,8 @@
 		A4DD479E1BB2537200FD988E /* dkjson.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = dkjson.lua; path = ../resources/dkjson.lua; sourceTree = SOURCE_ROOT; };
 		A4DD479F1BB2537200FD988E /* easing.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = easing.lua; path = ../../subrepos/easing/easing.lua; sourceTree = SOURCE_ROOT; };
 		A4DD47A01BB2537200FD988E /* json.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = json.lua; path = ../resources/json.lua; sourceTree = SOURCE_ROOT; };
-		A4DD47A11BB2537200FD988E /* timer.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = timer.lua; path = ../../subrepos/timer/timer.lua; sourceTree = SOURCE_ROOT; };
-		A4DD47A21BB2537200FD988E /* transition.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = transition.lua; path = ../../subrepos/transition/transition.lua; sourceTree = SOURCE_ROOT; };
+		A4DD47A11BB2537200FD988E /* timer.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = timer.lua; path = ../resources/timer.lua; sourceTree = SOURCE_ROOT; };
+		A4DD47A21BB2537200FD988E /* transition.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = transition.lua; path = ../resources/transition.lua; sourceTree = SOURCE_ROOT; };
 		A4DD47A81BB2537200FD988E /* widget.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = widget.lua; path = ../subrepos/widget/widgetLibrary/widget.lua; sourceTree = "<group>"; };
 		A4DD47A91BB2537200FD988E /* widget_button.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = widget_button.lua; path = ../subrepos/widget/widgetLibrary/widget_button.lua; sourceTree = "<group>"; };
 		A4DD47AA1BB2537200FD988E /* widget_momentumScrolling.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = widget_momentumScrolling.lua; path = ../subrepos/widget/widgetLibrary/widget_momentumScrolling.lua; sourceTree = "<group>"; };
