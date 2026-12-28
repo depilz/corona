@@ -1,0 +1,41 @@
+name: Plugin drift
+
+# Fails when the network submodule's android/src differs from plugins/network-next/reviewed-upstream.
+
+on:
+  pull_request:
+    paths:
+      - "plugins/network"
+      - "plugins/network-next/**"
+      - ".github/workflows/plugin-drift.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  network:
+    name: Network plugin drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Check out the network submodule
+        run: git submodule update --init --depth 1 plugins/network
+
+      - name: Compare with the reviewed tree
+        run: |
+          reviewed_file=plugins/network-next/reviewed-upstream
+          if [ ! -f "$reviewed_file" ]; then
+            echo "::error::$reviewed_file is missing."
+            exit 1
+          fi
+          reviewed=$(tr -d '[:space:]' < "$reviewed_file")
+          upstream=$(git -C plugins/network rev-parse HEAD:android/src)
+          if [ "$reviewed" != "$upstream" ]; then
+            echo "::error::plugins/network android/src is $upstream, but plugins/network-next was reviewed against $reviewed. Review the upstream change, port what applies, then update $reviewed_file (see plugins/network-next/README.md)."
+            exit 1
+          fi
+          echo "plugins/network android/src matches the reviewed tree $reviewed."
