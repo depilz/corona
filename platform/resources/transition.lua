@@ -103,8 +103,8 @@ lib._initTween = function( tween, parameters )
 	local target = tween._target
 	local listener = tween._onStart
 	if listener then
+		tween._onStart = nil -- only call once, even if it raises an error
 		Runtime.callListener( listener, "onStart", target )
-		tween._onStart = nil -- only call once
 	end
 
 	local keysStart = {}
@@ -168,10 +168,15 @@ local function _handleSuspendResume( event )
 		local nextSuspendedTime = system.getTimer() - lib._prevSuspendTime
 
 		-- assign the difference to all the transitions that are in the table
-		for i = 1, #lib._transitionTable do
+		-- after a listener error in enterFrame, they are still in lib._enterFrameTweens until the next frame
+		local tweens = lib._transitionTable
+		if lib._completed then
+			tweens = lib._enterFrameTweens
+		end
+		for i = 1, #tweens do
 			-- only do this for non-completed transitions
-			if not lib._transitionTable[ i ]._transitionHasCompleted then
-				lib._transitionTable[ i ]._timeStart = lib._transitionTable[ i ]._timeStart + nextSuspendedTime
+			if not tweens[ i ]._transitionHasCompleted then
+				tweens[ i ]._timeStart = tweens[ i ]._timeStart + nextSuspendedTime
 			end
 		end
 	end
@@ -361,7 +366,12 @@ lib.pause = function( whatToPause, _pauseAll )
 
 			-- dispatch the onPause control event
 			local listener = tween._onPause
-			if listener and tween._paused and not tween._cancelled and not tween._pauseTriggered then
+			local due = listener and tween._paused and not tween._cancelled and not tween._pauseTriggered
+			-- by handle, only that transition's onPause fires, never one left pending on another
+			if due and targetType == "transition" and tween ~= whatToPause then
+				due = false
+			end
+			if due then
 				local target = tween._target
 				tween._pauseTriggered = true
 				tween._resumeTriggered = false
@@ -438,7 +448,12 @@ lib.resume = function( whatToResume, _resumeAll )
 
 			-- dispatch the onResume method on the object
 			local listener = tween._onResume
-			if listener and tween._resume and not tween._cancelled and not tween._resumeTriggered then
+			local due = listener and tween._resume and not tween._cancelled and not tween._resumeTriggered
+			-- by handle, only that transition's onResume fires, never one left pending on another
+			if due and targetType == "transition" and tween ~= whatToResume then
+				due = false
+			end
+			if due then
 				local target = tween._target
 				tween._pauseTriggered = false
 				tween._resumeTriggered = true
@@ -504,7 +519,12 @@ lib.cancel = function( whatToCancel, _cancelAll )
 
 		-- dispatch the onCancel control event
 		local listener = tween._onCancel
-		if listener and tween._cancelled and not tween._cancelTriggered then
+		local due = listener and tween._cancelled and not tween._cancelTriggered
+		-- by handle, only that transition's onCancel fires, never one left pending on another
+		if due and not cancelType and tween ~= whatToCancel then
+			due = false
+		end
+		if due then
 			local target = tween._target
 			tween._cancelTriggered = true
 			Runtime.callListener( listener, "onCancel", target )
@@ -532,6 +552,17 @@ end
 -----------------------------------------------------------------------------------------
 function lib:enterFrame ( event )
 
+	-- the last frame stopped at a listener's error: the transition whose turn it was ends, without onCancel, and the
+	-- ones that finished or were cancelled before it leave the list; the others go on. Transitions made since then
+	-- were added to lib._enterFrameTweens.
+	if lib._completed then
+		for _, index in ipairs( lib._completed ) do
+			lib._enterFrameTweens[ index ]._dead = true
+		end
+		lib._enterFrameTweens[ lib._current ]._dead = true
+		lib._transitionTable = lib._enterFrameTweens
+	end
+
 	-- create a local copy of the transition table, to avoid a race condition
 	local currentActiveTweens = lib._transitionTable
 	lib._enterFrameTweens = lib._transitionTable
@@ -543,9 +574,13 @@ function lib:enterFrame ( event )
 
 	-- create a local completed transitions table which we will empty at the end of the function's execution
 	local completedTransitions = {}
+	-- kept until the end of this function, so the next frame knows where an error stopped it
+	lib._completed = completedTransitions
 
 	-- iterate the transition table
 	for i,tween in ipairs( currentActiveTweens ) do
+		lib._current = i
+
 		-- if the transition object is paused
 		if tween._paused then
 			-- handle tweens marked as paused
@@ -572,11 +607,11 @@ function lib:enterFrame ( event )
 			end
 		end
 
-		if tween._cancelled then
+		if tween._cancelled or tween._dead then
 			table.insert( completedTransitions, i )
 		end
 
-		if not tween._paused and not tween._cancelled then
+		if not tween._paused and not tween._cancelled and not tween._dead then
 			local delay = tween._delay
 			if delay and ( currentTime >= (tween._timeStart + delay) ) then
 				tween._delay = nil
@@ -624,15 +659,15 @@ function lib:enterFrame ( event )
 					end
 
 					if tween.iterations == 1 then
-						-- the transition has completed
+						-- the transition has completed: queue it up for removal before its listener can raise an error
+						tween._dead = true
+						table.insert( completedTransitions, i )
+
 						-- onComplete listener
 						local listener = tween._onComplete
 						if listener then
 							Runtime.callListener( listener, "onComplete", target )
 						end
-
-						-- queue up complete tween for removal
-						table.insert( completedTransitions, i )
 					else
 						-- we have more iterations
 						tween._transitionHasCompleted = false
@@ -653,6 +688,14 @@ function lib:enterFrame ( event )
 
 		end
 
+	end
+
+	lib._completed = nil
+
+	-- A listener dispatched enterFrame itself: that frame already took transitions out of this same list, so the
+	-- positions kept here are wrong. What is over leaves in the next frame.
+	if lib._transitionTable == currentActiveTweens then
+		return
 	end
 
 	-- Remove the transitions that are done

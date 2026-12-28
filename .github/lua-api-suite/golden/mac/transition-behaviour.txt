@@ -1,0 +1,124 @@
+background.1_paused.start_moved_by_the_time_away=true
+background.1_running.start_moved_by_the_time_away=true
+background.2_running.completed=true
+background.2_running.not_done_yet=true
+background.3_paused.completed_after_resume=true
+cancel_inside.0_nothing=A=100 A.done B=100 B.done C=100 C.done | -
+cancel_inside.1_cancel_self_in_onComplete=A=100 A.done B=100 B.done B.cancel C=100 C.done | -
+cancel_inside.2_cancel_earlier_completed_this_frame=A=100 A.done B=100 B.done A.cancel C=100 C.done | -
+cancel_inside.3_cancel_later_handle=A=100 A.done B=100 B.done C.cancel | -
+cancel_inside.4_cancel_later_tag=A=100 A.done B=100 B.done C.cancel | -
+cancel_inside.5_cancel_later_target=A=100 A.done B=100 B.done C.cancel | -
+cancel_inside.6_cancelAll=A=100 A.done B=100 B.done A.cancel B.cancel C.cancel | -
+cancel_inside.7_cancel_self_in_onRepeat=A=100 A.done B=100 B.repeat B.cancel C=100 C.done | -
+cancel_inside.8_repeat_3_nothing=A=100 A.done B=100 B.repeat C=100 C.done | B=100 B.repeat B=100 B.done
+cancel_inside.9_cancel_nil=A=100 A.done B=100 B.done A.cancel B.cancel C.cancel | -
+counts.01_pause_twice=pause 1 resume 0 cancel 0 done 0
+counts.02_then_resume_twice=pause 1 resume 1 cancel 0 done 0
+counts.03_then_pause_resume=pause 2 resume 2 cancel 0 done 0
+counts.04_then_cancel_twice=pause 2 resume 2 cancel 1 done 0
+counts.05_then_cancel_after_removed=pause 2 resume 2 cancel 1 done 0
+counts.06_resume_never_paused=pause 0 resume 1 cancel 0 done 0
+counts.07_resume_never_paused_twice=pause 0 resume 1 cancel 0 done 0
+counts.08_it_still_completes=pause 0 resume 1 cancel 0 done 1
+counts.09_cancel_pause_resume_of_a_finished_one=pause 0 resume 1 cancel 0 done 1
+counts.10_cancel_a_paused_one=pause 1 resume 0 cancel 1 done 0
+counts.10_removed_from_the_list=0
+counts.11_pause_resume_after_cancel=pause 0 resume 0 cancel 1 done 0
+counts.12_after_resume=pause 1 resume 1 cancel 0 done 1
+counts.12_just_resumed=pause 1 resume 1 cancel 0 done 0
+counts.12_paused_300ms=pause 1 resume 0 cancel 0 done 0
+counts.13_pause_resume_same_tick_then_completes=pause 1 resume 1 cancel 0 done 1
+counts.14_after_resume=pause 1 resume 1 cancel 0 done 1
+counts.14_paused_in_its_delay=pause 1 resume 0 cancel 0 done 0
+counts.15_resume_never_paused_then_pause_holds=pause 1 resume 1 cancel 0 done 0
+counts.16_returns=0 0 0
+counts.17_cancel_foreign_table_ok=true
+counts.17_cancel_number_ok=true
+delay.1_at_creation=-
+delay.1_delay_field_after=nil
+delay.1_delay_field_during=200
+delay.1_during_delay=-
+delay.1_first_frame_after_the_delay=start:true x=40
+delay.1_start_and_finish=40 100
+delay.2_blocked_past_delay_and_time.done_in_that_frame=false
+delay.2_done_later=true
+delay.3_onStart_before_the_handle_is_returned=handle unset
+delay.4_delay_0=sync
+delay.5_cancelled_in_its_delay=cancel
+handle_fields.1_duration=300
+handle_fields.1_timeStart_is_the_creation_time=true
+handle_fields.2_default_duration=500
+iterations.1_iterations_1=100 done iterations:1 |
+iterations.2_iterations_3=100 repeat iterations:2 | 100 repeat iterations:1 | 100 done iterations:1 |
+iterations.3_iterations_minus_1=100 repeat iterations:-1 | 100 repeat iterations:-1 | 100 repeat iterations:-1 | 100 repeat iterations:-1 |
+iterations.4_iterations_0=100 repeat iterations:0 | 100 repeat iterations:0 | 100 repeat iterations:0 | 100 repeat iterations:0 |
+iterations.5_blocked_350ms_of_5x100=repeat | repeat | repeat | repeat |
+iterations.6_loop_2_ends_at_the_start_value=repeat done:0
+listener_position.0_start=-
+listener_position.1_first_transition_then_app1=transition app1
+listener_position.2_after_the_list_emptied=app1
+listener_position.3_new_transition=app1 transition app2
+listener_position.4_the_only_one_ends_and_makes_another=app1 transition app2
+listener_position.5_all_paused=app1 transition app2
+listener_position.6_cancelled_next_frame=app1 app2
+listener_position.6_cancelled_same_tick=app1 transition app2
+made_in_a_callback.1_time_1000=a=1 a.done b.start made c=1 c.done b=7
+made_in_a_callback.2_chain_of_20_time_0.completed=20
+made_in_a_callback.2_chain_of_20_time_0.frames_used=1
+made_in_a_callback.3_time_0_made_before_the_library_ran.frames_later=0
+made_in_a_callback.4_time_0_delay_1_made_in_onComplete.frames_later=1
+made_in_a_callback.5_made_in_delayed_onStart=p.start p=0 q=5
+order.1_at_creation=A.onStart B.onStart C.onStart E.onStart
+order.2_first_frame=A=0 B=0 C=0 E=0
+order.3_all_due_in_one_frame=A=100 A.onComplete B=100 B.onComplete C=100 C.onRepeat D.onStart D=0 E=100 E.onComplete
+order.4_next_frame=C=100 C.onComplete D=100 D.onComplete
+order.5_last=-
+pause_inside.1_pause_later_then_resume=A=100 A.done B=100 B.done C.pause | - | C.resume C=100 C.done
+pause_inside.2_pause_and_resume_later_at_once=A=100 A.done B=100 B.done C.pause C.resume C=100 C.done | -
+pause_inside.3_pause_self_in_onComplete_then_resume=A=100 A.done B=100 B.done B.pause C=100 C.done | - | -
+pause_inside.4_pause_self_in_onRepeat_then_resume=A=100 A.repeat B=100 B.repeat B.pause C=100 C.done | A=100 A.done | B.resume B=100 B.done
+pause_inside.5_pause_earlier_in_onRepeat_then_resume=A=100 A.repeat B=100 B.repeat A.pause C=100 C.done | B=100 B.done | A.resume A=100 A.done
+pause_inside.6_pauseAll_in_onRepeat_then_resumeAll=A=100 A.repeat B=100 B.repeat A.pause B.pause C.pause | - | A.resume B.resume C.resume A=100 A.done B=100 B.done C=100 C.done
+targets.all.1_pauseAll=A.pause B.pause C.pause D.pause
+targets.all.2_resumeAll=A.resume B.resume C.resume D.resume
+targets.all.3_cancelAll=A.cancel B.cancel C.cancel D.cancel
+targets.cancel_tag_then_new_with_that_tag_same_tick=A.done D.done new.done
+targets.empty_tag.1_pause=D.pause
+targets.empty_tag.2_the_rest_completes=A.done B.done C.done
+targets.empty_tag.3_resume=D.resume
+targets.empty_tag.4_completes=D.done
+targets.empty_tag.5_cancel=D.cancel
+targets.empty_tag.6_the_rest_completes=A.done B.done C.done
+targets.handle.1_pause=B.pause
+targets.handle.2_the_rest_completes=A.done C.done D.done
+targets.handle.3_resume=B.resume
+targets.handle.4_completes=B.done
+targets.handle.5_cancel=B.cancel
+targets.handle.6_the_rest_completes=A.done C.done D.done
+targets.ignoreEmptyReference_cancel_nil=-
+targets.nil.1_pause=A.pause B.pause C.pause D.pause
+targets.nil.2_the_rest_completes=-
+targets.nil.3_resume=A.resume B.resume C.resume D.resume
+targets.nil.4_completes=A.done B.done C.done D.done
+targets.nil.5_cancel=A.cancel B.cancel C.cancel D.cancel
+targets.nil.6_the_rest_completes=-
+targets.object_o1.1_pause=A.pause C.pause
+targets.object_o1.2_the_rest_completes=B.done D.done
+targets.object_o1.3_resume=A.resume C.resume
+targets.object_o1.4_completes=A.done C.done
+targets.object_o1.5_cancel=A.cancel C.cancel
+targets.object_o1.6_the_rest_completes=B.done D.done
+targets.tag_changed_on_the_handle_then_cancel=A.cancel
+targets.tag_u.1_pause=B.pause C.pause
+targets.tag_u.2_the_rest_completes=A.done D.done
+targets.tag_u.3_resume=B.resume C.resume
+targets.tag_u.4_completes=B.done C.done
+targets.tag_u.5_cancel=B.cancel C.cancel
+targets.tag_u.6_the_rest_completes=A.done D.done
+targets.unknown_tag.1_pause=-
+targets.unknown_tag.2_the_rest_completes=A.done B.done C.done D.done
+targets.unknown_tag.3_resume=-
+targets.unknown_tag.4_completes=-
+targets.unknown_tag.5_cancel=-
+targets.unknown_tag.6_the_rest_completes=A.done B.done C.done D.done
