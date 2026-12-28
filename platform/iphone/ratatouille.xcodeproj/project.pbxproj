@@ -1573,7 +1573,6 @@
 		A46936EC169DED9300723568 /* Rtt_IPhoneWebViewObject.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = Rtt_IPhoneWebViewObject.mm; path = platform/iphone/Rtt_IPhoneWebViewObject.mm; sourceTree = "<group>"; };
 		A4693764169DF23D00723568 /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A4698817169E225600EAA645 /* Rtt_IPhoneTemplate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = Rtt_IPhoneTemplate.h; path = libtemplate/Rtt_IPhoneTemplate.h; sourceTree = "<group>"; };
-		A469881A169E23A000EAA645 /* Rtt_IPhoneTemplate-Trial.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = "Rtt_IPhoneTemplate-Trial.mm"; path = "libtemplate/Rtt_IPhoneTemplate-Trial.mm"; sourceTree = "<group>"; };
 		A469881B169E23B200EAA645 /* Rtt_IPhoneTemplate-Sub.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = "Rtt_IPhoneTemplate-Sub.mm"; path = "libtemplate/Rtt_IPhoneTemplate-Sub.mm"; sourceTree = "<group>"; };
 		A4698837169E642E00EAA645 /* main.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = main.mm; path = libtemplate/main.mm; sourceTree = "<group>"; };
 		A47098D5169E9F2400D31091 /* libplayer.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libplayer.a; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -2193,7 +2192,6 @@
 				A4698817169E225600EAA645 /* Rtt_IPhoneTemplate.h */,
 				A41AC4DA184DE09400313BF9 /* Rtt_IPhoneTemplate-CoronaCards.mm */,
 				A469881B169E23B200EAA645 /* Rtt_IPhoneTemplate-Sub.mm */,
-				A469881A169E23A000EAA645 /* Rtt_IPhoneTemplate-Trial.mm */,
 			);
 			name = libtemplate;
 			sourceTree = "<group>";

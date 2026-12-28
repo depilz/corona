@@ -7,7 +7,6 @@ PRODUCT=CoronaEnterprise
 USER=$1
 PASSWORD=$2
 OUTPUT_DIR=$3
-TARGET=$4
 
 if [ -z "$OUTPUT_DIR" ]
 then
@@ -101,10 +100,6 @@ SYMROOT="$(cd "$PLATFORM_DIR/iphone" && pwd)/build"
 CONFIG=Release
 
 XCODE_TARGET=libplayer
-if [ "trial" = "$TARGET" ]
-then
-	XCODE_TARGET=libplayer-trial
-fi
 
 # Classic
 
