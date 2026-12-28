@@ -14,21 +14,114 @@ local getTimer = system.getTimer
 -- NOTE: timer is assigned to the global var "timer" on startup.
 -- This file should follow standard Lua module conventions
 local timer = {
-	_runlist = {},
-	_pausedTimers = {},
+	_runlist = {},       -- plain array, decreasing _time; among equal times the newest is last. The last fires next.
+	_pausedTimers = {},  -- plain array, in the order they were paused. Apps remove entries from it by hand.
 	allowIterationsWithinFrame = false,
 }
-local toInsert = {}
--- true while enterFrame puts the timers that fired back into the runlist
-local reinserting = false
 
--- a timer that is cancelled or over leaves the paused list, so it does not hold its listener for ever
-local function removePaused( entry )
-	local pausedTimers = timer._pausedTimers
-	for i = #pausedTimers, 1, -1 do
-		if pausedTimers[i] == entry then
-			tRemove( pausedTimers, i )
+-- Timers that fired in this frame and wait for its end to go back into the runlist. The slot of a timer taken out
+-- is false, so the others keep their order. It is emptied at the start of the next frame, not at the end of this one:
+-- until then its order decides the order in which pause( tag ) and pauseAll() pause.
+local pending, pendingCount = {}, 0
+
+-- An entry's _removed is nil while it is in the runlist. Out of it, _removed is true, or the index of its slot in
+-- pending while it waits there for its re-insertion. No other field is added: it would make every timer bigger.
+
+-- the index where a timer firing at fireTime goes: after those firing later or at the same time
+local function insertIndex( runlist, fireTime )
+	local low, high = 1, #runlist + 1
+	if high == 1 or runlist[high-1]._time >= fireTime then
+		return high
+	elseif runlist[1]._time < fireTime then
+		return 1
+	end
+	while low < high do
+		local middle = ( low + high - ( low + high ) % 2 ) / 2
+		if runlist[middle]._time < fireTime then
+			high = middle
+		else
+			low = middle + 1
 		end
+	end
+	return low
+end
+
+-- the index after the timers paused at pauseTime or before it
+local function pauseIndex( pausedTimers, pauseTime )
+	local low, high = 1, #pausedTimers + 1
+	while low < high do
+		local middle = ( low + high - ( low + high ) % 2 ) / 2
+		if pausedTimers[middle]._pauseTime > pauseTime then
+			high = middle
+		else
+			low = middle + 1
+		end
+	end
+	return low
+end
+
+-- Takes entry out of list, which is sorted by key so that place( list, entry[key] ) is just after it. When an app
+-- changed the list or the key by hand, or the clock went back, the rest of the list is searched too.
+local function take( list, entry, place, key )
+	local last = #list
+	if list[last] == entry then
+		list[last] = nil
+		return
+	end
+	local after = place( list, entry[key] )
+	local index = after - 1
+	while index > 0 and list[index] ~= entry do
+		index = index - 1
+	end
+	if index == 0 then
+		index = last
+		while index >= after and list[index] ~= entry do
+			index = index - 1
+		end
+	end
+	if list[index] == entry then
+		tRemove( list, index )
+	end
+end
+
+local function removeFromPaused( entry )
+	take( timer._pausedTimers, entry, pauseIndex, "_pauseTime" )
+end
+
+-- drops the entries that match, keeping the order of the others
+local function compact( list, field, value )
+	local count, kept = #list, 0
+	for i = 1, count do
+		local v = list[i]
+		if v[field] ~= value then
+			kept = kept + 1
+			list[kept] = v
+		end
+	end
+	for i = count, kept + 1, -1 do
+		list[i] = nil
+	end
+end
+
+local function markPaused( entry )
+	local pausedTimers = timer._pausedTimers
+	local pauseTime = getTimer()
+	pausedTimers[#pausedTimers+1] = entry
+	entry._pauseTime = pauseTime
+	return pauseTime
+end
+
+local function reschedule( entry, fireTime )
+	if entry._removed then
+		entry._time = fireTime
+		timer._insert( timer, entry, fireTime )
+	elseif fireTime ~= entry._time then
+		-- Paused by its own listener: it went back into the runlist, so move it to its new place.
+		local runlist = timer._runlist
+		take( runlist, entry, insertIndex, "_time" )
+		entry._time = fireTime
+		tInsert( runlist, insertIndex( runlist, fireTime ), entry )
+		timer._updateNextTime()
 	end
 end
 
@@ -76,49 +169,41 @@ function timer.cancel( whatToCancel )
 		error("timer.cancel(): invalid timerId or tag (table or string expected, got "..t..")", 2)
 	end
 
-	-- Since pausing timers removes them from runlist, it means that both runlist
-	-- and pausedTimers must be checked when cancelling timers using a tag.
-	local list = {}
 	if "table" == t then
-		list[1] = whatToCancel
-	else
-		local runlist = timer._runlist
-		for i = 1, #runlist do
-			list[#list+1] = runlist[i]
+		-- The runlist keeps it until it is due (or paused); it won't be fired or resumed.
+		whatToCancel._cancelled = true
+		whatToCancel._expired = true
+		if whatToCancel._pauseTime then
+			removeFromPaused( whatToCancel )
 		end
-		local pausedTimers = timer._pausedTimers
-		for i = 1, #pausedTimers do
-			list[#list+1] = pausedTimers[i]
-		end
-		for i = 1, #toInsert do
-			list[#list+1] = toInsert[i][2]
-		end
+		-- Information is only returned when a specific timer is cancelled.
+		return whatToCancel._time - ( whatToCancel._pauseTime or getTimer() ), ( whatToCancel._iterations or 0 ) + 1
 	end
-	local isTag = ("string" == t)
 
-	for i = #list, 1, -1 do
-		local v = list[i]
-		-- If a tag was specified, then cancel all timers that share the tag,
-		-- otherwise cancel only the specific timer that was specified.
-		if (isTag and whatToCancel == v._tag) or whatToCancel == v then
-			-- flag for removal from runlist
+	local runlist = timer._runlist
+	for i = 1, #runlist do
+		local v = runlist[i]
+		if v._tag == whatToCancel then
 			v._cancelled = true
-			-- prevent from being resumed
 			v._expired = true
-			removePaused( v )
-
-			if not isTag then
-				-- Information is only returned when a specific timer is cancelled.
-				local fireTime = v._time
-				local baseTime = v._pauseTime
-				if ( not baseTime ) then
-					baseTime = getTimer()
-				end
-		
-				return ( fireTime - baseTime ), ( v._iterations or 0 ) + 1
-			end
 		end
 	end
+	for i = 1, pendingCount do
+		local v = pending[i]
+		if v and v._tag == whatToCancel then
+			v._cancelled = true
+			v._expired = true
+		end
+	end
+	local pausedTimers = timer._pausedTimers
+	for i = 1, #pausedTimers do
+		local v = pausedTimers[i]
+		if v._tag == whatToCancel then
+			v._cancelled = true
+			v._expired = true
+		end
+	end
+	compact( pausedTimers, "_tag", whatToCancel )
 end
 
 function timer.pause( whatToPause, _pauseAll )
@@ -126,135 +211,122 @@ function timer.pause( whatToPause, _pauseAll )
 	if "string" ~= t and "table" ~= t then
 		error("timer.pause(): invalid timerId or tag (table or string expected, got "..t..")", 2)
 	end
-	
-	local isTag = ("string" == t)
-	
+
 	-- If user is pausing timers using a tag or pauseAll(), then there won't be warning texts and nothing is returned to user.
-	if not _pauseAll and ( not isTag and whatToPause._expired ) then
-		print( "WARNING: timer.pause( timerId ) cannot pause a timerId that is already expired." )
-		return 0
-	elseif not _pauseAll and ( not isTag and whatToPause._pauseTime ) then
-		print( "WARNING: timer.pause( timerId ) ignored because timerId is already paused." )
-		return 0
-	else
-		local list = {}
-		local pausedTimers = timer._pausedTimers
-		-- pauseAll() leaves a timer that is over or already paused out of the paused list
-		if _pauseAll and ( whatToPause._expired or whatToPause._pauseTime ) then
+	if "table" == t then
+		if not _pauseAll then
+			if whatToPause._expired then
+				print( "WARNING: timer.pause( timerId ) cannot pause a timerId that is already expired." )
+				return 0
+			elseif whatToPause._pauseTime then
+				print( "WARNING: timer.pause( timerId ) ignored because timerId is already paused." )
+				return 0
+			end
+		elseif whatToPause._pauseTime or whatToPause._expired then
+			-- pauseAll() meets a cancelled timer, or one already paused by its own listener: it only leaves the runlist.
 			timer._remove( whatToPause )
 			return
 		end
-		if "table" == t then
-			list[1] = whatToPause
-		else
-			local runlist = timer._runlist
-			for i = 1, #runlist do
-				list[#list+1] = runlist[i]
-			end
-			for i = 1, #toInsert do
-				list[#list+1] = toInsert[i][2]
-			end
-		end
-		
-		for i = #list, 1, -1 do
-			local v = list[i]
-			if (isTag and whatToPause == v._tag and not v._expired and not v._pauseTime) or whatToPause == v then
-				pausedTimers[#pausedTimers+1] = v
-				local pauseTime = getTimer()
-				v._pauseTime = pauseTime
-				timer._remove( v )
-				if not isTag then
-					return ( v._time - pauseTime )
-				end
-			end
+		local timeLeft = whatToPause._time - markPaused( whatToPause )
+		timer._remove( whatToPause )
+		return timeLeft
+	end
+
+	for i = pendingCount, 1, -1 do
+		local v = pending[i]
+		if v and v._tag == whatToPause and not v._expired and not v._pauseTime then
+			markPaused( v )
+			-- one already back in the runlist leaves it below; one still waiting goes back in at the frame's end, paused
+			v._removed = v._removed or true
 		end
 	end
+	local runlist = timer._runlist
+	for i = #runlist, 1, -1 do
+		local v = runlist[i]
+		if v._tag == whatToPause and not v._expired and not v._pauseTime then
+			markPaused( v )
+			v._removed = true
+		end
+	end
+	compact( runlist, "_removed", true )
+	timer._updateNextTime()
 end
 
 function timer.resume( whatToResume, _resumeAll )
-	local t, msg = type( whatToResume )
+	local t = type( whatToResume )
 	if "string" ~= t and "table" ~= t then
 		error("timer.resume(): invalid timerId or tag (table or string expected, got "..t..")", 2)
 	end
-	
-	local isTag = ("string" == t)
 
 	-- If user is resuming timers using a tag or resumeAll(), then there won't be warning texts and nothing is returned to user.
-	if not _resumeAll and ( not isTag and whatToResume._expired ) then
-		print( "WARNING: timer.resume( timerId ) cannot resume a timerId that is already expired." )
-		return 0
-	elseif not _resumeAll and ( not isTag and not whatToResume._pauseTime ) then
-		print( "WARNING: timer.resume( timerId ) ignored because timerId was not paused." )
-		return 0
-	else
-		local list = {}
-		if "table" == t then
-			list[1] = whatToResume
+	if "table" == t then
+		if whatToResume._expired then
+			if not _resumeAll then
+				print( "WARNING: timer.resume( timerId ) cannot resume a timerId that is already expired." )
+				return 0
+			end
+			return
+		elseif not whatToResume._pauseTime then
+			if not _resumeAll then
+				print( "WARNING: timer.resume( timerId ) ignored because timerId was not paused." )
+				return 0
+			end
+			return
+		end
+		local timeLeft = whatToResume._time - whatToResume._pauseTime
+		-- resumeAll() resumes from the end of the paused list: the common case goes without a search or a helper
+		local pausedTimers = timer._pausedTimers
+		local last = #pausedTimers
+		if pausedTimers[last] == whatToResume then
+			pausedTimers[last] = nil
 		else
-			local pausedTimers = timer._pausedTimers
-			for i = 1, #pausedTimers do
-				list[i] = pausedTimers[i]
-			end
+			removeFromPaused( whatToResume )
 		end
-		
-		for i = #list, 1, -1 do
-			local v = list[i]
-			
-			if not v._expired and v._pauseTime and (isTag and whatToResume == v._tag or not isTag and whatToResume == v) then
-				local timeLeft = v._time - v._pauseTime
-				local fireTime = getTimer() + timeLeft
-				-- a timer paused in the frame it fired in is still in the runlist: move it to its new time
-				if not v._removed and v._time ~= fireTime then
-					local runlist = timer._runlist
-					for j = 1, #runlist do
-						if runlist[j] == v then
-							tRemove( runlist, j )
-							break
-						end
-					end
-					local index = #runlist + 1
-					for j, w in ipairs( runlist ) do
-						if w._time < fireTime then
-							index = j
-							break
-						end
-					end
-					tInsert( runlist, index, v )
-				end
-				v._time = fireTime
-				if not v._removed then
-					timer._updateNextTime()
-				end
-				v._pauseTime = nil
-				removePaused( v )
+		whatToResume._pauseTime = nil
+		local fireTime = getTimer() + timeLeft
+		if whatToResume._removed then
+			whatToResume._time = fireTime
+			timer._insert( timer, whatToResume, fireTime )
+		else
+			reschedule( whatToResume, fireTime )
+		end
+		return timeLeft
+	end
 
-				if ( v._removed ) then
-					timer._insert( timer, v, fireTime )
-				end
-				if not isTag then
-					return timeLeft
-				end
-			end
+	local pausedTimers = timer._pausedTimers
+	local resumed = false
+	for i = #pausedTimers, 1, -1 do
+		local v = pausedTimers[i]
+		if v._tag == whatToResume and not v._expired and v._pauseTime then
+			local fireTime = getTimer() + ( v._time - v._pauseTime )
+			v._pauseTime = nil
+			resumed = true
+			reschedule( v, fireTime )
 		end
+	end
+	if resumed then
+		compact( pausedTimers, "_pauseTime", nil )
 	end
 end
 
 function timer.pauseAll()
+	-- A timer that fired in the last frame is still in pending, and is paused in its turn there: false marks it.
+	for i = 1, pendingCount do
+		local v = pending[i]
+		if v and v._removed == nil then
+			v._removed = false
+		end
+	end
 	local runlist = timer._runlist
 	for i = #runlist, 1, -1 do
-		-- a timer that also waits in toInsert is paused once, by the loop below
-		local waiting = false
-		for j = 1, #toInsert do
-			if toInsert[j][2] == runlist[i] then
-				waiting = true
-			end
-		end
-		if not waiting then
+		if runlist[i]._removed == nil then
 			timer.pause( runlist[i], true )
 		end
 	end
-	for i = #toInsert, 1, -1 do
-		timer.pause( toInsert[i][2], true )
+	for i = pendingCount, 1, -1 do
+		if pending[i] then
+			timer.pause( pending[i], true )
+		end
 	end
 end
 
@@ -274,8 +346,10 @@ function timer.cancelAll()
 	for i = #pausedTimers, 1, -1 do
 		timer.cancel( pausedTimers[i] )
 	end
-	for i = #toInsert, 1, -1 do
-		timer.cancel( toInsert[i][2] )
+	for i = pendingCount, 1, -1 do
+		if pending[i] then
+			timer.cancel( pending[i] )
+		end
 	end
 end
 
@@ -294,29 +368,15 @@ function timer._updateNextTime()
 end
 
 function timer._insert( timer, entry, fireTime )
+	-- A timer paused and resumed while it waits for its re-insertion is not inserted twice.
+	local slot = entry._removed
+	if slot and slot ~= true then
+		pending[slot] = false
+	end
+
 	local runlist = timer._runlist
-
-	-- a timer resumed in the frame it fired in is inserted now, so it must not wait in toInsert as well
-	if not reinserting then
-		for i = #toInsert, 1, -1 do
-			if toInsert[i][2] == entry and not toInsert[i].done then
-				tRemove( toInsert, i )
-			end
-		end
-	end
-
-	-- sort in decreasing fireTime
-	local index = #runlist + 1
-	for i,v in ipairs( runlist ) do
-		if v._time < fireTime then
-			index = i
-			break
-		end
-	end
-	tInsert( runlist, index, entry )
+	tInsert( runlist, insertIndex( runlist, fireTime ), entry )
 	entry._removed = nil
-
-	--print( "inserting entry firing at: "..fireTime.." at index: "..index )
 
 	-- last element is the always the next to fire
 	-- cache its fire time
@@ -324,24 +384,9 @@ function timer._insert( timer, entry, fireTime )
 end
 
 function timer._remove( entry )
-	local runlist, inRunlist = timer._runlist, false
-	
-	for i,v in ipairs( runlist ) do
-		if v == entry then
-			inRunlist = true
-			entry._removed = true
-			tRemove( runlist, i )
-			break
-		end
-	end
-	if not inRunlist then
-		for i,v in ipairs( toInsert ) do
-			if v == entry then
-				entry._removed = true
-				tRemove( toInsert, i )
-				break
-			end
-		end
+	if not entry._removed then
+		entry._removed = true
+		take( timer._runlist, entry, insertIndex, "_time" )
 	end
 
 	timer._updateNextTime()
@@ -353,91 +398,101 @@ function timer:enterFrame( event )
 	-- faster to access a local timer var than a global one
 	local timer = timer
 
-	local runlist = timer._runlist
 	-- Clean up the table on every frame
-	for i = 1, #toInsert do
-		toInsert[i] = nil
+	for i = 1, pendingCount do
+		local entry = pending[i]
+		if entry and entry._removed then
+			entry._removed = true
+		end
+		pending[i] = nil
 	end
+	pendingCount = 0
 
-	-- If the listener throws an error and the runlist was empty, then we may
-	-- not have cleaned up properly. So check that we have a non-empty runlist.
-	if #runlist > 0 then
-		local currentTime = event.time
-		local timerEvent = { name="timer", time=currentTime }
+	local runlist = timer._runlist
+	local currentTime = event.time
+	local timerEvent
 
-		--print( "T(cur,fire) = "..currentTime..","..timer._nextTime )
-		-- fire all expired timers
-		while currentTime >= timer._nextTime do
-			local entry = runlist[#runlist]
-			timer._remove(entry)
+	-- fire all expired timers; a listener may leave the runlist empty, and then there is no next time
+	while timer._nextTime and currentTime >= timer._nextTime do
+		local last = #runlist
+		local entry = runlist[last]
+		runlist[last] = nil
+		entry._removed = true
+		timer._updateNextTime()
 
-			-- we cannot modify the runlist array, so we use _cancelled and _pauseTime
-			-- flags to ensure that listeners are not called.
-			if not entry._expired and not entry._cancelled and not entry._pauseTime then
-				local iterations = entry._iterations
+		-- cancelled and paused timers can be in the runlist: they leave it here without being fired
+		if not entry._expired and not entry._cancelled and not entry._pauseTime then
+			local iterations = entry._iterations
 
-				timerEvent.source = entry
-				local count = entry._count
-				if count then
-					timerEvent.count = count
-					entry._count = count + 1
-				end
+			-- one table for all that fire in this frame; never reused in another, a listener may keep it
+			timerEvent = timerEvent or { name="timer", time=currentTime }
+			timerEvent.source = entry
+			local count = entry._count
+			if count then
+				timerEvent.count = count
+				entry._count = count + 1
+			end
 
-				local listener = entry._listener
-				if type( listener ) == "function" then
-					listener( timerEvent )
-				else
-					-- must be a table b/c we only add when type is table or function
-					local method = listener.timer
-					method( listener, timerEvent )
-				end
+			local listener = entry._listener
+			if type( listener ) == "function" then
+				listener( timerEvent )
+			else
+				-- must be a table b/c we only add when type is table or function
+				local method = listener.timer
+				method( listener, timerEvent )
+			end
 
-				if iterations then
-					
-					if iterations == 0 then
-						entry._iterations = nil
-						entry._delay = nil
+			if iterations then
 
-						-- We need to expire the entry here if we don't want the extra trigger [Alex]
-						iterations = nil
-						entry._expired = true
-						removePaused( entry )
-					else
-						if iterations > 0 then
-							entry._iterations = iterations - 1
-						end
+				if iterations == 0 then
+					entry._iterations = nil
+					entry._delay = nil
 
-						-- its listener may have paused and resumed it, which put it back into the runlist
-						if not entry._removed then
-							timer._remove( entry )
-						end
-						local fireTime = entry._time + entry._delay
-						entry._time = fireTime
-						if entry._inFrameIterations then
-							timer._insert( timer, entry, fireTime )
-						else
-							toInsert[#toInsert+1] = {timer, entry, fireTime}
-						end
+					-- We need to expire the entry here if we don't want the extra trigger [Alex]
+					entry._expired = true
+					if entry._pauseTime then
+						removeFromPaused( entry )
 					end
 				else
-					-- mark timer entry so we know it's finished
-					entry._expired = true
-					removePaused( entry )
+					if iterations > 0 then
+						entry._iterations = iterations - 1
+					end
+
+					-- its listener may have paused and resumed it, which put it back into the runlist
+					if not entry._removed then
+						timer._remove( entry )
+					end
+
+					local fireTime = entry._time + entry._delay
+					entry._time = fireTime
+					if entry._inFrameIterations then
+						timer._insert( timer, entry, fireTime )
+					else
+						pendingCount = pendingCount + 1
+						pending[pendingCount] = entry
+						entry._removed = pendingCount
+					end
+				end
+			else
+				-- mark timer entry so we know it's finished
+				entry._expired = true
+				if entry._pauseTime then
+					removeFromPaused( entry )
 				end
 			end
+		end
+	end
 
-			if ( timer._nextTime == nil ) then
-				break;
-			end
+	for i = 1, pendingCount do
+		local entry = pending[i]
+		if entry and entry._removed == i then
+			-- it stays in pending until the next frame
+			entry._removed = nil
+			tInsert( runlist, insertIndex( runlist, entry._time ), entry )
 		end
-		for i,v in ipairs(toInsert) do
-			if not v.done then
-				reinserting = true
-				timer._insert(unpack(v))
-				reinserting = false
-				v.done = true
-			end
-		end
+	end
+	if pendingCount > 0 then
+		timer._updateNextTime()
 	end
 end
 
