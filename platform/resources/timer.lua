@@ -19,6 +19,18 @@ local timer = {
 	allowIterationsWithinFrame = false,
 }
 local toInsert = {}
+-- true while enterFrame puts the timers that fired back into the runlist
+local reinserting = false
+
+-- a timer that is cancelled or over leaves the paused list, so it does not hold its listener for ever
+local function removePaused( entry )
+	local pausedTimers = timer._pausedTimers
+	for i = #pausedTimers, 1, -1 do
+		if pausedTimers[i] == entry then
+			tRemove( pausedTimers, i )
+		end
+	end
+end
 
 function timer.performWithDelay( delay, listener, varA, varB )
 	-- varA and varB are optional "iterations" and "tag" parameters.
@@ -79,7 +91,7 @@ function timer.cancel( whatToCancel )
 			list[#list+1] = pausedTimers[i]
 		end
 		for i = 1, #toInsert do
-			list[#list+1] = toInsert[i]
+			list[#list+1] = toInsert[i][2]
 		end
 	end
 	local isTag = ("string" == t)
@@ -93,7 +105,8 @@ function timer.cancel( whatToCancel )
 			v._cancelled = true
 			-- prevent from being resumed
 			v._expired = true
-			
+			removePaused( v )
+
 			if not isTag then
 				-- Information is only returned when a specific timer is cancelled.
 				local fireTime = v._time
@@ -126,6 +139,11 @@ function timer.pause( whatToPause, _pauseAll )
 	else
 		local list = {}
 		local pausedTimers = timer._pausedTimers
+		-- pauseAll() leaves a timer that is over or already paused out of the paused list
+		if _pauseAll and ( whatToPause._expired or whatToPause._pauseTime ) then
+			timer._remove( whatToPause )
+			return
+		end
 		if "table" == t then
 			list[1] = whatToPause
 		else
@@ -185,10 +203,31 @@ function timer.resume( whatToResume, _resumeAll )
 			if not v._expired and v._pauseTime and (isTag and whatToResume == v._tag or not isTag and whatToResume == v) then
 				local timeLeft = v._time - v._pauseTime
 				local fireTime = getTimer() + timeLeft
+				-- a timer paused in the frame it fired in is still in the runlist: move it to its new time
+				if not v._removed and v._time ~= fireTime then
+					local runlist = timer._runlist
+					for j = 1, #runlist do
+						if runlist[j] == v then
+							tRemove( runlist, j )
+							break
+						end
+					end
+					local index = #runlist + 1
+					for j, w in ipairs( runlist ) do
+						if w._time < fireTime then
+							index = j
+							break
+						end
+					end
+					tInsert( runlist, index, v )
+				end
 				v._time = fireTime
+				if not v._removed then
+					timer._updateNextTime()
+				end
 				v._pauseTime = nil
-				tRemove( timer._pausedTimers, i )
-				
+				removePaused( v )
+
 				if ( v._removed ) then
 					timer._insert( timer, v, fireTime )
 				end
@@ -203,7 +242,16 @@ end
 function timer.pauseAll()
 	local runlist = timer._runlist
 	for i = #runlist, 1, -1 do
-		timer.pause( runlist[i], true )
+		-- a timer that also waits in toInsert is paused once, by the loop below
+		local waiting = false
+		for j = 1, #toInsert do
+			if toInsert[j][2] == runlist[i] then
+				waiting = true
+			end
+		end
+		if not waiting then
+			timer.pause( runlist[i], true )
+		end
 	end
 	for i = #toInsert, 1, -1 do
 		timer.pause( toInsert[i][2], true )
@@ -247,7 +295,16 @@ end
 
 function timer._insert( timer, entry, fireTime )
 	local runlist = timer._runlist
-	
+
+	-- a timer resumed in the frame it fired in is inserted now, so it must not wait in toInsert as well
+	if not reinserting then
+		for i = #toInsert, 1, -1 do
+			if toInsert[i][2] == entry and not toInsert[i].done then
+				tRemove( toInsert, i )
+			end
+		end
+	end
+
 	-- sort in decreasing fireTime
 	local index = #runlist + 1
 	for i,v in ipairs( runlist ) do
@@ -344,11 +401,16 @@ function timer:enterFrame( event )
 						-- We need to expire the entry here if we don't want the extra trigger [Alex]
 						iterations = nil
 						entry._expired = true
+						removePaused( entry )
 					else
 						if iterations > 0 then
 							entry._iterations = iterations - 1
 						end
 
+						-- its listener may have paused and resumed it, which put it back into the runlist
+						if not entry._removed then
+							timer._remove( entry )
+						end
 						local fireTime = entry._time + entry._delay
 						entry._time = fireTime
 						if entry._inFrameIterations then
@@ -360,6 +422,7 @@ function timer:enterFrame( event )
 				else
 					-- mark timer entry so we know it's finished
 					entry._expired = true
+					removePaused( entry )
 				end
 			end
 
@@ -368,7 +431,12 @@ function timer:enterFrame( event )
 			end
 		end
 		for i,v in ipairs(toInsert) do
-			timer._insert(unpack(v))
+			if not v.done then
+				reinserting = true
+				timer._insert(unpack(v))
+				reinserting = false
+				v.done = true
+			end
 		end
 	end
 end

@@ -1,0 +1,10 @@
+2_paused.fired_after_resumeAll=A B
+2_paused.paused_list_after_resumeAll=0
+3_paused.fired_after_resumeAll=A B C
+3_paused.paused_list_after_resumeAll=0
+cancel_tag.P_cancelled=true
+cancel_tag.fired=Q
+cancel_tag.resume_P_returns_0=true
+resume_Q.P_in_paused_list=true
+resume_Q.fired=Q
+resume_Q.fired_after_resumeAll=P

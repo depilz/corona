@@ -1,0 +1,8 @@
+cancel.R_in_paused_list=0
+fires_before_resumeAll=1
+first_pauseAll.R_in_paused_list=1
+resumeAll.R_in_run_list=1
+resumeAll.left_over_200=true
+resumeAll.paused_list=0
+resumeAll.waited_its_time_left=true
+second_pauseAll.R_in_paused_list=1
