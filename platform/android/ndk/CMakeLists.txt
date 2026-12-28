@@ -448,7 +448,6 @@ add_library( corona SHARED
 		${CORONA_ROOT}/librtt/Input/Rtt_ReadOnlyInputDeviceCollection.cpp
 		${CORONA_ROOT}/librtt/b2GLESDebugDraw.cpp
 		${CORONA_ROOT}/librtt/Rtt_Archive.cpp
-		${CORONA_ROOT}/librtt/Rtt_CKWorkflow.cpp
 		${CORONA_ROOT}/librtt/Rtt_DeviceOrientation.cpp
 		${CORONA_ROOT}/librtt/Rtt_DisplayObjectExtensions.cpp
 		${CORONA_ROOT}/librtt/Rtt_Event.cpp

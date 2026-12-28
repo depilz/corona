@@ -8,8 +8,7 @@
 //////////////////////////////////////////////////////////////////////////////
 
 #include "Rtt_DependencyLoader.h"
-#include "Rtt_CKWorkflow.h"
-#include "Rtt_CKWorkFlowConstants.h"
+#include "Rtt_WorkFlowConstants.h"
 #include "Rtt_DependencyUtils.h"
 #include "Core/Rtt_Assert.h"
 #include "Core/Rtt_Build.h"
@@ -106,115 +105,10 @@ DependencyLoader::CCDataLoader( lua_State *L )
 	return result;
 }
 
-//Called by CoronaKit to verify licensing
 bool
 DependencyLoader::CCDependencyCheck( const Rtt::Runtime& sender )
 {
 	return true;
-	
-	lua_State *L = sender.VMContext().L();
-
-	bool result = false;
-
-	int top = lua_gettop(L);
-	{
-		const char *productStringId = "coronacards";
-		const char *libName = "license";
-		
-		// [1] Convert json to Lua table
-		Rtt::luaload_loader_ccdata( L ); // this pushes the corresponding Lua chunk (function) on the stack
-		lua_pushstring( L, libName );
-		lua_pushcfunction( L, & DependencyUtils::DecodeBase64 );
-		
-		
-		lua_pushstring( L, GetK() );
-		lua_pushcclosure( L, & DependencyUtils::Check, 1 );
-		
-		int status = Lua::DoCall( L, 3, 1 );
-		
-		if (status == 0)
-		{
-			//Top of the stack is now a table with a chunk in the "data" field
-			int tableIndex = lua_gettop(L);
-			if ( LUA_TTABLE == lua_type( L, tableIndex ) )
-			{
-				lua_getfield(L,tableIndex, kData);
-				
-				status = Lua::DoCall( L, 0, 1 );
-				if ( 0 == status )
-				{
-					int dataIndex = lua_gettop( L );
-					if ( LUA_TTABLE == lua_type( L, dataIndex ) )
-					{
-						Rtt::CKWorkflow workFlow;
-						workFlow.Init(L);
-				
-						lua_getfield(L,tableIndex, kMetaData);
-						int metaIndex = lua_gettop( L );
-
-						if ( LUA_TTABLE == lua_type( L, metaIndex ) )
-						{
-							Rtt::LuaMap metaMap(L, metaIndex);
-							
-							bool compareResult = workFlow.CompareValues(metaMap);
-							if ( compareResult )
-							{
-								Rtt::CKWorkflow::CheckResult r = workFlow.PassesCheck(productStringId);
-								
-								//Show native messaging
-								workFlow.DidCheck(L, r, productStringId);
-								
-								//Only valid options to return true
-								if ( Rtt::CKWorkflow::kTrialLicense == r )
-								{
-									sender.SetShowingTrialMessage(true);
-									result = true;
-								}
-								if ( Rtt::CKWorkflow::kPaidLicense == r )
-								{
-									result = true;
-								}
-							}
-							else
-							{
-								Rtt::CKWorkflow workFlow;
-								workFlow.DidCheck(L, Rtt::CKWorkflow::kInvalid, productStringId);
-							}
-							
-							lua_pop( L, 2 );
-						}
-					}
-				}
-			}
-			else
-			{
-				// The Lua script failed to load the license file. Fetch an error message explaining why.
-				const char *errorMessage = NULL;
-				if ( LUA_TSTRING == lua_type( L, tableIndex ) )
-				{
-					errorMessage = lua_tostring(L, tableIndex);
-				}
-				if (Rtt_StringIsEmpty(errorMessage))
-				{
-					errorMessage = "License file not found.";
-				}
-
-				// Log the license error message.
-				Rtt_LogException("ERROR: %s", errorMessage);
-
-				// Display an alert dialog for the license error.
-				Rtt::CKWorkflow workFlow;
-				Rtt::CKWorkflow::AlertSettings alertSettings =
-						workFlow.CreateAlertSettingsFor(Rtt::CKWorkflow::kMissingLicense, productStringId);
-				alertSettings.Message = errorMessage;
-				workFlow.ShowAlertUsing(L, alertSettings);
-			}
-//			lua_remove(L, tableIndex);
-		}
-	}
-	lua_settop(L,top);
-
-	return result;
 }
 
 // ----------------------------------------------------------------------------

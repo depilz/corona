@@ -329,9 +329,6 @@
 		0724699B17DA43BA000A1641 /* Rtt_MCPUResourceObserver.h in Headers */ = {isa = PBXBuildFile; fileRef = 0724699817DA43BA000A1641 /* Rtt_MCPUResourceObserver.h */; };
 		0724699C17DA43BA000A1641 /* Rtt_CPUResourcePool.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0724699917DA43BA000A1641 /* Rtt_CPUResourcePool.cpp */; };
 		0724699D17DA43BA000A1641 /* Rtt_CPUResourcePool.h in Headers */ = {isa = PBXBuildFile; fileRef = 0724699A17DA43BA000A1641 /* Rtt_CPUResourcePool.h */; };
-		075B71F218CA5881006C4956 /* Rtt_CKWorkflow.h in Headers */ = {isa = PBXBuildFile; fileRef = 075B71EF18CA5881006C4956 /* Rtt_CKWorkflow.h */; };
-		075B71F318CA5881006C4956 /* Rtt_CKWorkflow.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 075B71F018CA5881006C4956 /* Rtt_CKWorkflow.cpp */; };
-		075B71F418CA5881006C4956 /* Rtt_CKWorkFlowConstants.h in Headers */ = {isa = PBXBuildFile; fileRef = 075B71F118CA5881006C4956 /* Rtt_CKWorkFlowConstants.h */; };
 		078BDB9D1811B0FE00C17D9A /* Rtt_EmbossedTextObject.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 078BDB9B1811B0FE00C17D9A /* Rtt_EmbossedTextObject.cpp */; };
 		078BDB9E1811B0FE00C17D9A /* Rtt_EmbossedTextObject.h in Headers */ = {isa = PBXBuildFile; fileRef = 078BDB9C1811B0FE00C17D9A /* Rtt_EmbossedTextObject.h */; };
 		0790F87418B6DFE800D0E6B1 /* loader_ccdata.lua in Sources */ = {isa = PBXBuildFile; fileRef = 0790F87318B6DFA100D0E6B1 /* loader_ccdata.lua */; };
@@ -1261,9 +1258,6 @@
 		0724699817DA43BA000A1641 /* Rtt_MCPUResourceObserver.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_MCPUResourceObserver.h; path = Renderer/Rtt_MCPUResourceObserver.h; sourceTree = "<group>"; };
 		0724699917DA43BA000A1641 /* Rtt_CPUResourcePool.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Rtt_CPUResourcePool.cpp; path = Display/Rtt_CPUResourcePool.cpp; sourceTree = "<group>"; };
 		0724699A17DA43BA000A1641 /* Rtt_CPUResourcePool.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_CPUResourcePool.h; path = Display/Rtt_CPUResourcePool.h; sourceTree = "<group>"; };
-		075B71EF18CA5881006C4956 /* Rtt_CKWorkflow.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Rtt_CKWorkflow.h; sourceTree = "<group>"; };
-		075B71F018CA5881006C4956 /* Rtt_CKWorkflow.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = Rtt_CKWorkflow.cpp; sourceTree = "<group>"; };
-		075B71F118CA5881006C4956 /* Rtt_CKWorkFlowConstants.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Rtt_CKWorkFlowConstants.h; sourceTree = "<group>"; };
 		077EEE2D16CD9F7B009024CA /* Rtt_MRuntimeDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Rtt_MRuntimeDelegate.h; sourceTree = "<group>"; };
 		078BDB9B1811B0FE00C17D9A /* Rtt_EmbossedTextObject.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Rtt_EmbossedTextObject.cpp; path = Display/Rtt_EmbossedTextObject.cpp; sourceTree = "<group>"; };
 		078BDB9C1811B0FE00C17D9A /* Rtt_EmbossedTextObject.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_EmbossedTextObject.h; path = Display/Rtt_EmbossedTextObject.h; sourceTree = "<group>"; };
@@ -1940,9 +1934,6 @@
 				000DCAC812B05F3D00042A5E /* Rtt_Archive.h */,
 				000DCACB12B05F3D00042A5E /* Rtt_CachedPath.cpp */,
 				000DCACC12B05F3D00042A5E /* Rtt_CachedPath.h */,
-				075B71F018CA5881006C4956 /* Rtt_CKWorkflow.cpp */,
-				075B71EF18CA5881006C4956 /* Rtt_CKWorkflow.h */,
-				075B71F118CA5881006C4956 /* Rtt_CKWorkFlowConstants.h */,
 				000DCAD512B05F3D00042A5E /* Rtt_DeviceOrientation.cpp */,
 				000DCAD612B05F3D00042A5E /* Rtt_DeviceOrientation.h */,
 				000DCADB12B05F3E00042A5E /* Rtt_DisplayObjectExtensions.cpp */,
@@ -3220,8 +3211,6 @@
 				000DCC3C12B05F3E00042A5E /* Rtt_StrokeTesselatorStream.h in Headers */,
 				000DCC3E12B05F3E00042A5E /* Rtt_TesselatorStream.h in Headers */,
 				000DCC4212B05F3E00042A5E /* Rtt_Transform.h in Headers */,
-				075B71F218CA5881006C4956 /* Rtt_CKWorkflow.h in Headers */,
-				075B71F418CA5881006C4956 /* Rtt_CKWorkFlowConstants.h in Headers */,
 				000DCEFC12B082EF00042A5E /* luaal.h in Headers */,
 				0044F0E012CA9D74006EB396 /* Rtt_PlatformInAppStore.h in Headers */,
 				0044F1D912CAB806006EB396 /* Rtt_LuaLibInAppStore.h in Headers */,
@@ -3879,7 +3868,6 @@
 				000DCC3112B05F3E00042A5E /* Rtt_Scheduler.cpp in Sources */,
 				000DCC3B12B05F3E00042A5E /* Rtt_StrokeTesselatorStream.cpp in Sources */,
 				000DCC3D12B05F3E00042A5E /* Rtt_TesselatorStream.cpp in Sources */,
-				075B71F318CA5881006C4956 /* Rtt_CKWorkflow.cpp in Sources */,
 				000DCC4112B05F3E00042A5E /* Rtt_Transform.cpp in Sources */,
 				F58787891C80ADCA0033F1D4 /* Rtt_TextureResourceExternal.cpp in Sources */,
 				000DCCFF12B06E9400042A5E /* init.lua in Sources */,
