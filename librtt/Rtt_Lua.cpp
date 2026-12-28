@@ -21,6 +21,7 @@
 #endif
 #include "Rtt_MCriticalSection.h"
 #include "Core/Rtt_String.h"
+#include "Core/Rtt_Time.h"
 #include "Corona/CoronaLog.h"
 
 #include <signal.h>
@@ -851,7 +852,7 @@ Lua::DoCall( lua_State* L, int narg, int nresults )
 			Rtt_LogException("Lua Runtime Error: lua_pcall failed with status: %d, error message: %s\n", status, lua_tostring( L, -1) );
 		}
 		
-		CollectProtected( L );
+		CollectAfterError( L );
 
 		// Trigger the unhandledError mechanism
 		LuaReport( L, status );
@@ -880,6 +881,33 @@ Lua::CollectProtected( lua_State *L )
 		Rtt_LogException( "ERROR: Lua garbage collection: %s\n", message );
 		lua_pop( L, 1 );
 	}
+}
+
+static double sErrorCollectInterval = 0.;
+static bool sHasErrorCollected = false;
+static Rtt_AbsoluteTime sLastErrorCollect = 0;
+
+void
+Lua::CollectAfterError( lua_State *L )
+{
+	Rtt_AbsoluteTime now = Rtt_GetAbsoluteTime();
+	if ( sErrorCollectInterval > 0.
+		 && sHasErrorCollected
+		 && (double)Rtt_AbsoluteToMilliseconds( now - sLastErrorCollect ) < sErrorCollectInterval )
+	{
+		return;
+	}
+
+	sHasErrorCollected = true;
+	sLastErrorCollect = now;
+	CollectProtected( L );
+}
+
+void
+Lua::SetErrorCollectInterval( double milliseconds )
+{
+	sErrorCollectInterval = ( milliseconds > 0. ) ? milliseconds : 0.;
+	sHasErrorCollected = false;
 }
 
 int

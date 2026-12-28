@@ -31,6 +31,7 @@ application = {
 		yAlign = "",
 		scale = "letterBox",
 		fps = 60,
+		errorCollectInterval = 1,
 		antialias = false,
 		audioPlayFrequency = 1,
 		imageSuffix = {

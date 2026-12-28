@@ -1,0 +1,5 @@
+beforeThirdError.entryStays=true
+firstError.entryFreed=true
+noError.entryStays=true
+secondErrorWithinInterval.entryStays=true
+thirdErrorAfterInterval.entryFreed=true

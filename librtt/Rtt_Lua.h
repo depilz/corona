@@ -129,6 +129,12 @@ class Lua
 		// A full collect in protected mode: an error raised by a finalizer is logged.
 		static void CollectProtected( lua_State *L );
 
+		// The full collect after a caught Lua error. With an interval set, it collects only when at least that many
+		// milliseconds have passed since the last one; the first error always collects.
+		static void CollectAfterError( lua_State *L );
+		// 0, negative or NaN collects after every error. Also forgets the time of the last collect.
+		static void SetErrorCollectInterval( double milliseconds );
+
 	public:
 		static int PushModule( lua_State *L, const char *name );
 		static int VCall( lua_State *L, const char *sig, va_list ap, const char *methodName = NULL );

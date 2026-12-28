@@ -915,6 +915,14 @@ Runtime::ReadConfig( lua_State *L )
 	}
 	lua_pop( L, 1 );
 
+	// Milliseconds between the full collects after caught Lua errors (application.content.errorCollectInterval)
+	lua_getfield( L, -1, "errorCollectInterval" );
+	if ( LUA_TNUMBER == lua_type( L, -1 ) )
+	{
+		Lua::SetErrorCollectInterval( lua_tonumber( L, -1 ) );
+	}
+	lua_pop( L, 1 );
+
 	// Apparently this is used for automated testing (set application.content.exitOnError in config.lua)
 	lua_getfield( L, -1, "exitOnError" );
 	if ( lua_toboolean( L, -1 ) )
@@ -1247,6 +1255,9 @@ Runtime::LoadApplication( const LoadParameters& parameters )
 		lua_State *L = VMContext().L();
 		bool shouldRestrictLibs = ! ( launchOptions & kUnlockFeatures );
 		bool hasConfig = PushConfig( L, shouldRestrictLibs );
+
+		// ReadConfig() runs only for a config with a content table: forget the last project's interval first.
+		Lua::SetErrorCollectInterval( 0. );
 		if ( hasConfig )
 		{
 			if ( fDelegate )
