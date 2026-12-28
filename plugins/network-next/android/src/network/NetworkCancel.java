@@ -8,8 +8,6 @@
 //////////////////////////////////////////////////////////////////////////////
 package network;
 
-import java.util.concurrent.atomic.*;
-
 /**
  * Implements the network cancel() function in Lua.
  */
@@ -45,12 +43,10 @@ public class NetworkCancel implements com.naef.jnlua.NamedJavaFunction
 	{
 		int nPushed = 0;
 
-		if ( ! luaState.isNil( -1 ) && luaState.isJavaObject( 1, AtomicBoolean.class ) )
+		NetworkRequest networkRequest = fLoader.getNetworkRequest( luaState );
+		if ( ! luaState.isNoneOrNil( 1 ) && null != networkRequest && networkRequest.cancel( luaState, 1 ) )
 		{
 			NetworkRequest.debug("Cancelling request");
-
-			AtomicBoolean isCancelled = luaState.toJavaObject( 1, AtomicBoolean.class );
-			isCancelled.set( true );
 
 			luaState.pushBoolean(true);
 			nPushed++;

@@ -16,7 +16,11 @@ import java.util.regex.*;
 import java.util.concurrent.atomic.*;
 import java.nio.charset.*;
 
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import com.naef.jnlua.*;
 
@@ -38,24 +42,254 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 
 	private static final String EVENT_NAME = "networkRequest";
 
-	// Using a CopyOnWriteArrayList even with its performance hit because there shouldn't be too many open at a time so even if
-	// everything is copied everytime it shouldn't be too much.
-	private CopyOnWriteArrayList<AsyncNetworkRequestRunnable> fOpenRequests = null;
+	// Requests of this runtime from the call until their references are released, by serial number.
+	private final Map<Integer, AsyncNetworkRequestRunnable> fOpenRequests = new ConcurrentHashMap<Integer, AsyncNetworkRequestRunnable>();
+	private int fLastSerial = 0;
 
-	public NetworkRequest(LuaLoader loader)
+	// Registry references in this runtime's Lua state.
+	private int fNewProxyRef = CoronaLua.REFNIL;
+	private int fIdPrototypeRef = CoronaLua.REFNIL;
+	private int fIdTableRef = CoronaLua.REFNIL; // request id -> serial while open, then its last cancel flag; weak keys
+	private int fHeaderMetatableRef = CoronaLua.REFNIL;
+	private int fCallMethodRef = CoronaLua.REFNIL;
+
+	private static final String HEADER_METATABLE =
+		"local type, pairs, lower = type, pairs, string.lower\n" +
+		"return { __index = function(headers, name)\n" +
+		"	if type(name) ~= 'string' then return nil end\n" +
+		"	name = lower(name)\n" +
+		"	for key, value in pairs(headers) do\n" +
+		"		if lower(key) == name then return value end\n" +
+		"	end\n" +
+		"end }\n";
+
+	// LuaState.getField() takes only tables, so a Java object's method is looked up in Lua.
+	private static final String CALL_METHOD =
+		"return function(object, name, ...) return object[name](object, ...) end\n";
+
+	/** Must be called before the runtime's app code runs, which could replace the global newproxy. */
+	public NetworkRequest(LuaLoader loader, LuaState luaState)
 	{
 		this.fLoader = loader;
-		this.fOpenRequests = new CopyOnWriteArrayList<AsyncNetworkRequestRunnable>();
+
+		luaState.load(HEADER_METATABLE, "=network");
+		luaState.call(0, 1);
+		this.fHeaderMetatableRef = luaState.ref(LuaState.REGISTRYINDEX);
+
+		luaState.load(CALL_METHOD, "=network");
+		luaState.call(0, 1);
+		this.fCallMethodRef = luaState.ref(LuaState.REGISTRYINDEX);
+
+		luaState.getGlobal("newproxy");
+		if (!luaState.isFunction(-1))
+		{
+			luaState.pop(1);
+			error("newproxy is missing, so request ids are Java objects");
+			return;
+		}
+		this.fNewProxyRef = luaState.ref(LuaState.REGISTRYINDEX);
+
+		luaState.rawGet(LuaState.REGISTRYINDEX, this.fNewProxyRef);
+		luaState.pushBoolean(true);
+		luaState.call(1, 1);
+		luaState.getMetatable(-1);
+		luaState.pushJavaFunction(new IdToString());
+		luaState.setField(-2, "__tostring");
+		luaState.pushJavaFunction(new IdIndex());
+		luaState.setField(-2, "__index");
+		luaState.pop(1);
+		this.fIdPrototypeRef = luaState.ref(LuaState.REGISTRYINDEX);
+
+		luaState.newTable();
+		luaState.newTable();
+		luaState.pushString("k");
+		luaState.setField(-2, "__mode");
+		luaState.setMetatable(-2);
+		this.fIdTableRef = luaState.ref(LuaState.REGISTRYINDEX);
 	}
 
 	public void abortOpenConnections( CoronaRuntime runtime )
 	{
-		for ( AsyncNetworkRequestRunnable connection : this.fOpenRequests )
+		LuaState luaState = runtime.getLuaState();
+		for ( AsyncNetworkRequestRunnable request : this.fOpenRequests.values() )
 		{
 			debug("Aborting connection");
-			connection.abort( runtime );
+			request.cancel( luaState );
 		}
-		this.fOpenRequests.clear();
+
+		CoronaLua.deleteRef( luaState, this.fNewProxyRef );
+		CoronaLua.deleteRef( luaState, this.fIdPrototypeRef );
+		CoronaLua.deleteRef( luaState, this.fIdTableRef );
+		CoronaLua.deleteRef( luaState, this.fHeaderMetatableRef );
+		CoronaLua.deleteRef( luaState, this.fCallMethodRef );
+		this.fNewProxyRef = this.fIdPrototypeRef = this.fIdTableRef = this.fHeaderMetatableRef = this.fCallMethodRef = CoronaLua.REFNIL;
+	}
+
+	/** Cancels the request whose id is at index, as network.cancel() does; returns false if it is not a request id. */
+	public boolean cancel( LuaState luaState, int index )
+	{
+		if ( luaState.isJavaObject( index, AtomicBoolean.class ) )
+		{
+			AtomicBoolean isCancelled = luaState.toJavaObject( index, AtomicBoolean.class );
+			isCancelled.set( true );
+			for ( AsyncNetworkRequestRunnable request : this.fOpenRequests.values() )
+			{
+				if ( request.requestState.isRequestCancelled == isCancelled )
+				{
+					request.cancel( luaState );
+				}
+			}
+			return true;
+		}
+
+		Object entry = idEntry( luaState, index );
+		if ( entry instanceof Integer )
+		{
+			this.fOpenRequests.get( entry ).cancel( luaState );
+		}
+		else if ( entry instanceof Boolean )
+		{
+			setIdEntry( luaState, index, true );
+		}
+		return null != entry;
+	}
+
+	// Leaves a new request id on the stack and returns a registry reference to it.
+	private int pushNewId( LuaState luaState, int serial )
+	{
+		luaState.rawGet(LuaState.REGISTRYINDEX, this.fNewProxyRef);
+		luaState.rawGet(LuaState.REGISTRYINDEX, this.fIdPrototypeRef);
+		luaState.call(1, 1);
+		int idIndex = luaState.getTop();
+		setIdEntry( luaState, idIndex, serial );
+		luaState.pushValue( idIndex );
+		return luaState.ref(LuaState.REGISTRYINDEX);
+	}
+
+	// The serial (Integer) of an open request's id at index, the last cancel flag (Boolean) of an ended one, else null.
+	private Object idEntry( LuaState luaState, int index )
+	{
+		if ( this.fIdTableRef == CoronaLua.REFNIL || luaState.type( index ) != LuaType.USERDATA )
+		{
+			return null;
+		}
+		index = CoronaLua.normalize( luaState, index );
+		luaState.rawGet(LuaState.REGISTRYINDEX, this.fIdTableRef);
+		luaState.pushValue( index );
+		luaState.rawGet( -2 );
+		Object entry = null;
+		if ( luaState.type( -1 ) == LuaType.NUMBER )
+		{
+			entry = luaState.toInteger( -1 );
+		}
+		else if ( luaState.type( -1 ) == LuaType.BOOLEAN )
+		{
+			entry = luaState.toBoolean( -1 );
+		}
+		luaState.pop( 2 );
+		return entry;
+	}
+
+	private void setIdEntry( LuaState luaState, int index, Object entry )
+	{
+		index = CoronaLua.normalize( luaState, index );
+		luaState.rawGet(LuaState.REGISTRYINDEX, this.fIdTableRef);
+		luaState.pushValue( index );
+		if ( entry instanceof Boolean )
+		{
+			luaState.pushBoolean( (Boolean)entry );
+		}
+		else
+		{
+			luaState.pushInteger( (Integer)entry );
+		}
+		luaState.rawSet( -3 );
+		luaState.pop( 1 );
+	}
+
+	// The cancel flag an id stands for: an open request's own, or a copy of an ended one's last value.
+	private AtomicBoolean idFlag( Object entry )
+	{
+		if ( entry instanceof Integer )
+		{
+			return this.fOpenRequests.get( entry ).requestState.isRequestCancelled;
+		}
+		return new AtomicBoolean( Boolean.TRUE.equals( entry ) );
+	}
+
+	private class IdToString implements JavaFunction
+	{
+		@Override
+		public int invoke( LuaState luaState )
+		{
+			luaState.pushString( Boolean.toString( idFlag( idEntry( luaState, 1 ) ).get() ) );
+			return 1;
+		}
+	}
+
+	private class IdIndex implements JavaFunction
+	{
+		@Override
+		public int invoke( LuaState luaState )
+		{
+			if ( luaState.type( 2 ) != LuaType.STRING )
+			{
+				return 0;
+			}
+			luaState.pushJavaFunction( new IdMethod( luaState.toString( 2 ) ) );
+			return 1;
+		}
+	}
+
+	// A method of the id's cancel flag (get, set, compareAndSet, ...), called with the flag in place of the id.
+	private class IdMethod implements JavaFunction
+	{
+		private final String fName;
+
+		IdMethod( String name )
+		{
+			this.fName = name;
+		}
+
+		@Override
+		public int invoke( LuaState luaState )
+		{
+			int argCount = luaState.getTop();
+			Object entry = idEntry( luaState, 1 );
+			AtomicBoolean isCancelled = idFlag( entry );
+
+			luaState.rawGet( LuaState.REGISTRYINDEX, fCallMethodRef );
+			luaState.pushJavaObjectRaw( isCancelled );
+			luaState.pushString( this.fName );
+			for ( int i = 2; i <= argCount; i++ )
+			{
+				luaState.pushValue( i );
+			}
+			luaState.call( argCount + 1, LuaState.MULTRET );
+			int resultCount = luaState.getTop() - argCount;
+
+			if ( entry instanceof Integer && isCancelled.get() )
+			{
+				fOpenRequests.get( entry ).cancel( luaState );
+			}
+			else if ( entry instanceof Boolean )
+			{
+				setIdEntry( luaState, 1, isCancelled.get() );
+			}
+			return resultCount;
+		}
+	}
+
+	private CoronaRuntimeTaskDispatcher dispatcherFor( LuaState luaState )
+	{
+		CoronaRuntimeTaskDispatcher runtimeTaskDispatcher = new CoronaRuntimeTaskDispatcher(luaState);
+		if (runtimeTaskDispatcher.isRuntimeUnavailable()) {
+			// The resulting task dispatcher does not have an associated runtime.
+			// This means the Lua state's runtime was destroyed or it is using a Lua coroutine.
+			// So, attempt to use the last Corona runtime's dispatcher that loaded the "network" library.
+			runtimeTaskDispatcher = fLoader.getRuntimeTaskDispatcher();
+		}
+		return runtimeTaskDispatcher;
 	}
 
 	public static void debug( String message, Object ... vargs )
@@ -360,6 +594,7 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 		public String 						responseType 		= "text";
 		public Object 						response 			= null; // String, byte[], or CoronaFileSpec
 		public AtomicBoolean				isRequestCancelled 	= null;
+		public int							requestIdRef 		= CoronaLua.REFNIL; // the id when it is a Lua value
 		public long 						bytesTransferred 	= 0;
 		public long 						bytesEstimated 		= 0;
 		public Map<String, String> 			debugValues 		= null;
@@ -387,6 +622,7 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 			this.responseType 		= baseRequest.responseType;
 			this.response 			= baseRequest.response;
 			this.isRequestCancelled = baseRequest.isRequestCancelled;
+			this.requestIdRef 		= baseRequest.requestIdRef;
 			this.bytesTransferred 	= baseRequest.bytesTransferred;
 			this.bytesEstimated 	= baseRequest.bytesEstimated;
 			this.debugValues 		= baseRequest.debugValues;
@@ -413,7 +649,14 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 			luaState.pushString(this.phase);
 			luaState.setField(luaTableStackIndex, "phase");
 
-			luaState.pushJavaObjectRaw(this.isRequestCancelled);
+			if ( this.requestIdRef != CoronaLua.REFNIL )
+			{
+				luaState.rawGet(LuaState.REGISTRYINDEX, this.requestIdRef);
+			}
+			else
+			{
+				luaState.pushJavaObjectRaw(this.isRequestCancelled);
+			}
 			luaState.setField(luaTableStackIndex, "requestId");
 
 			luaState.pushNumber(this.status);
@@ -424,24 +667,23 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 
 			if ( null != this.responseHeaders )
 			{
-				luaState.newTable(0, this.responseHeaders.size());
+				Map<String, String> headers = NetworkRequest.luaHeaders(this.responseHeaders);
+				luaState.newTable(0, headers.size());
 				int luaHeaderTableStackIndex = luaState.getTop();
 
 				// Write response headers to table
 				//
-				for ( Map.Entry<String, List<String>> entry : this.responseHeaders.entrySet() )
+				for ( Map.Entry<String, String> entry : headers.entrySet() )
 				{
-					String header = entry.getKey();
-					if ( null == header )
-					{
-						// A null key is the status line
-						header = "HTTP-STATUS-LINE";
-					}
-					debug("Processing header: %s", header);
-					String value = NetworkRequest.concatHeaderValues(entry.getValue());
+					debug("Processing header: %s", entry.getKey());
+					luaState.pushString(entry.getValue());
+					luaState.setField(luaHeaderTableStackIndex, entry.getKey());
+				}
 
-					luaState.pushString(value);
-					luaState.setField(luaHeaderTableStackIndex, header);
+				if ( fHeaderMetatableRef != CoronaLua.REFNIL )
+				{
+					luaState.rawGet(LuaState.REGISTRYINDEX, fHeaderMetatableRef);
+					luaState.setMetatable(luaHeaderTableStackIndex);
 				}
 
 				luaState.setField(luaTableStackIndex, "responseHeaders");
@@ -636,8 +878,7 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 							if (willUnregister)
 							{
 								debug("Unregistering callback after call");
-								CoronaLua.deleteRef( luaState, luaFunctionReferenceKey );
-								luaFunctionReferenceKey = CoronaLua.REFNIL;
+								callback.release( luaState );
 							}
 						}
 						catch (Exception ex)
@@ -661,9 +902,9 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 			return true; // We posted the callback
 		}
 
-		// This must be called from the Corona thread (currently only used in onExiting handler)
+		// This must be called from the Corona thread
 		//
-		public boolean unregister( CoronaRuntime runtime )
+		public boolean release( LuaState luaState )
 		{
 			synchronized( this )
 			{
@@ -675,9 +916,8 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 
 				try
 				{
-					debug("Unregistering Lua callback using runtime");
+					debug("Unregistering Lua callback");
 
-					LuaState luaState = runtime.getLuaState();
 					CoronaLua.deleteRef( luaState, this.luaFunctionReferenceKey );
 					this.luaFunctionReferenceKey = CoronaLua.REFNIL;
 				}
@@ -708,6 +948,7 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 		public LuaCallback 			callback			= null;
 		public StatusBarNotificationSettings	successNotificationSettings = null;
 		public Boolean              bHandleRedirects	= true;
+		public CoronaRuntimeTaskDispatcher	dispatcher	= null;
 
 		public boolean extractRequestParameters( LuaState luaState )
 		{
@@ -759,22 +1000,15 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 			//
 			if (!isInvalid)
 			{
+				// Fetch the given Lua state's associated Corona runtime dispatcher.
+				this.dispatcher = dispatcherFor( luaState );
+
 				if ( CoronaLua.isListener( luaState, arg, EVENT_NAME ) )
 				{
-					// Fetch the given Lua state's associated Corona runtime dispatcher.
-					CoronaRuntimeTaskDispatcher runtimeTaskDispatcher;
-					runtimeTaskDispatcher = new CoronaRuntimeTaskDispatcher(luaState);
-					if (runtimeTaskDispatcher.isRuntimeUnavailable()) {
-						// The resulting task dispatcher does not have an associated runtime.
-						// This means the Lua state's runtime was destroyed or it is using a Lua coroutine.
-						// So, attempt to use the last Corona runtime's dispatcher that loaded the "network" library.
-						runtimeTaskDispatcher = fLoader.getRuntimeTaskDispatcher();
-					}
-
 					// Create the Lua callback object to be invoked when the network request finishes.
-					if (runtimeTaskDispatcher != null) {
+					if (this.dispatcher != null) {
 						int luaFunctionReferenceKey = CoronaLua.newRef( luaState, arg );
-						this.callback = new LuaCallback( luaFunctionReferenceKey, runtimeTaskDispatcher );
+						this.callback = new LuaCallback( luaFunctionReferenceKey, this.dispatcher );
 					}
 					++arg;
 				}
@@ -1207,16 +1441,338 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 
 	}
 
+	private static String originOf( URL url )
+	{
+		int port = url.getPort() != -1 ? url.getPort() : url.getDefaultPort();
+		return url.getProtocol().toLowerCase(Locale.US) + "://" + url.getHost().toLowerCase(Locale.US) + ":" + port;
+	}
+
+	private static boolean isBodyMethod( String method )
+	{
+		return method.equals("POST") || method.equals("PUT") || method.equals("PATCH");
+	}
+
+	private static List<String> headerValues( Map<String, List<String>> headers, String name )
+	{
+		for ( Map.Entry<String, List<String>> entry : headers.entrySet() )
+		{
+			if ( name.equalsIgnoreCase( entry.getKey() ) )
+			{
+				return entry.getValue();
+			}
+		}
+		return null;
+	}
+
+	private static String lastHeaderValue( Map<String, List<String>> headers, String name )
+	{
+		List<String> values = headerValues( headers, name );
+		return ( null == values || values.isEmpty() ) ? null : values.get( values.size() - 1 );
+	}
+
+	private static long contentLength( Map<String, List<String>> headers )
+	{
+		try
+		{
+			return Integer.parseInt( lastHeaderValue( headers, "Content-Length" ) );
+		}
+		catch (NumberFormatException e)
+		{
+			return -1;
+		}
+	}
+
+	// Whether the redirect loop follows a response with this status; a 308 only to the same origin.
+	private static boolean isFollowed( int status, URL from, Map<String, List<String>> headers )
+	{
+		if ( status == 301 || status == 302 || status == 303 || status == 307 )
+		{
+			return true;
+		}
+		if ( status != 308 )
+		{
+			return false;
+		}
+		String location = lastHeaderValue( headers, "Location" );
+		if ( null == location || location.equals("") )
+		{
+			return false;
+		}
+		try
+		{
+			return originOf( from ).equals( originOf( new URL( from, location ) ) );
+		}
+		catch (MalformedURLException e)
+		{
+			return false;
+		}
+	}
+
+	// Reflect all cookies
+	// Must be done as a single header or sadness ensues
+	private static String reflectedCookies( List<String> cookies )
+	{
+		if ( null == cookies )
+		{
+			return null;
+		}
+		String cookieHeader = "";
+		for (String cookie : cookies)
+		{
+			debug("=== set cookie: %s ('%s')", cookie, cookie.split(";")[0]);
+			// the split is there to get rid of cookie attributes which
+			// are not needed by the server side like expires, path, etc.
+			if (cookieHeader.length() > 0)
+			{
+				cookieHeader += "; ";
+			}
+			cookieHeader += cookie.split(";")[0];
+		}
+		debug("=== set Cookie: %s", cookieHeader);
+		return cookieHeader;
+	}
+
+	// Lower-case names (HTTP/2) are written in Title-Case; a name that arrives twice gets one value, joined.
+	private static Map<String, String> luaHeaders( Map<String, List<String>> responseHeaders )
+	{
+		Map<String, String> headers = new LinkedHashMap<String, String>();
+		for ( Map.Entry<String, List<String>> entry : responseHeaders.entrySet() )
+		{
+			// A null key is the status line
+			String name = ( null == entry.getKey() ) ? "HTTP-STATUS-LINE" : titleCase( entry.getKey() );
+			String value = concatHeaderValues( entry.getValue() );
+			String earlier = headers.get( name );
+			headers.put( name, ( null == earlier ) ? value : earlier + "," + value );
+		}
+		return headers;
+	}
+
+	private static String titleCase( String name )
+	{
+		if ( !name.equals( name.toLowerCase(Locale.US) ) )
+		{
+			return name;
+		}
+		if ( name.equals("etag") )
+		{
+			return "ETag";
+		}
+		if ( name.equals("www-authenticate") )
+		{
+			return "WWW-Authenticate";
+		}
+		StringBuilder sb = new StringBuilder( name.length() );
+		boolean isWordStart = true;
+		for ( char c : name.toCharArray() )
+		{
+			sb.append( isWordStart ? Character.toUpperCase( c ) : c );
+			isWordStart = ( c == '-' );
+		}
+		return sb.toString();
+	}
+
+	// One hop of a request, as the redirect loop hands it to an HttpExchange.
+	private static final class Hop
+	{
+		final URL url;
+		final String method;
+		final Map<String, List<String>> headers; // the app's
+		final String cookie; // added to the app's Cookie values, if any
+		final HttpExchange.Body body;
+
+		Hop( URL url, String method, Map<String, List<String>> headers, String cookie, HttpExchange.Body body )
+		{
+			this.url = url;
+			this.method = method;
+			this.headers = headers;
+			this.cookie = cookie;
+			this.body = body;
+		}
+
+		// 307 and 308 to the same origin keep method, headers and body; otherwise the next hop is a GET, or a HEAD after a HEAD.
+		Hop next( int status, URL to, String cookie )
+		{
+			boolean keepsRequest = ( status == 307 || status == 308 ) && originOf( this.url ).equals( originOf( to ) );
+			if ( keepsRequest )
+			{
+				return new Hop( to, this.method, this.headers, cookie, this.body );
+			}
+			String nextMethod = this.method.equals("HEAD") ? "HEAD" : "GET";
+			return new Hop( to, nextMethod, new LinkedHashMap<String, List<String>>(), cookie, null );
+		}
+
+		Map<String, List<String>> headersToSend()
+		{
+			if ( null == this.cookie )
+			{
+				return this.headers;
+			}
+			Map<String, List<String>> headers = new LinkedHashMap<String, List<String>>( this.headers );
+			String cookieName = "Cookie";
+			StringBuilder cookies = new StringBuilder();
+			for ( String name : this.headers.keySet() )
+			{
+				if ( cookieName.equalsIgnoreCase( name ) )
+				{
+					headers.remove( name );
+					cookieName = name;
+					for ( String value : this.headers.get( name ) )
+					{
+						cookies.append( value ).append( "; " );
+					}
+				}
+			}
+			cookies.append( this.cookie );
+			headers.put( cookieName, Collections.singletonList( cookies.toString() ) );
+			return headers;
+		}
+	}
+
+	// At most 64 requests run at once and 32 per first origin, kept across redirects; the others wait in order.
+	private static final class RequestPool
+	{
+		static final RequestPool INSTANCE = new RequestPool();
+
+		private static final int MAX_RUNNING = 64;
+		private static final int MAX_RUNNING_PER_ORIGIN = 32;
+
+		private final ThreadPoolExecutor fExecutor;
+		private final Map<String, LinkedHashSet<Task>> fWaiting = new HashMap<String, LinkedHashSet<Task>>();
+		private final Map<String, Integer> fRunning = new HashMap<String, Integer>();
+		private int fRunningCount = 0;
+		private long fNextOrder = 0;
+
+		final class Task implements Runnable
+		{
+			final String origin;
+			final long order;
+			final Runnable work;
+
+			Task( String origin, long order, Runnable work )
+			{
+				this.origin = origin;
+				this.order = order;
+				this.work = work;
+			}
+
+			@Override
+			public void run()
+			{
+				try
+				{
+					this.work.run();
+				}
+				finally
+				{
+					finished( this );
+				}
+			}
+		}
+
+		private RequestPool()
+		{
+			final AtomicInteger threadCount = new AtomicInteger();
+			fExecutor = new ThreadPoolExecutor( MAX_RUNNING, MAX_RUNNING, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>(), new ThreadFactory()
+			{
+				@Override
+				public Thread newThread( Runnable runnable )
+				{
+					return new Thread( runnable, "network-request-" + threadCount.incrementAndGet() );
+				}
+			});
+			fExecutor.allowCoreThreadTimeOut( true );
+		}
+
+		synchronized Task submit( String origin, Runnable work )
+		{
+			Task task = new Task( origin, fNextOrder++, work );
+			LinkedHashSet<Task> queue = fWaiting.get( origin );
+			if ( null == queue )
+			{
+				queue = new LinkedHashSet<Task>();
+				fWaiting.put( origin, queue );
+			}
+			queue.add( task );
+			startWaiting();
+			return task;
+		}
+
+		// Removes a task that has not started yet.
+		synchronized void remove( Task task )
+		{
+			LinkedHashSet<Task> queue = ( null == task ) ? null : fWaiting.get( task.origin );
+			if ( null != queue && queue.remove( task ) && queue.isEmpty() )
+			{
+				fWaiting.remove( task.origin );
+			}
+		}
+
+		private synchronized void finished( Task task )
+		{
+			fRunningCount--;
+			int running = fRunning.get( task.origin ) - 1;
+			if ( running == 0 )
+			{
+				fRunning.remove( task.origin );
+			}
+			else
+			{
+				fRunning.put( task.origin, running );
+			}
+			startWaiting();
+		}
+
+		private void startWaiting()
+		{
+			Task next;
+			while ( fRunningCount < MAX_RUNNING && null != ( next = firstStartable() ) )
+			{
+				remove( next );
+				fRunningCount++;
+				fRunning.put( next.origin, runningTo( next.origin ) + 1 );
+				fExecutor.execute( next );
+			}
+		}
+
+		// The oldest waiting task whose origin is below its limit.
+		private Task firstStartable()
+		{
+			Task first = null;
+			for ( Map.Entry<String, LinkedHashSet<Task>> entry : fWaiting.entrySet() )
+			{
+				if ( runningTo( entry.getKey() ) >= MAX_RUNNING_PER_ORIGIN )
+				{
+					continue;
+				}
+				Task head = entry.getValue().iterator().next();
+				if ( null == first || head.order < first.order )
+				{
+					first = head;
+				}
+			}
+			return first;
+		}
+
+		private int runningTo( String origin )
+		{
+			Integer running = fRunning.get( origin );
+			return ( null == running ) ? 0 : running;
+		}
+	}
+
 	private class AsyncNetworkRequestRunnable implements Runnable
 	{
 		private 	NetworkRequestParameters			requestParameters;
-		private		CopyOnWriteArrayList<AsyncNetworkRequestRunnable> connectionList;
+		private		final int							serial;
 		public 		NetworkRequestState					requestState;
+		private		RequestPool.Task					poolTask			= null;
+		private		volatile HttpExchange				currentExchange		= null;
+		private		boolean								isReleased			= false; // read and written on the Corona thread only
 
-		public AsyncNetworkRequestRunnable( NetworkRequestParameters requestParameters, CopyOnWriteArrayList<AsyncNetworkRequestRunnable> connectionList )
+		public AsyncNetworkRequestRunnable( NetworkRequestParameters requestParameters, int serial )
 		{
 			this.requestParameters = requestParameters;
-			this.connectionList = connectionList;
+			this.serial = serial;
 			// Check for null here instead of in extractRequestParameters is so that we can return an isError to the callback function.
 			String url = "";
 			if(this.requestParameters.requestURL != null) {
@@ -1225,257 +1781,248 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 			this.requestState = new NetworkRequestState(url, this.requestParameters.isDebug );
 		}
 
-		public boolean abort( CoronaRuntime runtime )
+		public void submit()
 		{
-			// For now, all we can really do is flag the request as cancelled (so we won't get any more callbacks) and
-			// unregister the callback now while we have the chance (when the connection finally completes, the Lua state
-			// might be gone)...
-			//
+			this.poolTask = RequestPool.INSTANCE.submit( originOf( this.requestParameters.requestURL ), this );
+		}
+
+		// Must be called on the Corona thread. A waiting request is never sent; a running one stops at once.
+		public void cancel( LuaState luaState )
+		{
 			this.requestState.isRequestCancelled.set( true );
+			RequestPool.INSTANCE.remove( this.poolTask );
+			HttpExchange exchange = this.currentExchange;
+			if ( null != exchange )
+			{
+				exchange.cancel();
+			}
+			release( luaState );
+		}
+
+		// Must be called on the Corona thread. Releases the listener and the id; the id keeps the last cancel flag.
+		private void release( LuaState luaState )
+		{
+			if ( this.isReleased )
+			{
+				return;
+			}
+			this.isReleased = true;
+
 			if (this.requestParameters.callback != null)
 			{
-				this.requestParameters.callback.unregister( runtime );
+				this.requestParameters.callback.release( luaState );
 			}
-			return false;
+
+			int idRef = this.requestState.requestIdRef;
+			if ( idRef != CoronaLua.REFNIL )
+			{
+				luaState.rawGet(LuaState.REGISTRYINDEX, idRef);
+				setIdEntry( luaState, -1, this.requestState.isRequestCancelled.get() );
+				luaState.pop( 1 );
+				CoronaLua.deleteRef( luaState, idRef );
+			}
+			fOpenRequests.remove( this.serial );
+		}
+
+		private void postRelease()
+		{
+			if ( null == this.requestParameters.dispatcher )
+			{
+				return;
+			}
+			this.requestParameters.dispatcher.send( new CoronaRuntimeTask()
+			{
+				@Override
+				public void executeUsing( CoronaRuntime runtime )
+				{
+					release( runtime.getLuaState() );
+				}
+			});
+		}
+
+		// The first hop: the app's headers, with the charset added to a text body's Content-Type.
+		private Hop firstHop() throws Exception
+		{
+			URL url = this.requestParameters.requestURL;
+			Map<String, List<String>> headers = new LinkedHashMap<String, List<String>>();
+
+			if (url.getUserInfo() != null)
+			{
+				debug("Adding basic auth header");
+				String basicAuth = "Basic " + new String(Base64.encodeToString(url.getUserInfo().getBytes(), Base64.DEFAULT));
+				headers.put("Authorization", Collections.singletonList(basicAuth));
+			}
+
+			debug("Opening connection to: %s", url);
+
+			String requestBodyCharset = "UTF-8";
+
+			if (this.requestParameters.requestHeaders != null)
+			{
+				for (Map.Entry<String, String> entry : this.requestParameters.requestHeaders.entrySet())
+				{
+					String key = entry.getKey();
+					String value = entry.getValue();
+
+					if ( "Content-Type".equalsIgnoreCase( key ) )
+					{
+						debug("Content-Type header value for POST/PUT is: %s", value);
+
+						if ( this.requestParameters.bBodyIsText )
+						{
+							// If the request body is text, we need to record the specified character encoding (if any) from
+							// the supplied Content-Type header so we can apply it to the request body later.  If there is no
+							// character encoding specified on the Content-Type header, then we need to set it's charset attribute
+							// explicitly here (to the default).
+							//
+							String ctCharset = getContentTypeEncoding( value );
+							if ( null != ctCharset )
+							{
+								try
+								{
+									Charset.forName(ctCharset);
+									requestBodyCharset = ctCharset;
+								}
+								catch (Exception e)
+								{
+									// This is bad, caller supplied a charset in the Content-Type header that we don't support - error out.
+									//
+									throw new Exception("Caller specified an unsupported character encoding in Content-Type charset, was: " + ctCharset);
+								}
+							}
+							else
+							{
+								value += "; charset=" + requestBodyCharset;
+								debug("Adding default charset to Content-Type header: %s", value);
+							}
+						}
+					}
+
+					headers.put(key, Collections.singletonList(value));
+				}
+			}
+
+			String method = this.requestParameters.method;
+			RequestBody body = null;
+			if ( isBodyMethod( method ) && ( null != this.requestParameters.requestBody ) )
+			{
+				body = new RequestBody( this.requestParameters.requestBody, requestBodyCharset );
+			}
+			return new Hop( url, method, headers, null, body );
+		}
+
+		// Sets up the exchange of a hop; it is sent later.
+		private HttpExchange exchangeFor( Hop hop ) throws IOException
+		{
+			HttpExchange exchange = new HttpExchange.UrlConnectionExchange( hop.url, hop.method, hop.headersToSend(), hop.body, this.requestParameters.timeout * 1000 );
+			this.currentExchange = exchange;
+			if ( this.requestState.isRequestCancelled.get() )
+			{
+				exchange.cancel();
+			}
+			return exchange;
+		}
+
+		// The request body of POST, PUT and PATCH, opened again for each hop that sends it.
+		private class RequestBody implements HttpExchange.Body
+		{
+			private final Object source; // byte[] or CoronaFileSpec
+			private final long length;
+			private long bytesReported = 0;
+
+			public RequestBody( Object requestBody, String charset ) throws IOException
+			{
+				if ( requestBody instanceof String )
+				{
+					debug("Request body is text from Lua string (requestBodyCharset: %s)", charset);
+					this.source = ((String)requestBody).getBytes(charset);
+				}
+				else
+				{
+					this.source = requestBody;
+				}
+
+				// A body file that cannot be read fails the request before any event.
+				open().close();
+				if ( this.source instanceof byte[] )
+				{
+					this.length = ((byte[])this.source).length;
+				}
+				else
+				{
+					this.length = ((CoronaFileSpec)this.source).getFileSize();
+				}
+				debug("Request body size: %d", this.length);
+			}
+
+			@Override
+			public InputStream open() throws IOException
+			{
+				if ( this.source instanceof byte[] )
+				{
+					return new ByteArrayInputStream( (byte[])this.source );
+				}
+				return ((CoronaFileSpec)this.source).getInputStream();
+			}
+
+			@Override
+			public long length()
+			{
+				return this.length;
+			}
+
+			@Override
+			public void sent( long bytesSent )
+			{
+				// A later hop or a rewind sends the body again from its start, and the progress must not go back.
+				if ( bytesSent <= this.bytesReported )
+				{
+					return;
+				}
+				this.bytesReported = bytesSent;
+				if ( requestParameters.progressDirection == ProgressDirection.UPLOAD )
+				{
+					requestState.bytesTransferred = bytesSent;
+					if (requestParameters.callback != null)
+					{
+						requestParameters.callback.call( requestState );
+					}
+				}
+			}
 		}
 
 		public void run()
 		{
+			if ( this.requestState.isRequestCancelled.get() )
+			{
+				return;
+			}
 
-			this.connectionList.add(this);
-
-			long bytesToUpload = 0; // 0 == Definitively no upload body
-			long bytesUploaded = 0;
 			long bytesToDownload = 0; // 0 == Definitively no download body
 			long bytesDownloaded = 0;
 
 			try
 			{
-				HttpURLConnection urlConnection = null;
-
 				try
 				{
-					urlConnection = (HttpURLConnection) this.requestParameters.requestURL.openConnection();
-					urlConnection.setConnectTimeout( this.requestParameters.timeout * 1000 );
-					urlConnection.setReadTimeout( this.requestParameters.timeout * 1000 );
+					Hop hop = firstHop();
+					HttpExchange exchange = exchangeFor( hop );
 
-					// fix 'PATCH' request Error
-					if (this.requestParameters.method.equals("PATCH") && android.os.Build.VERSION.SDK_INT <= 19) // 19=android.os.Build.VERSION_CODES.KITKAT
+					if ( this.requestParameters.progressDirection == ProgressDirection.UPLOAD )
 					{
-						urlConnection.setRequestProperty("X-HTTP-Method-Override", "PATCH");
-						urlConnection.setRequestMethod("POST");
-						debug("Network request: PATCH replaced on POST", this.requestParameters.method);
-					}
-					else
-					{
-						urlConnection.setRequestMethod( this.requestParameters.method ); // GET, POST, PUT, HEAD, DELETE
-						debug("Network request: ", this.requestParameters.method);
-					}
-
-
-					// See 301 and 302 handling below
-					urlConnection.setInstanceFollowRedirects( false );
-
-					if (this.requestParameters.requestURL.getUserInfo() != null)
-					{
-						debug("Adding basic auth header");
-						String basicAuth = "Basic " + new String(Base64.encodeToString(this.requestParameters.requestURL.getUserInfo().getBytes(), Base64.DEFAULT));
-						urlConnection.setRequestProperty("Authorization", basicAuth);
-					}
-
-					debug("Opening connection to: %s", this.requestParameters.requestURL);
-
-					String requestBodyCharset = "UTF-8";
-					Boolean wasCtHeaderSpecified = false;
-
-					// Set any request headers
-					if (this.requestParameters.requestHeaders != null)
-					{
-						for (Map.Entry<String, String> entry : this.requestParameters.requestHeaders.entrySet())
+						// Sent also without a body, so that bytesEstimated shows that no upload progress is coming.
+						this.requestState.phase = "began";
+						this.requestState.bytesEstimated = ( null != hop.body ) ? hop.body.length() : 0;
+						if (this.requestParameters.callback != null)
 						{
-							String key = entry.getKey();
-							String value = entry.getValue();
-
-							if ( "Content-Type".equalsIgnoreCase( key ) )
-							{
-								debug("Content-Type header value for POST/PUT is: %s", value);
-
-								wasCtHeaderSpecified = true;
-
-								if ( this.requestParameters.bBodyIsText )
-								{
-									// If the request body is text, we need to record the specified character encoding (if any) from
-									// the supplied Content-Type header so we can apply it to the request body later.  If there is no
-									// character encoding specified on the Content-Type header, then we need to set it's charset attribute
-									// explicitly here (to the default).
-									//
-									String ctCharset = getContentTypeEncoding( value );
-									if ( null != ctCharset )
-									{
-										try
-										{
-											Charset.forName(ctCharset);
-											requestBodyCharset = ctCharset;
-										}
-										catch (Exception e)
-										{
-											// This is bad, caller supplied a charset in the Content-Type header that we don't support - error out.
-											//
-											throw new Exception("Caller specified an unsupported character encoding in Content-Type charset, was: " + ctCharset);
-										}
-									}
-									else
-									{
-										value += "; charset=" + requestBodyCharset;
-										debug("Adding default charset to Content-Type header: %s", value);
-									}
-								}
-							}
-
-							urlConnection.setRequestProperty(key, value);
+							this.requestParameters.callback.call( this.requestState );
 						}
 					}
+					this.requestState.phase = "progress";
 
-					// Write the request body
-					//
-					if (this.requestParameters.method.equals("POST") || this.requestParameters.method.equals("PUT") || this.requestParameters.method.equals("PATCH"))
-					{
-						if ( ( null != this.requestParameters.requestBody ) && ( ! wasCtHeaderSpecified ))
-						{
-							// We check for the presence of a Content-Type request header on param validation whenever a request body
-							// is specified, so we should never encounter this case.
-							//
-							debug("No Content-Type request header was provided for the POST/PUT");
-						}
-
-						OutputStream out = null;
-						InputStream in = null;
-
-						try
-						{
-							if ( this.requestParameters.requestBody instanceof String )
-							{
-								debug("Request body is text from Lua string (requestBodyCharset: %s)", requestBodyCharset);
-								String bodyString = (String)this.requestParameters.requestBody;
-								in = new ByteArrayInputStream(bodyString.getBytes(requestBodyCharset));
-								// Content-Length is in bytes (not characters)
-								bytesToUpload = in.available();
-							}
-							else if ( this.requestParameters.requestBody instanceof byte[] )
-							{
-								debug("Request body is binary from Lua string");
-								byte[] bodyBytes = (byte[])this.requestParameters.requestBody;
-								in = new ByteArrayInputStream(bodyBytes);
-								bytesToUpload = bodyBytes.length;
-							}
-							else if ( this.requestParameters.requestBody instanceof CoronaFileSpec )
-							{
-								debug("Request body is from a file");
-								CoronaFileSpec fileSpec = (CoronaFileSpec)this.requestParameters.requestBody;
-								in = fileSpec.getInputStream();
-								bytesToUpload = fileSpec.getFileSize();
-							}
-
-							debug("Request body size: %d", bytesToUpload);
-
-							if ( this.requestParameters.progressDirection == ProgressDirection.UPLOAD )
-							{
-								this.requestState.phase = "began";
-								this.requestState.bytesEstimated = bytesToUpload;
-								if (this.requestParameters.callback != null)
-								{
-									this.requestParameters.callback.call( this.requestState );
-								}
-							}
-
-							this.requestState.phase = "progress";
-
-							if ( null != in )
-							{
-								urlConnection.setDoOutput(true);
-
-		 						// Call either setFixedLengthStreamingMode if size is known, or setChunkedStreamingMode
-		 						// if size is not known, otherwise the urlconnection will buffer the complete request
-		 						// body in memory.
-								//
-								if ((bytesToUpload > 0) && (bytesToUpload < Integer.MAX_VALUE))
-								{
-									urlConnection.setFixedLengthStreamingMode((int)bytesToUpload);
-								}
-								else
-								{
-									// Unknown or greater than max int.
-									//
-									// Use the default chunk size (recommended)
-									//
-									urlConnection.setChunkedStreamingMode(0);
-								}
-
-								in = new BufferedInputStream( in );
-								out = new BufferedOutputStream(urlConnection.getOutputStream());
-
-								final int sendBufferSize = 1024;
-
-								byte[] buffer = new byte[sendBufferSize];
-								int bufferLength = 0; //used to store a temporary size of the buffer
-
-								// Stream the request body (input) to the server (output)
-								//
-								while (!this.requestState.isRequestCancelled.get() && ((bufferLength = in.read(buffer)) > 0))
-								{
-									out.write(buffer, 0, bufferLength);
-
-									//add up the size so we know how much is uploaded
-									bytesUploaded += bufferLength;
-
-									if ( this.requestParameters.progressDirection == ProgressDirection.UPLOAD )
-									{
-										this.requestState.bytesTransferred = bytesUploaded;
-										if (this.requestParameters.callback != null)
-										{
-											this.requestParameters.callback.call( this.requestState );
-										}
-									}
-								}
-							}
-							else
-							{
-								debug("No request body supplied");
-							}
-						}
-						finally
-						{
-							if ( null != in )
-							{
-								in.close();
-							}
-							if ( null != out )
-							{
-								out.close();
-							}
-						}
-					}
-					else
-					{
-						// No request body to upload, but upload status requested.  We will send this anyway, since this way
-						// you will at least see that the bytesToUpload is zero, and know that no more progress is coming...
-						//
-						if ( this.requestParameters.progressDirection == ProgressDirection.UPLOAD )
-						{
-							this.requestState.phase = "began";
-							if (this.requestParameters.callback != null)
-							{
-								this.requestParameters.callback.call( this.requestState );
-							}
-						}
-					}
-
-					// Now we need to inspect the response code and response body (via either input or error streams) to determine if there
-					// actually is a response body...
-
-					debug("Waiting for response code (%s)", urlConnection.getURL().toString());
-					int responseCode = urlConnection.getResponseCode();
-					debug("Got response code %d (%s)", responseCode, urlConnection.getURL().toString());
+					debug("Waiting for response code (%s)", hop.url.toString());
+					int responseCode = exchange.send();
+					debug("Got response code %d (%s)", responseCode, hop.url.toString());
 
 					// Handle redirects ourselves (unless the caller opts to handle them theirselves)
 					// since the HttpURLConnection class doesn't do so properly on some
@@ -1488,12 +2035,11 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 					int numRedirects = 0;
 					final int maxRedirects = 10;
 
-					while (this.requestParameters.bHandleRedirects &&
-							(responseCode == 301 || responseCode == 302 || responseCode == 303 || responseCode == 307))
+					while (this.requestParameters.bHandleRedirects && isFollowed(responseCode, hop.url, exchange.headers()))
 					{
-						String locHeader = urlConnection.getHeaderField("Location"); // get the location
-						String origURL = urlConnection.getURL().toString();
-						List<String> cookies = urlConnection.getHeaderFields().get("Set-Cookie");
+						String locHeader = lastHeaderValue(exchange.headers(), "Location"); // get the location
+						String origURL = hop.url.toString();
+						List<String> cookies = headerValues(exchange.headers(), "Set-Cookie");
 
 						if (locHeader == null || locHeader.equals(""))
 						{
@@ -1512,53 +2058,28 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 							System.out.println("WARNING: " + String.format("redirecting from HTTPS to HTTP (%s -> %s)", origURL, locHeader));
 						}
 
-						URL url = new URL(urlConnection.getURL(), locHeader);
+						URL url = new URL(hop.url, locHeader);
 
 						debug("Handling %d redirect to: %s", responseCode, locHeader);
 
-						// Make a new HttpURLConnection instance
-						// As the cURL guys say: Violate RFC 2616/10.3.3 and switch from POST to GET
-						urlConnection = (HttpURLConnection) url.openConnection();
-						urlConnection.setConnectTimeout( this.requestParameters.timeout * 1000 );
-						urlConnection.setReadTimeout( this.requestParameters.timeout * 1000 );
-						urlConnection.setInstanceFollowRedirects( false );
-
-						// Reflect all cookies
-						// Must be done as a single header or sadness ensues
-						if (cookies != null)
-						{
-							String cookieHeader = "";
-
-							for (String cookie : cookies)
-							{
-								debug("=== set cookie: %s ('%s')", cookie, cookie.split(";")[0]);
-								// the split is there to get rid of cookie attributes which
-								// are not needed by the server side like expires, path, etc.
-								if (cookieHeader.length() > 0)
-								{
-									cookieHeader += "; ";
-								}
-								cookieHeader += cookie.split(";")[0];
-							}
-							debug("=== set Cookie: %s", cookieHeader);
-							urlConnection.addRequestProperty("Cookie", cookieHeader);
-						}
+						hop = hop.next( responseCode, url, reflectedCookies( cookies ) );
+						exchange.cancel();
+						exchange = exchangeFor( hop );
 
 						// TODO: we need to change all 4 platforms at the same time do this
 						// Put the new location in the networkRequest event
-						// this.requestState.url = urlConnection.getURL().toString();
+						// this.requestState.url = hop.url.toString();
 
-						debug("Waiting for response code (%s)", urlConnection.getURL().toString());
-						responseCode = urlConnection.getResponseCode();
-						debug("Got response code %d (%s)", responseCode, urlConnection.getURL().toString());
+						debug("Waiting for response code (%s)", hop.url.toString());
+						responseCode = exchange.send();
+						debug("Got response code %d (%s)", responseCode, hop.url.toString());
 					}
 
 					Boolean isErrorStream = false;
-					InputStream is = null;
+					InputStream is = exchange.body();
 
 					if ( responseCode >= 200 && responseCode < 300 )
 					{
-						is = urlConnection.getInputStream();
 						if ( null != is )
 						{
 							// If we have an input stream, lets make sure that there's some data on it (some "success" responses do not
@@ -1578,21 +2099,18 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 							}
 						}
 					}
-					else
+					else if ( null != is )
 					{
-						is = urlConnection.getErrorStream();
-						if ( null != is )
-						{
-							isErrorStream = true;
-						}
+						isErrorStream = true;
 					}
 
+					Map<String, List<String>> responseHeaders = exchange.headers();
 					requestState.status = responseCode;
-					requestState.responseHeaders = urlConnection.getHeaderFields();
+					requestState.responseHeaders = responseHeaders;
 
 					if ( null != is )
 					{
-						bytesToDownload = urlConnection.getContentLength(); // Fairly unreliable, will often be -1 (length unknown, usually chunked transfer)
+						bytesToDownload = contentLength( responseHeaders ); // Fairly unreliable, will often be -1 (length unknown, usually chunked transfer)
 					}
 
 					if ( this.requestParameters.progressDirection == ProgressDirection.DOWNLOAD )
@@ -1619,7 +2137,7 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 						// implies text, and if so, assign a default encoding.  In that case, we will also attempt to
 						// determine whether the encoding is contained in the content (as an xml or html meta tag).
 						//
-						String contentType = urlConnection.getContentType();
+						String contentType = lastHeaderValue(responseHeaders, "Content-Type");
 						if (contentType == null) {
 							contentType = "";
 						}
@@ -1921,9 +2439,10 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 				}
 				finally
 				{
-					if ( null != urlConnection )
+					HttpExchange exchange = this.currentExchange;
+					if ( null != exchange )
 					{
-						urlConnection.disconnect();
+						exchange.cancel();
 					}
 				}
 			}
@@ -2020,7 +2539,7 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 				this.requestParameters.callback.call( this.requestState, true );
 			}
 
-			this.connectionList.remove(this);
+			postRelease();
 		}
 	}
 
@@ -2081,16 +2600,22 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 		final NetworkRequestParameters requestParameters = new NetworkRequestParameters();
 		if (requestParameters.extractRequestParameters(luaState))
 		{
-			AsyncNetworkRequestRunnable request;
-			request = new AsyncNetworkRequestRunnable( requestParameters, this.fOpenRequests );
-			AtomicBoolean isCancelled = request.requestState.isRequestCancelled;
+			int serial = ++this.fLastSerial;
+			AsyncNetworkRequestRunnable request = new AsyncNetworkRequestRunnable( requestParameters, serial );
 
-			Thread t = new Thread(request);
-			t.start();
-
-			// Return the "requestId" object, which happens to be the AtomicBoolean to cancel the request
+			// Return the "requestId" object: a Lua value, or else the AtomicBoolean to cancel the request
 			//
-			luaState.pushJavaObjectRaw(isCancelled);
+			if ( this.fIdTableRef != CoronaLua.REFNIL )
+			{
+				request.requestState.requestIdRef = pushNewId( luaState, serial );
+			}
+			else
+			{
+				luaState.pushJavaObjectRaw( request.requestState.isRequestCancelled );
+			}
+
+			this.fOpenRequests.put( serial, request );
+			request.submit();
 
 			return 1;
 		}

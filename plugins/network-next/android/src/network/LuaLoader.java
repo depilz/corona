@@ -12,6 +12,8 @@
 package network;
 
 import java.io.*;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import android.app.Activity;
 import com.naef.jnlua.LuaState;
@@ -31,8 +33,8 @@ public class LuaLoader implements JavaFunction, CoronaRuntimeListener {
 	private static final String EVENT_NAME = "networkLibraryEvent";
 
 	// Performs an async network request when Lua functions network.request(), network.download(),
-	// and network.upload() are called.
-	private NetworkRequest fNetworkRequest = null;
+	// and network.upload() are called; one per runtime's Lua state.
+	private final Map<LuaState, NetworkRequest> fNetworkRequests = new ConcurrentHashMap<LuaState, NetworkRequest>();
 
 	// Reference to the last active Corona runtime task dispatcher.
 	private CoronaRuntimeTaskDispatcher fRuntimeTaskDispatcher = null;
@@ -53,11 +55,12 @@ public class LuaLoader implements JavaFunction, CoronaRuntimeListener {
 	{
 		NetworkRequest.debug("LuaLoader invoke - luaState: %s", Integer.toHexString(System.identityHashCode(L)));
 
-		this.fNetworkRequest = new NetworkRequest(this);
+		NetworkRequest networkRequest = new NetworkRequest(this, L);
+		this.fNetworkRequests.put(L, networkRequest);
 
 		// Add functions to library
 		NamedJavaFunction[] luaFunctions = new NamedJavaFunction[] {
-			this.fNetworkRequest,
+			networkRequest,
 			new NetworkCancel(this),
 			new NetworkGetConnectionStatus(this),
 		};
@@ -146,7 +149,11 @@ public class LuaLoader implements JavaFunction, CoronaRuntimeListener {
 	public void onExiting( CoronaRuntime runtime ) 
 	{
 		NetworkRequest.debug("onExiting");
-		this.fNetworkRequest.abortOpenConnections( runtime );
+		NetworkRequest networkRequest = this.fNetworkRequests.remove( runtime.getLuaState() );
+		if ( null != networkRequest )
+		{
+			networkRequest.abortOpenConnections( runtime );
+		}
 	}
 
 	/**
@@ -178,6 +185,12 @@ public class LuaLoader implements JavaFunction, CoronaRuntimeListener {
 		
 		// Post the runnable object onto the UI thread's message queue.
 		return handler.post(runnable);
+	}
+
+	/** Gets the network.request() implementation of the runtime that owns the given Lua state, or null. */
+	public NetworkRequest getNetworkRequest( LuaState luaState )
+	{
+		return fNetworkRequests.get( luaState );
 	}
 
 	/**
