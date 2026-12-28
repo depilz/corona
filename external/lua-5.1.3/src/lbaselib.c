@@ -18,6 +18,7 @@
 
 #include "lauxlib.h"
 #include "lualib.h"
+#include "lstate.h"
 
 /*
  ** If your system does not support `stdout', you can just remove this function.
@@ -599,8 +600,21 @@ static int luaB_corunning (lua_State *L) {
 }
 
 
+/*
+** Lua 5.3's coroutine.isyieldable: whether coroutine.yield would succeed
+** here. The main thread never yields. A coroutine cannot yield across a
+** C call (pcall, a metamethod, a for iterator, a C callback) made since it
+** was resumed: the same test as lua_yield's.
+*/
+static int luaB_isyieldable (lua_State *L) {
+  lua_pushboolean(L, L != G(L)->mainthread && L->nCcalls <= L->baseCcalls);
+  return 1;
+}
+
+
 static const luaL_Reg co_funcs[] = {
   {"create", luaB_cocreate},
+  {"isyieldable", luaB_isyieldable},
   {"resume", luaB_coresume},
   {"running", luaB_corunning},
   {"status", luaB_costatus},
