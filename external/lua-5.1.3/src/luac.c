@@ -17,6 +17,7 @@
 
 #include "ldo.h"
 #include "lfunc.h"
+#include "lgc.h"
 #include "lmem.h"
 #include "lobject.h"
 #include "lopcodes.h"
@@ -160,8 +161,21 @@ static int writer(lua_State* L, const void* p, size_t size, void* u)
 struct Smain {
 	int argc;
 	const char** argv;
+	const char* chunkName;
 	int result;
 };
+
+/* Gives f and every function nested in it the same source, so that ldump.c writes it only once. */
+static void setsource(lua_State* L, Proto* f, TString* source)
+{
+	int i;
+	f->source = source;
+	luaC_objbarrier( L, f, source );
+	for (i=0; i<f->sizep; i++)
+	{
+		setsource( L, f->p[i], source );
+	}
+}
 
 static int pmain(lua_State* L)
 {
@@ -192,6 +206,15 @@ static int pmain(lua_State* L)
 				fprintf( stderr, "BUILD ERROR: %s\n", lua_tostring( L, -1 ) );
 				break;
 			}
+
+			// Renamed after loading, so that a compile error still names the full path.
+			if ( s->chunkName )
+			{
+				Proto* p = toproto( L, -1 );
+				lua_pushfstring( L, "@%s", s->chunkName );
+				setsource( L, p, rawtsvalue( L->top - 1 ) );
+				lua_pop( L, 1 );
+			}
 		}
 	}
 
@@ -216,19 +239,27 @@ static int pmain(lua_State* L)
 	return 0;
 }
 
+/* chunkName, when not NULL, replaces the "@<path>" source of every compiled chunk with "@<chunkName>". */
 int
-Rtt_LuaCompile( lua_State *L, int numSources, const char** sources, const char* dstFile, int stripDebug )
+Rtt_LuaCompileNamed( lua_State *L, int numSources, const char** sources, const char* dstFile, int stripDebug, const char* chunkName )
 {
     int status = 0;
 	struct Smain s;
 	s.argc = numSources;
 	s.argv = sources;
+	s.chunkName = chunkName;
 	s.result = 0;
 
 	output = dstFile;
 	stripping = stripDebug;
 	status = lua_cpcall( L, pmain, &s );
 	return ( 0 == status ? s.result : status );
+}
+
+int
+Rtt_LuaCompile( lua_State *L, int numSources, const char** sources, const char* dstFile, int stripDebug )
+{
+	return Rtt_LuaCompileNamed( L, numSources, sources, dstFile, stripDebug, NULL );
 }
 
 #else

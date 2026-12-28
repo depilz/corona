@@ -52,6 +52,7 @@ class AppPackagerParams
 		S32 fTargetVersion;
 		S32 fTargetDevice;
 		bool fIsStripDebug;
+		bool fRelativeChunkNames;
 		String fBuildSettingsPath;
 		bool fIncludeBuildSettings;
 		mutable DeviceBuildData *fDeviceBuildData;
@@ -98,6 +99,8 @@ class AppPackagerParams
 		const char * GetCertType() const { return fCertType.GetString(); }
 		bool IsStripDebug() const { return fIsStripDebug; }
 		void SetStripDebug( bool newValue ) { fIsStripDebug = newValue; }
+		bool IsRelativeChunkNames() const { return fRelativeChunkNames; }
+		void SetRelativeChunkNames( bool newValue ) { fRelativeChunkNames = newValue; }
 		void SetBuildMessage( const char * newValue ) { fBuildMessage.Set( newValue ); }
 		const char * GetBuildMessage( ) { return fBuildMessage.GetString(); }
 #ifdef AUTO_INCLUDE_MONETIZATION_PLUGIN
@@ -291,10 +294,12 @@ class PlatformAppPackager
 		String fErrorMesg;
 		String fSplashImageFile;
         bool fNeverStripDebugInfo;
+		bool fRelativeChunkNames;
 		TargetDevice::Platform fTargetPlatform;
 };
 
 Rtt_EXPORT int Rtt_LuaCompile( lua_State *L, int numSources, const char** sources, const char* dstFile, int stripDebug );
+Rtt_EXPORT int Rtt_LuaCompileNamed( lua_State *L, int numSources, const char** sources, const char* dstFile, int stripDebug, const char* chunkName );
 	
 // ----------------------------------------------------------------------------
 
