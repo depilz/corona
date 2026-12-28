@@ -44,7 +44,9 @@ What it costs:
 
 - Up to the budget in each frame while a cycle is under way, on top of the frame's own work.
 - One step can take longer than the budget. The end of a cycle's marking cannot be cut, and neither can the marking of
-  one table: a list of about 150,000 tables took about 50 ms on a Galaxy A21s. The same tables in lists of 200 did not.
+  one table. On a Galaxy A21s with a 50 MB Lua heap, in an app that made 400 small tables a frame, the longest of the
+  three frames after a list of 300,000 numbers took 44 to 53 ms (median) with a budget of 4, and 16 ms with 1 or with
+  the key off.
 - The engine does not see how long the graphics chip needs for the frame. In a scene limited by that chip, the steps can
   take time the frame does not have. Start with 1 ms and measure before you raise it.
 - A step starts the collector again when the app stopped it with `collectgarbage("stop")`. An app that keeps the
@@ -52,4 +54,5 @@ What it costs:
 - Before its first step in a frame, the engine forgets the work the collector owes after a large allocation in the
   middle of a cycle. Without that, one step would run until the debt is paid. The collector's own pacing then does
   less, so the heap can grow larger between cycles.
-- Where the frame is drawn apart from its update (the Mac Simulator and Windows), the steps run after the update.
+- Where the frame is drawn apart from its update (the Mac Simulator, macOS apps and Windows), the steps run after the
+  update.
