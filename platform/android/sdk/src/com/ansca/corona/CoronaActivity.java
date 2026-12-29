@@ -2973,8 +2973,16 @@ public class CoronaActivity extends Activity {
 		// will cause a crash unless we check to make sure theres something to handle it
 		if (intent.resolveActivity(getPackageManager()) != null) {
 			startActivityForResult(intent, requestCode);
-		} else {
+			return;
+		}
+
+		// No camera app answered. Our own camera screen only takes photos, and only on a device with a camera.
+		// Otherwise send the Lua listener an empty string, so that it is not left waiting.
+		unregisterActivityResultHandler(handler);
+		if ((eventGenerator instanceof ImagePickerEventGenerator) && (CameraServices.getCameraCount() > 0)) {
 			launchCoronaCameraActivity(destinationFilePath);
+		} else if (fCoronaRuntime != null) {
+			fCoronaRuntime.getTaskDispatcher().send(eventGenerator.generateEvent(""));
 		}
 	}
 
