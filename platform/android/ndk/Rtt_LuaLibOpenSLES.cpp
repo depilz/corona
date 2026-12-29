@@ -280,7 +280,7 @@ namespace Rtt
 			{
 				LuaContext *context = LuaContext::GetContext(L);
 				callback = Rtt_NEW(LuaContext::GetAllocator(L), PlatformNotifier(context->LuaState()));
-				callback->SetListenerRef(-1);
+				callback->SetListenerRef(L, -1);
 			}
 			// Don't pop the function yet. Leave it on the stack so the implementation can easily access the function.
 			lua_pop(L, 1);

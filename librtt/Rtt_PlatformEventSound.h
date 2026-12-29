@@ -41,8 +41,14 @@ class PlatformEventSound : public PlatformAudioPlayer
 		bool WantsReleaseOnComplete() const { return fReleaseOnComplete; }
 		void SetWantsReleaseOnComplete( bool newValue ) { fReleaseOnComplete = newValue; }
 
+		// A queued completion event still points to the sound, so only its last one may delete it
+		bool HasPendingCompletion() const { return fNumPendingCompletions > 0; }
+
 	private:
+		friend class EventSoundCompletionEvent;
+
 		bool fReleaseOnComplete;
+		int fNumPendingCompletions;
 };
 
 // ----------------------------------------------------------------------------

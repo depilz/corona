@@ -101,22 +101,21 @@ PlatformNotifier::HasListener() const
 }
 	
 void
-PlatformNotifier::SetListenerRef( int index )
+PlatformNotifier::SetListenerRef( lua_State *callerL, int index )
 {
 	// If a listener is already set, we will clear it and set a new listener.
 	// CleanupNotifier already checks for LUA_NOREF != fListenerRef
 	CleanupNotifier();
 
-	lua_State * L = fLuaState.Dereference();
-	Rtt_ASSERT( L );
+	Rtt_ASSERT( callerL );
 
-	if ( L )
+	if ( callerL )
 	{
-		int t = lua_type( L, index );
+		int t = lua_type( callerL, index );
 		if ( LUA_TFUNCTION == t || LUA_TTABLE == t )
 		{
-			lua_pushvalue( L, index );
-			fListenerRef = luaL_ref( L, LUA_REGISTRYINDEX );
+			lua_pushvalue( callerL, index );
+			fListenerRef = luaL_ref( callerL, LUA_REGISTRYINDEX );
 		}
 	}
 }

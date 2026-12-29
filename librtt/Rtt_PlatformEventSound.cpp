@@ -31,13 +31,16 @@ class EventSoundCompletionEvent : public CompletionEvent
 EventSoundCompletionEvent::EventSoundCompletionEvent( PlatformEventSound *sound )
 :	fSound( sound )
 {
+	++fSound->fNumPendingCompletions;
 }
 
 EventSoundCompletionEvent::~EventSoundCompletionEvent()
 {
-	if ( fSound->WantsReleaseOnComplete() )
+	--fSound->fNumPendingCompletions;
+	if ( ! fSound->HasPendingCompletion() && fSound->WantsReleaseOnComplete() )
 	{
-		Rtt_DELETE( fSound );
+		// Its listener may have played it again: then its next end frees it
+		fSound->ReleaseOnComplete();
 	}
 }
 
@@ -58,7 +61,8 @@ PlatformEventSound::CreateCompletionEvent( Rtt_Allocator *a, PlatformEventSound 
 
 PlatformEventSound::PlatformEventSound( const ResourceHandle<lua_State> & handle )
 :	Super( handle ),
-	fReleaseOnComplete( false )
+	fReleaseOnComplete( false ),
+	fNumPendingCompletions( 0 )
 {
 }
 

@@ -308,7 +308,7 @@ namespace Rtt
 			// Store callback
 			if (CoronaLuaIsListener(L, 3, eventName))
 			{
-				o->fListener = new listener(LuaContext::GetContext(L)->LuaState(), eventName, 3);
+				o->fListener = new listener(LuaContext::GetContext(L)->LuaState(), L, eventName, 3);
 			}
 		}
 		return 0;
@@ -390,9 +390,9 @@ namespace Rtt
 		CoronaLuaDispatchEvent(L, fLuaReference, 0);
 	}
 
-	EmscriptenTextBoxObject::listener::listener(const ResourceHandle<lua_State> & handle, const char* eventName, int listenerIndex)
+	EmscriptenTextBoxObject::listener::listener(const ResourceHandle<lua_State> & handle, lua_State *callerL, const char* eventName, int listenerIndex)
 		: fLuaState(handle)
-		, fLuaReference(CoronaLuaNewRef(handle.Dereference(), listenerIndex))		// 3
+		, fLuaReference(CoronaLuaNewRef(callerL, listenerIndex))		// 3
 		, fEventName(eventName)
 	{
 	}

@@ -48,7 +48,8 @@ gcEventSound( lua_State *L )
 	if ( pSoundID )
 	{
 		const MPlatform& platform = LuaContext::GetRuntime( L )->Platform();
-		platform.ReleaseEventSound( * pSoundID );
+		if ( (*pSoundID)->HasPendingCompletion() ) { (*pSoundID)->SetWantsReleaseOnComplete( true ); }
+		else { platform.ReleaseEventSound( * pSoundID ); }
 	}
 
 	return 0;
@@ -68,7 +69,7 @@ createEventSound( lua_State *L, const MPlatform& platform )
 			&& (soundID = platform.CreateEventSound( LuaContext::GetRuntime( L )->VMContext().LuaState(), filePath.GetString() )) )
 		{
 			// Store callback *prior* to pushing result
-			soundID->SetListenerRef( nextArg );
+			soundID->SetListenerRef( L, nextArg );
 
 			Lua::PushUserdata( L, soundID, kEventSound );
 		}
@@ -97,7 +98,7 @@ playEventSound( lua_State *L )
 		soundID = * (PlatformEventSound **)lua_touserdata( L, 1 );
 		if ( soundID )
 		{
-			soundID->SetListenerRef( 2 );
+			if ( lua_gettop( L ) >= 2 ) { soundID->SetListenerRef( L, 2 ); }
 		}
 
 		lua_pushvalue( L, 1 );
@@ -160,7 +161,7 @@ playSound( lua_State *L )
 		// If a callback was not provided, then don't blow away the last assigned callback.
 		if (lua_gettop(L) >= 2)
 		{
-			player->SetListenerRef( nextArg );
+			player->SetListenerRef( L, nextArg );
 		}
 	}
 
@@ -287,7 +288,7 @@ playVideo( lua_State *L )
 			player->SetProperty( PlatformVideoPlayer::kShowControls, lua_toboolean(L, nextArg++) ? true : false );
 
 			// Store callback
-			player->SetListenerRef( nextArg );
+			player->SetListenerRef( L, nextArg );
 			
 			// BeginSession causes the runtime to suspend which puts the audio system into a hibernation mode.
 			// We don't want the audio system to necessarily suspend when the movie is playing.

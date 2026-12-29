@@ -28,7 +28,7 @@ class EmscriptenTextBoxObject : public EmscriptenDisplayObject
 
 		struct listener : public ref_counted
 		{
-			listener(const ResourceHandle<lua_State> & handle, const char* eventName, int listenerIndex);
+			listener(const ResourceHandle<lua_State> & handle, lua_State *callerL, const char* eventName, int listenerIndex);
 			virtual ~listener();
 			void dispatch(int elementID, int eventID, LuaProxy* proxy);
 
