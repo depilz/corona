@@ -68,9 +68,10 @@ python3 .github/scripts/text-set.py compare without with --color
 python3 .github/scripts/text-set.py colors with
 ```
 
-`compare --color` lets the texts with emoji or symbols in their name differ, but never in width, height or
-`baselineOffset`. `ltr-plain-form` asks for the plain form of its symbols (U+FE0E), so it must stay the same. It fails
-if no text with emoji differs. It does not look at what changed inside those texts, so look at their pictures.
+`compare --color` lets the colors of the texts with emoji or symbols in their name differ, but never their width, height
+or `baselineOffset`. The alpha of each pixel may differ by 2 of 255 at most, for rounding, so it finds colors that are
+moved, missing or drawn twice. `ltr-plain-form` asks for the plain form of its symbols (U+FE0E), so it must stay the
+same. It fails if no text with emoji differs. It does not know which colors are right, so look at the pictures.
 
 `colors <run>` needs no second run. It says whether each text with emoji has pixels in colors of its own, and no other
 text has any. It fails on a run without the key, and on an engine that does not know the key. It skips the two texts

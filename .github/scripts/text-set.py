@@ -9,7 +9,8 @@
     compare <old> <new> [--expect <pattern> ...] [--new-ink-outside] [--color]
                                         list the texts that differ, and exit 1 if one of them matches no pattern;
                                         --new-ink-outside lets a text gain ink outside its box;
-                                        --color lets the texts with emoji differ, but not in their numbers
+                                        --color lets the colors of the texts with emoji differ, but not their numbers
+                                        or which pixels they cover
     check <out> --sides physical|reading
                                         check the side that each line touches, with no second engine
     colors <out>                        check that the emoji, and nothing else, have colors of their own
@@ -213,11 +214,12 @@ EMOJI = "*-emoji*"
 SYMBOLS = "*-symbols*"  # Some systems draw these in colors of their own, some of them in black
 NEW_INK = "of new ink outside the box"
 EDGE = "in the outermost row or column of the box"
+OTHER_ALPHA = "more or less solid than before"
 
 
 def difference(job):
     """{where: how many pixels differ there}"""
-    old, new, frame, is_enlarged, is_cut_below = job
+    old, new, frame, is_enlarged, is_cut_below, is_color = job
     with open(old, "rb") as a, open(new, "rb") as b:
         if a.read() == b.read():
             return {}
@@ -227,6 +229,9 @@ def difference(job):
         return {"in a picture of another size": size[0] * size[1]}
 
     def place(x, y):
+        # Colors of their own cover the same pixels: a color layer that is moved, missing or drawn twice does not
+        if is_color and abs(after[y][x * n + n - 1] - before[y][x * n + n - 1]) > 2:
+            return OTHER_ALPHA
         if is_cut_below and y >= height - frame:
             return "below the box, where its height cuts the text"
         depth = min(x - frame, width - frame - 1 - x, y - frame, height - frame - 1 - y)
@@ -247,7 +252,7 @@ def compare(args):
     jobs = []
     for name, (_, height, _, path, frame) in old.items():
         whole = old.get(re.sub(r"h\d+(?=\.)", "", name), old[name])
-        jobs.append((path, new[name][3], frame, name.endswith(".x2"), whole[1] > height))
+        jobs.append((path, new[name][3], frame, name.endswith(".x2"), whole[1] > height, args.color))
     with multiprocessing.Pool() as pool:
         pixels = dict(zip(old, pool.map(difference, jobs, chunksize=32)))
     differ = unexpected = new_ink = edges = 0
@@ -268,7 +273,7 @@ def compare(args):
                 print(f"new ink  {name}: {what}")
             continue
         expected = [pattern for pattern in patterns if fnmatch.fnmatchcase(name, pattern)]
-        if args.color and a != b:
+        if args.color and (a != b or OTHER_ALPHA in places):
             expected = []
         unexpected += not expected
         for pattern in expected:
@@ -395,7 +400,7 @@ def main():
     pair.add_argument("--new-ink-outside", action="store_true",
                       help="a text may gain ink outside its box, if nothing else differs")
     pair.add_argument("--color", action="store_true",
-                      help="a text with emoji may differ, but not in its width, height or baselineOffset")
+                      help="the colors of a text with emoji may differ, but not its numbers or which pixels it covers")
     pair.add_argument("--verbose", action="store_true", help="list the expected ones too")
     one = modes.add_parser("check")
     one.add_argument("out")
