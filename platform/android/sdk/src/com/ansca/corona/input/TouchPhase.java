@@ -105,8 +105,16 @@ public class TouchPhase {
 			case android.view.MotionEvent.ACTION_MOVE:
 				return TouchPhase.MOVED;
 
-			case android.view.MotionEvent.ACTION_UP:
 			case android.view.MotionEvent.ACTION_POINTER_UP:
+				// Android 13+ rejects one pointer of several (a palm, for example) with this flag. When it is the
+				// last pointer it sends ACTION_CANCEL instead. Older versions never set the flag.
+				final int FLAG_CANCELED = 0x20;	// = android.view.MotionEvent.FLAG_CANCELED
+				if ((event.getFlags() & FLAG_CANCELED) != 0) {
+					return TouchPhase.CANCELED;
+				}
+				return TouchPhase.ENDED;
+
+			case android.view.MotionEvent.ACTION_UP:
 				return TouchPhase.ENDED;
 
 			case android.view.MotionEvent.ACTION_CANCEL:
