@@ -2351,14 +2351,15 @@ public class CoronaActivity extends Activity {
 		// Verify we can read from external storage if needed, requesting permission if we don't have it!
 		// This check only applies to Android 4.1 and above.
 		// Android 4.0.4 and lower are granted permission to read external storage by default.
-		if (android.os.Build.VERSION.SDK_INT >= 16) {
+		// Android 13 and later give no storage access to an app that targets them, and the picker needs none.
+		boolean isStorageAccessObsolete =
+				android.os.Build.VERSION.SDK_INT >= 33 && getApplicationInfo().targetSdkVersion >= 33;
+		if (android.os.Build.VERSION.SDK_INT >= 16 && !isStorageAccessObsolete) {
 			PermissionsServices permissionsServices = new PermissionsServices(CoronaEnvironment.getApplicationContext());
 			switch(permissionsServices.getPermissionStateFor(PermissionsServices.Permission.READ_EXTERNAL_STORAGE)) {
 				case MISSING:
-					showPermissionMissingFromManifestAlert(
-							PermissionsServices.Permission.READ_EXTERNAL_STORAGE,
-							"media.selectVideo() needs Storage access to handle all possible file paths a 3rd party Gallery app might provide!");
-					return;
+					// Without the permission declared, the picker still answers with a content address.
+					break;
 				case DENIED:
 					if (!permissionsServices.shouldNeverAskAgain(PermissionsServices.Permission.READ_EXTERNAL_STORAGE)) {
 
