@@ -148,7 +148,9 @@ local function checkSelectAndDns()
 	suite.check("select.byObject", readable[server] == 1 and writable[client] == 1)
 	client:close()
 	server:close()
-	suite.check("dns.toip", (socket.dns.toip(LOOPBACK)))
+	-- A name, not an address: an address is looked up backwards, which macOS can hold until its Local Network prompt is
+	-- answered.
+	suite.check("dns.toip", (socket.dns.toip("localhost")))
 	suite.check("dns.getaddrinfo", socket.dns.getaddrinfo(LOOPBACK)[1].addr)
 end
 
