@@ -167,6 +167,8 @@ public class CoronaWebView extends WebView  implements NativePropertyResponder {
 		settings.setUseWideViewPort(true);
 		settings.setPluginState(android.webkit.WebSettings.PluginState.ON);
 		settings.setDomStorageEnabled(true);
+		// The app's own pages load as content:// addresses.
+		settings.setAllowContentAccess(true);
 		if (android.os.Build.VERSION.SDK_INT >= 17) {
 			settings.setMediaPlaybackRequiresUserGesture(false);
 		}

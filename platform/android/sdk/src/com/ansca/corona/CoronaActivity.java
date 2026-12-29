@@ -2841,6 +2841,9 @@ public class CoronaActivity extends Activity {
 		imageUri = com.ansca.corona.camera.FileProvider.createContentUriForFile(this.getApplicationContext(), outputFile);
 
 		intent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, imageUri);
+		// Grant the camera app access to the output file through ClipData, instead of relying on the system to do it.
+		intent.setClipData(android.content.ClipData.newRawUri("", imageUri));
+		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
 		showCameraWindowUsing(destinationFile, intent, eventGenerator, imageUri);
 	}
 
@@ -2859,6 +2862,9 @@ public class CoronaActivity extends Activity {
 		MediaEventGenerator eventGenerator = new VideoPickerEventGenerator();
 
 		intent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, videoUri);
+		// Grant the camera app access to the output file through ClipData, instead of relying on the system to do it.
+		intent.setClipData(android.content.ClipData.newRawUri("", videoUri));
+		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
 
 		if (maxTime > 0) {
 			intent.putExtra(android.provider.MediaStore.EXTRA_DURATION_LIMIT, maxTime);
