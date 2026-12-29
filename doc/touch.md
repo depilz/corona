@@ -31,8 +31,8 @@ frees only on `"ended"` stays on its object, which then gets the next touch unti
 
 `stage:setFocus` keeps one focus for all touches with multitouch off, and one per finger with it on. When an app
 switches multitouch while an object holds a focus, that focus can stay on its object after the touch that took it is
-over. Set this key to free every focus, of both kinds, whenever `system.activate( "multitouch" )` or
-`system.deactivate( "multitouch" )` really turns multitouch on or off:
+over. Set `freeFocusOnMultitouchSwitch` to `true` to free every focus, of both kinds, whenever
+`system.activate( "multitouch" )` or `system.deactivate( "multitouch" )` really turns multitouch on or off:
 
 ```lua
 application = {
@@ -48,7 +48,7 @@ deactivating it when it is already off, frees nothing. Without the key, nothing 
 ## The points batched between two moves
 
 A screen reports a finger more often than the engine draws a frame, so one `"moved"` event can stand for several
-points. Set this key to get all of them in `event.samples`:
+points. Set `touchSamples` to `true` to get those points in `event.samples`:
 
 ```lua
 application = {
@@ -77,7 +77,8 @@ Runtime:addEventListener( "touch", onTouch )
 
 - `x` and `y` are in content units and keep their fraction. On Android `event.x` and `event.y` are cut to whole screen
   pixels, so the last entry can differ from them by less than one screen pixel. Android may also compute the last
-  point rather than measure it: to use only measured points, leave out the last entry when there is more than one.
+  point rather than measure it, and then a measured point that is older than it never arrives. To use only measured
+  points, leave out the last entry when there is more than one.
 - `time` is on the clock of `event.time`, and the last entry's equals it. On iOS `event.time` is the time of
   dispatch, so the times there are right between themselves and all shifted by the same delay.
 - Times do not go back inside one gesture without a pause; nothing more is promised. On iOS, after a hitch, an event's
