@@ -48,7 +48,8 @@ gcEventSound( lua_State *L )
 	if ( pSoundID )
 	{
 		const MPlatform& platform = LuaContext::GetRuntime( L )->Platform();
-		platform.ReleaseEventSound( * pSoundID );
+		if ( (*pSoundID)->HasPendingCompletion() ) { (*pSoundID)->SetWantsReleaseOnComplete( true ); }
+		else { platform.ReleaseEventSound( * pSoundID ); }
 	}
 
 	return 0;
@@ -97,7 +98,7 @@ playEventSound( lua_State *L )
 		soundID = * (PlatformEventSound **)lua_touserdata( L, 1 );
 		if ( soundID )
 		{
-			soundID->SetListenerRef( L, 2 );
+			if ( lua_gettop( L ) >= 2 ) { soundID->SetListenerRef( L, 2 ); }
 		}
 
 		lua_pushvalue( L, 1 );
