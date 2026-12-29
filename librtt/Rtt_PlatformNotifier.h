@@ -48,7 +48,8 @@ class PlatformNotifier
 		void ScheduleDispatch( VirtualEvent *e, int ref );
 
 	public:
-		void SetListenerRef( int index );
+		// index belongs to callerL, the Lua state that made the call
+		void SetListenerRef( lua_State *callerL, int index );
 		bool HasListener() const;
 		void CleanupNotifier();
 		// This will set the reference without doing any checking

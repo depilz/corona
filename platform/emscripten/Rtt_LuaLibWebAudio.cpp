@@ -353,7 +353,7 @@ namespace Rtt
 
 		if (0 != user_function_callback_index)
 		{
-			callback->SetListenerRef(user_function_callback_index);
+			callback->SetListenerRef(L, user_function_callback_index);
 		}
 
 //		if (fade_ticks > 0)

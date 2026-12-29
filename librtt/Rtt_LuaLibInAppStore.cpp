@@ -96,7 +96,7 @@ init( lua_State* L )
 	// --------------------------------------------------------------------------------
 	if (Lua::IsListener( L, nextArg, StoreTransactionEvent::kName ))
 	{
-		store->GetTransactionNotifier().SetListenerRef( nextArg );
+		store->GetTransactionNotifier().SetListenerRef( L, nextArg );
 		store->StartObservingTransactions();
 	}
 	else
@@ -121,7 +121,7 @@ loadProducts( lua_State* L )
 		// Handle the listner callback
 		if( Lua::IsListener( L, 2, ProductListEvent::kName ) )
 		{
-			store->GetProductListNotifier().SetListenerRef( 2 );			
+			store->GetProductListNotifier().SetListenerRef( L, 2 );			
 		}
 		else
 		{
