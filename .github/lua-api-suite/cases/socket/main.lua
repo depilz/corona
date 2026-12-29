@@ -143,6 +143,8 @@ local function checkSelectAndDns()
 	local readable, writable, message = socket.select({ server }, nil, 0)
 	suite.check("select.idle", ("%d %d %s"):format(#readable, #writable, tostring(message)))
 	local client = assert(socket.connect(LOOPBACK, port))
+	-- The client can be writable a moment before the server sees the connection, and one of them is enough for select.
+	socket.select({ server }, nil, TIMEOUT)
 	readable, writable, message = socket.select({ server }, { client }, TIMEOUT)
 	suite.check("select.ready", ("%d %d %s"):format(#readable, #writable, tostring(message)))
 	suite.check("select.byObject", readable[server] == 1 and writable[client] == 1)
