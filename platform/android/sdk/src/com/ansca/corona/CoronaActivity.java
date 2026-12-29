@@ -2968,8 +2968,7 @@ public class CoronaActivity extends Activity {
 			return;
 		}
 
-		// No camera app answered. Our own camera screen only takes photos, and only on a device with a camera.
-		// Otherwise send the Lua listener an empty string, so that it is not left waiting.
+		// Only photos have our own camera screen; otherwise answer empty so the listener is not left waiting.
 		unregisterActivityResultHandler(handler);
 		if ((eventGenerator instanceof ImagePickerEventGenerator) && (CameraServices.getCameraCount() > 0)) {
 			launchCoronaCameraActivity(destinationFilePath);
