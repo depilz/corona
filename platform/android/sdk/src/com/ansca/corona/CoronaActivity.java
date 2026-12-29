@@ -2766,15 +2766,6 @@ public class CoronaActivity extends Activity {
 		}
 	}
 
-	private boolean canWriteToExternalStorage() {
-		String permissionName = android.Manifest.permission.WRITE_EXTERNAL_STORAGE;
-		if (checkCallingOrSelfPermission(permissionName) == android.content.pm.PackageManager.PERMISSION_GRANTED
-				&& android.os.Environment.MEDIA_MOUNTED.equals(android.os.Environment.getExternalStorageState())) {
-			return true;
-		}
-		return false;
-	}
-
 	// Used to create immutable event objects
 	private interface MediaEventGenerator {
 		abstract com.ansca.corona.events.MediaPickerTask generateEvent(String fileName);
