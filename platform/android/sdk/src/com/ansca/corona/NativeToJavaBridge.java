@@ -70,14 +70,6 @@ import com.ansca.corona.permissions.PermissionsSettings;
 import com.ansca.corona.permissions.PermissionsServices;
 import com.ansca.corona.permissions.PermissionState;
 
-import org.apache.http.HttpEntity;
-import org.apache.http.HttpResponse;
-import org.apache.http.StatusLine;
-import org.apache.http.client.HttpResponseException;
-import org.apache.http.entity.BufferedHttpEntity;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
 import com.naef.jnlua.JavaFunction;
 import com.naef.jnlua.LuaState;
 
@@ -3038,41 +3030,20 @@ public class NativeToJavaBridge {
 	 */
 	private static Location getLocationFromName(String locationName) {
 		Location locationObject = null;
-		if ((locationName != null) && (locationName.length() > 0)) {
-			android.net.http.AndroidHttpClient httpClient = null;
-			org.apache.http.HttpResponse httpResponse;
+		if ((locationName != null) && (locationName.length() > 0) && android.location.Geocoder.isPresent()) {
 			try {
-				//The sensor parameter is required but its not clear what effect it has on the request
-				String url = "http://maps.googleapis.com/maps/api/geocode/json?address=" +
-						java.net.URLEncoder.encode(locationName) + "&sensor=true";
-				httpClient = android.net.http.AndroidHttpClient.newInstance("Android");
-				httpResponse = httpClient.execute(new org.apache.http.client.methods.HttpGet(url));
-				if (httpResponse.getStatusLine().getStatusCode() == org.apache.http.HttpStatus.SC_OK) {
-					if (httpResponse.getEntity() != null) {
-						String responseMessage = org.apache.http.util.EntityUtils.toString(httpResponse.getEntity());
-
-						//main meat of parsing the json object returned from google
-						if ((responseMessage != null) && (responseMessage.length() > 0)) {
-							JSONObject response = new JSONObject(responseMessage);
-							JSONArray result = response.getJSONArray("results");
-							JSONObject result1 = result.getJSONObject(0);
-							JSONObject geo = result1.getJSONObject("geometry");
-							JSONObject location = geo.getJSONObject("location");
-							locationObject = new Location("Google");
-							locationObject.setLatitude(location.getDouble("lat"));
-							locationObject.setLongitude(location.getDouble("lng"));
-						}
-					}
+				android.location.Geocoder geocoder;
+				geocoder = new android.location.Geocoder(CoronaEnvironment.getApplicationContext());
+				java.util.List<android.location.Address> addresses = geocoder.getFromLocationName(locationName, 1);
+				if ((addresses != null) && (addresses.size() > 0)) {
+					android.location.Address address = addresses.get(0);
+					locationObject = new Location("Geocoder");
+					locationObject.setLatitude(address.getLatitude());
+					locationObject.setLongitude(address.getLongitude());
 				}
 			}
 			catch (Exception ex) {
 				ex.printStackTrace();
-			}
-			finally {
-				if (httpClient != null) {
-					try { httpClient.close(); }
-					catch (Exception ex) { }
-				}
 			}
 		}
 		return locationObject;
