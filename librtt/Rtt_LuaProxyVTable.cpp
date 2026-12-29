@@ -3871,7 +3871,15 @@ LuaGroupObjectProxyVTable::Insert( lua_State *L, GroupObject *parent )
     // Default to false if no arg specified
     bool resetTransform = lua_toboolean( L, childIndex + 1 ) != 0;
 
-    DisplayObject* child = (DisplayObject*)LuaProxy::GetProxyableObject( L, childIndex );
+    // Where Rtt_DEVICE_ENV is defined, GetProxy() returns NULL for a table without a proxy; elsewhere it raises.
+    // A value that is not a table goes on to GetProxy(), whose error says so.
+    bool hasNoProxy = lua_istable( L, childIndex ) && ! LuaProxy::IsProxy( L, childIndex );
+    DisplayObject* child = hasNoProxy ? NULL : (DisplayObject*)LuaProxy::GetProxyableObject( L, childIndex );
+    if ( ! child )
+    {
+        luaL_error( L, "ERROR: attempt to insert an object that has already been removed, or a table that is not a display object" );
+    }
+
     if ( child != parent )
     {
         if ( ! child->IsRenderedOffScreen() )
