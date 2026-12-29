@@ -2,12 +2,13 @@
 # Usage: check_release_markers.sh [--expect-present] <artifact>...
 #
 # Counts the Lua debugger's markers in built artifacts: every libcorona.so of an .aar or .apk, a bare .so or .a, every
-# file of a .framework, .xcframework or template archive (.zip, .tar.bz, .tar.bz2, .tbz, .tar.gz, .tgz), and the
-# loader symbol in every static library. Release builds and shipped templates must hold none of them.
+# file of a .framework, .xcframework or template archive (.zip, .tar.bz, .tar.bz2, .tbz, .tar.gz, .tgz), also of one
+# packed inside such an archive, and the loader symbol in every static library. Release builds and shipped templates
+# must hold none of them. A .jar is not opened: it holds no native code of the engine.
 #
 # Exit 0: every artifact holds no marker (default) or at least one (--expect-present, for a debug build).
 # Exit 1: the expectation failed; each hit, or each artifact without one, is named. Exit 2: an artifact could not
-# be read.
+# be read, or holds a packed file of a kind that this script cannot open.
 set -uo pipefail
 
 MARKERS=(
@@ -34,21 +35,36 @@ fail() {
 	exit 2
 }
 
-# Prints the files of one artifact to scan, one per line.
+# Prints the files of one artifact to scan, one per line. An archive is unpacked into the second argument, by default a
+# new temporary folder.
 artifact_files() {
-	local artifact=$1 dir
+	local artifact=$1 dir=${2:-} files file
 	[ -r "$artifact" ] || fail "cannot read $artifact"
 	case $artifact in
 	*.aar | *.apk | *.zip | *.tar.bz | *.tar.bz2 | *.tbz | *.tar.gz | *.tgz)
-		dir=$(mktemp -d "$work/x.XXXXXX") || fail "cannot make a folder to unpack $artifact"
+		[ -n "$dir" ] || dir=$(mktemp -d "$work/x.XXXXXX") || fail "cannot make a folder to unpack $artifact"
+		mkdir -p "$dir" || fail "cannot make a folder to unpack $artifact"
 		case $artifact in
 		*.aar | *.apk | *.zip) unzip -qq "$artifact" -d "$dir" ;;
 		*) tar -xf "$artifact" -C "$dir" ;;
 		esac || fail "cannot unpack $artifact"
 		case $artifact in
-		*.aar | *.apk) find "$dir" -type f -name libcorona.so ;;
-		*) find "$dir" -type f ;;
+		*.aar | *.apk) find "$dir" -type f -name libcorona.so; return ;;
 		esac
+		files=$(find "$dir" -type f) || fail "cannot list $artifact"
+		while IFS= read -r file; do
+			case $file in
+			*.aar | *.apk | *.zip | *.tar.bz | *.tar.bz2 | *.tbz | *.tar.gz | *.tgz)
+				artifact_files "$file" "$file.unpacked"
+				;;
+			*.aab | *.ipa | *.dmg | *.pkg | *.tar | *.gz | *.bz2 | *.xz | *.7z)
+				fail "cannot look inside ${file#"$dir"/} of $artifact"
+				;;
+			*)
+				echo "$file"
+				;;
+			esac
+		done <<<"$files"
 		;;
 	*.so | *.a)
 		echo "$artifact"
@@ -71,7 +87,7 @@ scan_file() {
 		if [ "$count" -gt 0 ]; then echo "$count $marker"; fi
 	done
 	if [[ $file == *.a ]]; then
-		text=$(nm -gU "$file" 2>/dev/null) || fail "nm cannot read $file"
+		text=$(nm -arch all -gU "$file" 2>/dev/null) || fail "nm cannot read $file"
 		count=$(grep -c -E -- "$SYMBOL" <<<"$text")
 		if [ "$count" -gt 0 ]; then echo "$count symbol $SYMBOL"; fi
 	fi
