@@ -98,6 +98,7 @@ listener_position.6_resumed=app1 app2 app3 app4 timer
 listener_position.7_cancelled_but_not_due=app1 app2 app3 app4 timer
 order.delays_5_1_4_2_3=1 2 3 4 5
 order.made_later_but_due_sooner=late10 early20
+replaced_pause.fires_before_and_after_the_second_pauseAll=1
 returns.all.cancelAll=0 value(s): 
 returns.all.pauseAll=0 value(s): 
 returns.all.resumeAll=0 value(s): 

@@ -46,29 +46,15 @@ local function insertIndex( runlist, fireTime )
 	return low
 end
 
--- the index after the timers paused at pauseTime or before it
-local function pauseIndex( pausedTimers, pauseTime )
-	local low, high = 1, #pausedTimers + 1
-	while low < high do
-		local middle = ( low + high - ( low + high ) % 2 ) / 2
-		if pausedTimers[middle]._pauseTime > pauseTime then
-			high = middle
-		else
-			low = middle + 1
-		end
-	end
-	return low
-end
-
--- Takes entry out of list, which is sorted by key so that place( list, entry[key] ) is just after it. When an app
--- changed the list or the key by hand, or the clock went back, the rest of the list is searched too.
-local function take( list, entry, place, key )
+-- Takes entry out of the runlist. It is looked for by its _time, then in the rest, because an app may have changed the
+-- list or the _time by hand.
+local function take( list, entry )
 	local last = #list
 	if list[last] == entry then
 		list[last] = nil
 		return
 	end
-	local after = place( list, entry[key] )
+	local after = insertIndex( list, entry._time )
 	local index = after - 1
 	while index > 0 and list[index] ~= entry do
 		index = index - 1
@@ -84,8 +70,35 @@ local function take( list, entry, place, key )
 	end
 end
 
+-- _pausedTimers is sorted by _pauseTime. Its own search, because timers paused together share one time: it ends as soon
+-- as it meets the entry, then looks through those of the same time, then through the rest, as take() does.
 local function removeFromPaused( entry )
-	take( timer._pausedTimers, entry, pauseIndex, "_pauseTime" )
+	local list, pauseTime = timer._pausedTimers, entry._pauseTime
+	local low, high = 1, #list + 1
+	while low < high do
+		local middle = ( low + high - ( low + high ) % 2 ) / 2
+		local v = list[middle]
+		if v == entry then
+			tRemove( list, middle )
+			return
+		elseif v._pauseTime > pauseTime then
+			high = middle
+		else
+			low = middle + 1
+		end
+	end
+	for index = low - 1, 1, -1 do
+		if list[index] == entry then
+			tRemove( list, index )
+			return
+		end
+	end
+	for index = #list, low, -1 do
+		if list[index] == entry then
+			tRemove( list, index )
+			return
+		end
+	end
 end
 
 -- drops the entries that match, keeping the order of the others
@@ -118,7 +131,7 @@ local function reschedule( entry, fireTime )
 	elseif fireTime ~= entry._time then
 		-- Paused by its own listener: it went back into the runlist, so move it to its new place.
 		local runlist = timer._runlist
-		take( runlist, entry, insertIndex, "_time" )
+		take( runlist, entry )
 		entry._time = fireTime
 		tInsert( runlist, insertIndex( runlist, fireTime ), entry )
 		timer._updateNextTime()
@@ -324,8 +337,11 @@ function timer.pauseAll()
 		end
 	end
 	for i = pendingCount, 1, -1 do
-		if pending[i] then
-			timer.pause( pending[i], true )
+		local v = pending[i]
+		if v then
+			-- unmarked here, not by pause(): an app may have replaced timer.pause
+			v._removed = v._removed or nil
+			timer.pause( v, true )
 		end
 	end
 end
@@ -386,7 +402,7 @@ end
 function timer._remove( entry )
 	if not entry._removed then
 		entry._removed = true
-		take( timer._runlist, entry, insertIndex, "_time" )
+		take( timer._runlist, entry )
 	end
 
 	timer._updateNextTime()
@@ -415,6 +431,9 @@ function timer:enterFrame( event )
 	-- fire all expired timers; a listener may leave the runlist empty, and then there is no next time
 	while timer._nextTime and currentTime >= timer._nextTime do
 		local last = #runlist
+		if last == 0 then
+			break -- an app emptied the runlist by hand
+		end
 		local entry = runlist[last]
 		runlist[last] = nil
 		entry._removed = true
@@ -483,6 +502,7 @@ function timer:enterFrame( event )
 		end
 	end
 
+	runlist = timer._runlist -- a listener may have put another table there
 	for i = 1, pendingCount do
 		local entry = pending[i]
 		if entry and entry._removed == i then

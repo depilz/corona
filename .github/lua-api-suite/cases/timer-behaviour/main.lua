@@ -505,6 +505,27 @@ parts[#parts + 1] = { "fields", function()
 	check("7_timer_module_keys", table.concat(keys, " "))
 end }
 
+parts[#parts + 1] = { "replaced_pause", function()
+	-- an app may put its own function, which passes on only the handle, in place of timer.pause
+	local pause = timer.pause
+	timer.pause = function(h) return pause(h) end
+	local R, fires = nil, 0
+	R = timer.performWithDelay(50, function()
+		fires = fires + 1
+		if fires == 1 then timer.pause(R) end
+	end, 0)
+	go(60)
+	timer.pauseAll()
+	frame()
+	timer.resume(R)
+	timer.pauseAll()
+	sleep(150)
+	check("fires_before_and_after_the_second_pauseAll", fires)
+	timer.pause = pause
+	timer.cancel(R)
+	clearPaused()
+end }
+
 parts[#parts + 1] = { "frame_listener", function()
 	-- the cancelled timers of the earlier parts leave the run list at their due time
 	sleep(1100)
