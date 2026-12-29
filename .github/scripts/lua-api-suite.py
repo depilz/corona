@@ -17,7 +17,9 @@ Layout, under .github/lua-api-suite (or --suite-dir):
 
     harness.lua                     copied into every case's project; prints the SUITE lines
     cases/<case>/main.lua           one case: a Solar2D project; an optional case.lua holds one line,
-                                    platforms = { "android" }, naming the only platforms the case runs on
+                                    platforms = { "android" }, naming the only platforms the case runs on;
+                                    an optional args file holds launch arguments, one per line, that the
+                                    Simulator gets after the runner's own (empty lines are skipped)
     golden/<platform>/<case>.txt    the case's CHECK lines as sorted name=value lines
 
 Each case's project is a fresh temporary copy of its folder plus harness.lua and a generated suite_env.lua
@@ -170,6 +172,18 @@ def case_platforms(case_dir):
     return re.findall(r'"([a-z]+)"', match.group(1))
 
 
+def case_args(case_dir):
+    """The case's own launch arguments: the non-empty lines of its args file, in order; none without one."""
+    path = os.path.join(case_dir, "args")
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            return [line for line in f.read().splitlines() if line]
+    except (OSError, UnicodeDecodeError) as e:
+        raise CaseError(f"cannot read args: {e}")
+
+
 def lua_string(value):
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -191,10 +205,10 @@ def make_project(case, ctx):
 
 # ---------------------------------------------------------------- the Simulator process
 
-def launch(simulator, project, alarm):
+def launch(simulator, project, alarm, extra_args=()):
     """Run one Simulator process under the alarm; return (exit code, output, killed by the runner's backstop)."""
     command = ["perl", "-e", "alarm shift; exec @ARGV or exit 127", str(alarm), simulator,
-               *SIMULATOR_ARGS, "-project", os.path.join(project, "main.lua")]
+               *SIMULATOR_ARGS, *extra_args, "-project", os.path.join(project, "main.lua")]
     env = dict(os.environ, LC_ALL="C", TZ="UTC")
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, env=env)
@@ -332,10 +346,11 @@ def run_case(case, ctx):
         platforms = case_platforms(case_dir)
         if platforms is not None and ctx.platform not in platforms:
             return Result(case, "UNTESTED", f"runs only on {', '.join(platforms) or 'no platform'}")
+        extra_args = case_args(case_dir)
         project = make_project(case, ctx)
     except CaseError as e:
         return Result(case, "FAIL", str(e))
-    code, output, killed = launch(ctx.simulator, project, ctx.alarm)
+    code, output, killed = launch(ctx.simulator, project, ctx.alarm, extra_args)
     remove_sandbox(output, project)
     return classify(case, code, output, killed, ctx)
 
@@ -420,20 +435,23 @@ STUB = os.path.join(SELFTEST_DIR, "stub-simulator.py")
 SELFTEST_OUTCOMES = {
     "pass": "PASS", "mismatch": "FAIL", "nogolden": "FAIL", "luaerror": "FAIL", "nodone": "FAIL",
     "duplicate": "FAIL", "baddescriptor": "FAIL", "unreadable": "FAIL", "crash": "CRASH", "segfault": "CRASH",
-    "hang": "HANG", "deviceonly": "UNTESTED",
+    "hang": "HANG", "deviceonly": "UNTESTED", "launchargs": "PASS", "unreadableargs": "FAIL",
 }
 # The cases whose output is PASS-shaped: the only ones --record may write a golden for.
-SELFTEST_RECORDED = {"pass", "mismatch", "nogolden"}
+SELFTEST_RECORDED = {"pass", "mismatch", "nogolden", "launchargs"}
 
 
 def selftest_suite(work, name):
-    """A copy of selftest/ to run against, with the real harness.lua and an unreadable file in one case."""
+    """A copy of selftest/ to run against, with the real harness.lua and an unreadable file in two cases."""
     suite = os.path.join(work, name)
     shutil.copytree(SELFTEST_DIR, suite)
     shutil.copy(os.path.join(SUITE_DIR, "harness.lua"), suite)
     unreadable = os.path.join(suite, "cases", "unreadable")
     shutil.copytree(os.path.join(suite, "cases", "pass"), unreadable)
     os.chmod(os.path.join(unreadable, "stub.txt"), 0)
+    unreadable_args = os.path.join(suite, "cases", "unreadableargs")
+    shutil.copytree(os.path.join(suite, "cases", "launchargs"), unreadable_args)
+    os.chmod(os.path.join(unreadable_args, "args"), 0)
     return suite
 
 
@@ -469,6 +487,13 @@ def check_normal_run(work):
         ("a missing golden says to record", by_case["nogolden"].reason == "no golden; run --record"),
         ("a repeated CHECK name fails", "printed twice" in by_case["duplicate"].reason),
         ("the alarm is a HANG", by_case["hang"].reason.startswith(f"the {SELFTEST_ALARM} s alarm")),
+        ("an args file gives one launch argument per non-empty line", case_args(
+            os.path.join(suite, "cases", "launchargs")) == [
+                "-relaunchSimulatorOptionForResourceChangeNotification", "1", "-caseOption", "two words"]),
+        ("an args file that cannot be read fails the case",
+         by_case["unreadableargs"].reason.startswith("cannot read args")),
+        ("a case without an args file gets no launch argument of its own",
+         case_args(os.path.join(suite, "cases", "pass")) == []),
     ]
 
 

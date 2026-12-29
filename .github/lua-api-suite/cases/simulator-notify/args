@@ -1,0 +1,4 @@
+-notifyProjectChanges
+YES
+-relaunchSimulatorOptionForResourceChangeNotification
+1

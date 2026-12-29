@@ -128,6 +128,7 @@ namespace Rtt
 	BOOL applicationHasBeenInitialized;
 	BOOL launchedWithFile;
 	BOOL allowLuaExit;
+	BOOL notifyProjectChanges;
 	BOOL fSimulatorWasSuspended;
 	BOOL fOpenLastProject;
 	time_t fNextUpsellTime;
@@ -168,6 +169,7 @@ namespace Rtt
 @property (nonatomic, readwrite, assign) BOOL applicationHasBeenInitialized;
 @property (nonatomic, readwrite, assign) BOOL launchedWithFile;
 @property (nonatomic, readwrite, assign) BOOL allowLuaExit;
+@property (nonatomic, readonly) BOOL notifyProjectChanges;
 @property (nonatomic, readonly, getter=homeScreen) CoronaWindowController *fHomeScreen;
 @property (nonatomic, readonly, retain) GLView* layerHostView;
 @property (nonatomic, readwrite) BOOL stopRequested;
@@ -259,6 +261,7 @@ namespace Rtt
 
 - (IBAction) openMainLuaInEditor:(id)sender;
 - (BOOL) promptAndRelaunchSimulatorIfUserApproves;
+- (void) projectFilesChanged:(NSArray*)paths;
 
 -(IBAction)changedPreference:(id)sender;
 
