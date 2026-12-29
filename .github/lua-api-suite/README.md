@@ -21,7 +21,7 @@ case:
 2. For each case, copies its folder into a temporary dir, with `harness.lua` and a generated `suite_env.lua` (the case
    name and the server's port).
 3. Launches the Simulator on that copy with `-ApplePersistenceIgnoreState YES -no-console YES -allowLuaExit YES`,
-   with `LC_ALL=C` and `TZ=UTC`, under a 30 s alarm (`--alarm` changes it). It never passes `-skin`. Without
+   then the case's own launch arguments when it has an `args` file (see "Adding a case"), with `LC_ALL=C` and `TZ=UTC`, under a 30 s alarm (`--alarm` changes it). It never passes `-skin`. Without
    `--background`, the Simulator saves its window position in its preferences, as it always does.
 4. Reads the `SUITE` lines the case printed, and compares its `CHECK` lines with `golden/<platform>/<case>.txt`. A
    mismatch prints a diff.
@@ -67,7 +67,7 @@ the same as the app's. The copy has its own bundle id, so it neither reads nor c
 preferences. It runs on macOS only, and a copy or signature that fails stops the run with exit 2; it never falls back
 to the app itself.
 
-`selftest` checks every outcome, `--record`, a golden with no case, a run where every case is UNTESTED, two runs at
+`selftest` checks every outcome, a case's `args` file, `--record`, a golden with no case, a run where every case is UNTESTED, two runs at
 once, a missing Simulator, a run stopped midway and, on macOS, `--background`. It exits 0 when every expectation holds.
 
 ## Recording goldens
@@ -116,6 +116,19 @@ platforms = { "android" }
 ```
 
 The Mac run then reports it UNTESTED, never PASS.
+
+A case that tests behaviour only a launch option turns on lists its own launch arguments in an `args` file beside its
+`main.lua`, one argument per line. The Simulator gets them in that order, after the runner's own arguments and before
+`-project`; empty lines are skipped, and a line is passed whole, spaces included. For example, a case that needs the
+Simulator to restart when a project file changes:
+
+```
+-relaunchSimulatorOptionForResourceChangeNotification
+1
+```
+
+A case without an `args` file launches with the runner's arguments only. The file is copied into the case's project
+with the rest of its folder.
 
 ## Values a case does not check
 

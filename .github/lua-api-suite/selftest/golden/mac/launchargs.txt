@@ -1,0 +1,4 @@
+args=-ApplePersistenceIgnoreState YES -no-console YES -allowLuaExit YES -relaunchSimulatorOptionForResourceChangeNotification 1 -caseOption two words -project main.lua
+env.LC_ALL=C
+env.TZ=UTC
+files=args,harness.lua,main.lua,stub.txt,suite_env.lua
