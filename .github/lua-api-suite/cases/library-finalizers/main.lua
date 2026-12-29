@@ -31,7 +31,8 @@ local function removeLockFile()
 	os.remove(LOCK_FILE)
 end
 
--- True once the object is gone: a weak key does not keep it, and the finalizer has run.
+-- Makes an object, damages it and lets go of it. Returns a table with the object as its only key, a weak one: the table
+-- is empty once one collection has run the finalizer and the next has freed the object.
 local function dropDamaged(kind)
 	local seen = setmetatable({}, { __mode = "k" })
 	local object = create[kind]()
