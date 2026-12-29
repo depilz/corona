@@ -130,6 +130,8 @@
 		C24216F61CCACB7E00D8E4BE /* timeout.c in Sources */ = {isa = PBXBuildFile; fileRef = 004CEDBB133982EC006ACF35 /* timeout.c */; };
 		C24216F81CCACB7E00D8E4BE /* udp.c in Sources */ = {isa = PBXBuildFile; fileRef = 004CEDBE133982EC006ACF35 /* udp.c */; };
 		C24216FA1CCACB7E00D8E4BE /* unix.c in Sources */ = {isa = PBXBuildFile; fileRef = 004CEDC0133982EC006ACF35 /* unix.c */; settings = {COMPILER_FLAGS = "-Wno-shorten-64-to-32"; }; };
+		A5100C0131000000000000D2 /* unixdgram.c in Sources */ = {isa = PBXBuildFile; fileRef = A5100C0131000000000000D1 /* unixdgram.c */; settings = {COMPILER_FLAGS = "-Wno-shorten-64-to-32"; }; };
+		A5100C0131000000000000D4 /* unixstream.c in Sources */ = {isa = PBXBuildFile; fileRef = A5100C0131000000000000D3 /* unixstream.c */; settings = {COMPILER_FLAGS = "-Wno-shorten-64-to-32"; }; };
 		C24216FC1CCACB7E00D8E4BE /* usocket.c in Sources */ = {isa = PBXBuildFile; fileRef = 004CEDC3133982EC006ACF35 /* usocket.c */; };
 		C24217081CCACBE000D8E4BE /* ftp.lua in Sources */ = {isa = PBXBuildFile; fileRef = C24216FE1CCACBE000D8E4BE /* ftp.lua */; };
 		C24217091CCACBE000D8E4BE /* headers.lua in Sources */ = {isa = PBXBuildFile; fileRef = C24216FF1CCACBE000D8E4BE /* headers.lua */; };
@@ -400,6 +402,8 @@
 		004CEDBE133982EC006ACF35 /* udp.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = udp.c; sourceTree = "<group>"; };
 		004CEDBF133982EC006ACF35 /* udp.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = udp.h; sourceTree = "<group>"; };
 		004CEDC0133982EC006ACF35 /* unix.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = unix.c; sourceTree = "<group>"; };
+		A5100C0131000000000000D1 /* unixdgram.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = unixdgram.c; sourceTree = "<group>"; };
+		A5100C0131000000000000D3 /* unixstream.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = unixstream.c; sourceTree = "<group>"; };
 		004CEDC1133982EC006ACF35 /* unix.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = unix.h; sourceTree = "<group>"; };
 		004CEDC3133982EC006ACF35 /* usocket.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = usocket.c; sourceTree = "<group>"; };
 		004CEDC4133982EC006ACF35 /* usocket.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = usocket.h; sourceTree = "<group>"; };
@@ -674,12 +678,14 @@
 				004CEDBE133982EC006ACF35 /* udp.c */,
 				004CEDBF133982EC006ACF35 /* udp.h */,
 				004CEDC0133982EC006ACF35 /* unix.c */,
+				A5100C0131000000000000D1 /* unixdgram.c */,
+				A5100C0131000000000000D3 /* unixstream.c */,
 				004CEDC1133982EC006ACF35 /* unix.h */,
 				004CEDC3133982EC006ACF35 /* usocket.c */,
 				004CEDC4133982EC006ACF35 /* usocket.h */,
 			);
 			name = libluasocket;
-			path = ../../external/luasocket/src;
+			path = "../../external/luasocket-3.1.0/src";
 			sourceTree = "<group>";
 		};
 		004CEDF81339845C006ACF35 /* Resources */ = {
@@ -1111,6 +1117,8 @@
 				C24216F61CCACB7E00D8E4BE /* timeout.c in Sources */,
 				C24216F81CCACB7E00D8E4BE /* udp.c in Sources */,
 				C24216FA1CCACB7E00D8E4BE /* unix.c in Sources */,
+				A5100C0131000000000000D2 /* unixdgram.c in Sources */,
+				A5100C0131000000000000D4 /* unixstream.c in Sources */,
 				C24216FC1CCACB7E00D8E4BE /* usocket.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

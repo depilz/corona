@@ -2426,31 +2426,9 @@
 		004A5F361368DB08003BD9DA /* Corona3rdPartyLicenses.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = Corona3rdPartyLicenses.txt; path = ../../sdk/dmg/Corona3rdPartyLicenses.txt; sourceTree = "<group>"; };
 		004ADB391468C54300D732FC /* SkinlessSimulatorWindow.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SkinlessSimulatorWindow.h; sourceTree = "<group>"; };
 		004ADB3A1468C54300D732FC /* SkinlessSimulatorWindow.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = SkinlessSimulatorWindow.mm; sourceTree = "<group>"; };
-		00537D4F154F6DE2008CEF00 /* config */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = config; sourceTree = "<group>"; };
-		00537D50154F6DE2008CEF00 /* config.win */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = config.win; sourceTree = "<group>"; };
-		00537D53154F6DE2008CEF00 /* examples.html */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.html; path = examples.html; sourceTree = "<group>"; };
-		00537D54154F6DE2008CEF00 /* index.html */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.html; path = index.html; sourceTree = "<group>"; };
-		00537D55154F6DE2008CEF00 /* license.html */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.html; path = license.html; sourceTree = "<group>"; };
-		00537D56154F6DE2008CEF00 /* luafilesystem.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = luafilesystem.png; sourceTree = "<group>"; };
-		00537D57154F6DE2008CEF00 /* manual.html */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.html; path = manual.html; sourceTree = "<group>"; };
-		00537D5A154F6DE2008CEF00 /* README */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = README; sourceTree = "<group>"; };
-		00537D5C154F6DE2008CEF00 /* luafilesystem-1.3.0-1.rockspec */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "luafilesystem-1.3.0-1.rockspec"; sourceTree = "<group>"; };
-		00537D5D154F6DE2008CEF00 /* luafilesystem-1.4.0-1.rockspec */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "luafilesystem-1.4.0-1.rockspec"; sourceTree = "<group>"; };
-		00537D5E154F6DE2008CEF00 /* luafilesystem-1.4.0-2.rockspec */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "luafilesystem-1.4.0-2.rockspec"; sourceTree = "<group>"; };
-		00537D5F154F6DE2008CEF00 /* luafilesystem-1.4.1-1.rockspec */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "luafilesystem-1.4.1-1.rockspec"; sourceTree = "<group>"; };
-		00537D60154F6DE2008CEF00 /* luafilesystem-1.4.1rc1-1.rockspec */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "luafilesystem-1.4.1rc1-1.rockspec"; sourceTree = "<group>"; };
-		00537D61154F6DE2008CEF00 /* luafilesystem-1.4.2-1.rockspec */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "luafilesystem-1.4.2-1.rockspec"; sourceTree = "<group>"; };
-		00537D62154F6DE2008CEF00 /* luafilesystem-1.5.0-1.rockspec */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "luafilesystem-1.5.0-1.rockspec"; sourceTree = "<group>"; };
-		00537D63154F6DE2008CEF00 /* luafilesystem-cvs-1.rockspec */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "luafilesystem-cvs-1.rockspec"; sourceTree = "<group>"; };
-		00537D64154F6DE2008CEF00 /* luafilesystem-cvs-2.rockspec */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "luafilesystem-cvs-2.rockspec"; sourceTree = "<group>"; };
-		00537D66154F6DE2008CEF00 /* .gitignore */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
 		00537D67154F6DE2008CEF00 /* lfs.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = lfs.c; sourceTree = "<group>"; };
 		00537D68154F6DE2008CEF00 /* lfs.def */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = lfs.def; sourceTree = "<group>"; };
 		00537D69154F6DE2008CEF00 /* lfs.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = lfs.h; sourceTree = "<group>"; };
-		00537D6B154F6DE2008CEF00 /* test.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.lua; path = test.lua; sourceTree = "<group>"; };
-		00537D6D154F6DE2008CEF00 /* lfs.def */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = lfs.def; sourceTree = "<group>"; };
-		00537D6E154F6DE2008CEF00 /* luafilesystem.dsw */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = luafilesystem.dsw; sourceTree = "<group>"; };
-		00537D6F154F6DE2008CEF00 /* luafilesystem_dll.dsp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = luafilesystem_dll.dsp; sourceTree = "<group>"; };
 		0054B967138205E300BC962A /* lua_hash_map.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = lua_hash_map.hpp; sourceTree = "<group>"; };
 		0054B968138205E300BC962A /* LuaHashMap.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = LuaHashMap.c; sourceTree = "<group>"; };
 		0054B969138205E300BC962A /* LuaHashMap.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = LuaHashMap.h; sourceTree = "<group>"; };
@@ -3290,8 +3268,8 @@
 		C23D8DBF1954EDA300D6555E /* widget_theme_android_holo_light.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = widget_theme_android_holo_light.png; path = ../../subrepos/widget/widget_theme_android_holo_light.png; sourceTree = "<group>"; };
 		C23D8DC01954EDA300D6555E /* widget_theme_android_holo_light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "widget_theme_android_holo_light@2x.png"; path = "../../subrepos/widget/widget_theme_android_holo_light@2x.png"; sourceTree = "<group>"; };
 		C23D8DC11954EDA300D6555E /* widget_theme_android_holo_light@4x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "widget_theme_android_holo_light@4x.png"; path = "../../subrepos/widget/widget_theme_android_holo_light@4x.png"; sourceTree = "<group>"; };
-		C242172C1CCAE3F400D8E4BE /* luasocket.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = luasocket.h; path = ../../external/luasocket/src/luasocket.h; sourceTree = "<group>"; };
-		C242172D1CCAE42700D8E4BE /* mime.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = mime.h; path = ../../external/luasocket/src/mime.h; sourceTree = "<group>"; };
+		C242172C1CCAE3F400D8E4BE /* luasocket.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = luasocket.h; path = "../../external/luasocket-3.1.0/src/luasocket.h"; sourceTree = "<group>"; };
+		C242172D1CCAE42700D8E4BE /* mime.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = mime.h; path = "../../external/luasocket-3.1.0/src/mime.h"; sourceTree = "<group>"; };
 		C2427BFB1919481B0011CE7A /* CustomDevice.xib */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.xib; path = CustomDevice.xib; sourceTree = "<group>"; };
 		C249AAC919D368AB00BB0BDF /* xcodesim_sendapp.sh */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.script.sh; name = xcodesim_sendapp.sh; path = ../resources/xcodesim_sendapp.sh; sourceTree = "<group>"; };
 		C24FA4FD18D14E80002039FB /* composer_scene.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = composer_scene.lua; path = ../subrepos/composer/composer_scene.lua; sourceTree = "<group>"; };
@@ -3705,82 +3683,20 @@
 		00537D4E154F6DE2008CEF00 /* luafilesystem */ = {
 			isa = PBXGroup;
 			children = (
-				00537D4F154F6DE2008CEF00 /* config */,
-				00537D50154F6DE2008CEF00 /* config.win */,
-				00537D51154F6DE2008CEF00 /* doc */,
-				00537D5A154F6DE2008CEF00 /* README */,
-				00537D5B154F6DE2008CEF00 /* rockspecs */,
 				00537D65154F6DE2008CEF00 /* src */,
-				00537D6A154F6DE2008CEF00 /* tests */,
-				00537D6C154F6DE2008CEF00 /* vc6 */,
 			);
 			name = luafilesystem;
-			path = ../../external/luafilesystem;
-			sourceTree = "<group>";
-		};
-		00537D51154F6DE2008CEF00 /* doc */ = {
-			isa = PBXGroup;
-			children = (
-				00537D52154F6DE2008CEF00 /* us */,
-			);
-			path = doc;
-			sourceTree = "<group>";
-		};
-		00537D52154F6DE2008CEF00 /* us */ = {
-			isa = PBXGroup;
-			children = (
-				00537D53154F6DE2008CEF00 /* examples.html */,
-				00537D54154F6DE2008CEF00 /* index.html */,
-				00537D55154F6DE2008CEF00 /* license.html */,
-				00537D56154F6DE2008CEF00 /* luafilesystem.png */,
-				00537D57154F6DE2008CEF00 /* manual.html */,
-			);
-			path = us;
-			sourceTree = "<group>";
-		};
-		00537D5B154F6DE2008CEF00 /* rockspecs */ = {
-			isa = PBXGroup;
-			children = (
-				00537D5C154F6DE2008CEF00 /* luafilesystem-1.3.0-1.rockspec */,
-				00537D5D154F6DE2008CEF00 /* luafilesystem-1.4.0-1.rockspec */,
-				00537D5E154F6DE2008CEF00 /* luafilesystem-1.4.0-2.rockspec */,
-				00537D5F154F6DE2008CEF00 /* luafilesystem-1.4.1-1.rockspec */,
-				00537D60154F6DE2008CEF00 /* luafilesystem-1.4.1rc1-1.rockspec */,
-				00537D61154F6DE2008CEF00 /* luafilesystem-1.4.2-1.rockspec */,
-				00537D62154F6DE2008CEF00 /* luafilesystem-1.5.0-1.rockspec */,
-				00537D63154F6DE2008CEF00 /* luafilesystem-cvs-1.rockspec */,
-				00537D64154F6DE2008CEF00 /* luafilesystem-cvs-2.rockspec */,
-			);
-			path = rockspecs;
+			path = "../../external/luafilesystem-1.9.0";
 			sourceTree = "<group>";
 		};
 		00537D65154F6DE2008CEF00 /* src */ = {
 			isa = PBXGroup;
 			children = (
-				00537D66154F6DE2008CEF00 /* .gitignore */,
 				00537D67154F6DE2008CEF00 /* lfs.c */,
 				00537D68154F6DE2008CEF00 /* lfs.def */,
 				00537D69154F6DE2008CEF00 /* lfs.h */,
 			);
 			path = src;
-			sourceTree = "<group>";
-		};
-		00537D6A154F6DE2008CEF00 /* tests */ = {
-			isa = PBXGroup;
-			children = (
-				00537D6B154F6DE2008CEF00 /* test.lua */,
-			);
-			path = tests;
-			sourceTree = "<group>";
-		};
-		00537D6C154F6DE2008CEF00 /* vc6 */ = {
-			isa = PBXGroup;
-			children = (
-				00537D6D154F6DE2008CEF00 /* lfs.def */,
-				00537D6E154F6DE2008CEF00 /* luafilesystem.dsw */,
-				00537D6F154F6DE2008CEF00 /* luafilesystem_dll.dsp */,
-			);
-			path = vc6;
 			sourceTree = "<group>";
 		};
 		0054B966138205E300BC962A /* LuaHashMap */ = {
