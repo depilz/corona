@@ -1,0 +1,7 @@
+first.count=2
+first.event=projectFilesChanged
+first.files=a.lua,sub/b.lua
+first.repeated=0
+second.files=sub/b.lua
+second.repeated=0
+second.started=true

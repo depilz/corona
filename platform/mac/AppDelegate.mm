@@ -558,6 +558,105 @@ Rtt_EXPORT const luaL_Reg* Rtt_GetCustomModulesList()
 
 // ----------------------------------------------------------------------------
 
+#if !defined( Rtt_PROJECTOR )
+
+namespace Rtt
+{
+
+// Tells the app which project files changed. A listener that returns true has handled them.
+class ProjectFilesChangedEvent : public VirtualEvent
+{
+	public:
+		typedef VirtualEvent Super;
+
+	public:
+		ProjectFilesChangedEvent( NSArray *files ) : fFiles( files ), fResult( false ) {}
+
+	public:
+		virtual const char* Name() const
+		{
+			static const char kName[] = "projectFilesChanged";
+			return kName;
+		}
+
+		virtual int Push( lua_State *L ) const
+		{
+			int result = Super::Push( L );
+
+			lua_createtable( L, (int)[fFiles count], 0 );
+			int index = 1;
+			for ( NSString *file in fFiles )
+			{
+				lua_pushstring( L, [file UTF8String] );
+				lua_rawseti( L, -2, index++ );
+			}
+			lua_setfield( L, -2, "files" );
+
+			return result;
+		}
+
+		virtual void Dispatch( lua_State *L, Runtime& ) const
+		{
+			// Invoke Lua code: "Runtime:dispatchEvent( event )"
+			int nargs = PrepareDispatch( L );
+			int status = LuaContext::DoCall( L, nargs, 1 );
+
+			// On an error, the error object takes the result's place on the stack
+			fResult = ( 0 == status && lua_isboolean( L, -1 ) && lua_toboolean( L, -1 ) );
+			lua_pop( L, 1 );
+		}
+
+		bool GetResult() const { return fResult; }
+
+	private:
+		NSArray *fFiles;
+		mutable bool fResult;
+};
+
+} // namespace Rtt
+
+// The path as realpath(3) resolves it, or nil
+static NSString*
+RealPath( NSString *path )
+{
+	char resolved[PATH_MAX];
+	if ( nil == path || NULL == realpath( [path fileSystemRepresentation], resolved ) )
+	{
+		return nil;
+	}
+	return [[NSFileManager defaultManager] stringWithFileSystemRepresentation:resolved length:strlen( resolved )];
+}
+
+// Each path once, relative to the project folder and in the order first seen, or nil when one is not inside it.
+// A path's folder is resolved rather than the path itself, because a removed file has no real path.
+static NSArray*
+ProjectRelativePaths( NSString *projectPath, NSArray *paths )
+{
+	NSString *root = RealPath( projectPath );
+	if ( nil == root )
+	{
+		return nil;
+	}
+	NSString *prefix = [root hasSuffix:@"/"] ? root : [root stringByAppendingString:@"/"];
+
+	NSMutableOrderedSet *result = [NSMutableOrderedSet orderedSet];
+	for ( NSString *path in paths )
+	{
+		NSString *folder = RealPath( [path stringByDeletingLastPathComponent] );
+		NSString *file = [folder stringByAppendingPathComponent:[path lastPathComponent]];
+		if ( nil == folder || ! [file hasPrefix:prefix] )
+		{
+			return nil;
+		}
+		[result addObject:[file substringFromIndex:[prefix length]]];
+	}
+	return [result array];
+}
+
+#endif // Rtt_PROJECTOR
+
+// ----------------------------------------------------------------------------
+
 @interface AppDelegate ()
 
 @property (nonatomic, readwrite, copy) NSString* fAppPath;
@@ -585,6 +684,7 @@ Rtt_EXPORT const luaL_Reg* Rtt_GetCustomModulesList()
 @synthesize applicationHasBeenInitialized;
 @synthesize launchedWithFile;
 @synthesize allowLuaExit;
+@synthesize notifyProjectChanges;
 @synthesize fHomeScreen;
 @synthesize _locationManager;
 @synthesize _currentLocation;
@@ -1492,6 +1592,7 @@ Rtt_EXPORT const luaL_Reg* Rtt_GetCustomModulesList()
 	}
 	
 	allowLuaExit = [userdefaults boolForKey:@"allowLuaExit"];
+	notifyProjectChanges = [userdefaults boolForKey:@"notifyProjectChanges"];
 	// End of NSArgumentDomain argument parsing
 	
 		
@@ -3602,6 +3703,39 @@ RunLoopObserverCallback( CFRunLoopObserverRef observer, CFRunLoopActivity activi
 		}
 	}
 	return NO;
+}
+
+// With -notifyProjectChanges YES the app is told first; when it does not handle the change, the relaunch preference decides
+- (void) projectFilesChanged:(NSArray*)paths
+{
+	if ( notifyProjectChanges && [self dispatchProjectFilesChanged:paths] )
+	{
+		return;
+	}
+	[self promptAndRelaunchSimulatorIfUserApproves];
+}
+
+// YES when a projectFilesChanged listener returned true
+- (BOOL) dispatchProjectFilesChanged:(NSArray*)paths
+{
+	using namespace Rtt;
+
+	// The guard of GLView's dispatchEvent:
+	Runtime *runtime = [self runtime];
+	if ( NULL == runtime || ! runtime->IsProperty( Runtime::kIsApplicationLoaded ) || runtime->IsSuspended() )
+	{
+		return NO;
+	}
+
+	NSArray *files = ProjectRelativePaths( self.fAppPath, paths );
+	if ( nil == files )
+	{
+		return NO;
+	}
+
+	ProjectFilesChangedEvent event( files );
+	runtime->DispatchEvent( event );
+	return event.GetResult();
 }
 
 - (void) setFAppPath:(NSString*)appPath

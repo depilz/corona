@@ -82,8 +82,9 @@ void FolderChangeNotificationDelegate_LuaFolderChangedCallbackFunction(ConstFSEv
 	}
 #endif
 
-	id appDelegate = (id) clientCallBackInfo;
-	BOOL needsReload = NO;
+	AppDelegate *appDelegate = (AppDelegate *) clientCallBackInfo;
+	BOOL collectAll = appDelegate.notifyProjectChanges;
+	NSMutableArray *changedPaths = [NSMutableArray array];
 
 	for (size_t i = 0; i < numEvents; i++)
 	{
@@ -91,7 +92,8 @@ void FolderChangeNotificationDelegate_LuaFolderChangedCallbackFunction(ConstFSEv
 		if (eventFlags[i] & kFSEventStreamEventFlagItemIsFile)
 		{
 			BOOL skip = NO;
-			NSArray *pathComponents = [[NSString stringWithExternalString:filePaths[i]] pathComponents];
+			NSString *path = [NSString stringWithExternalString:filePaths[i]];
+			NSArray *pathComponents = [path pathComponents];
 
 			// If any component of the path starts with a dot or ends with various uninteresting
 			// extensions, skip the path
@@ -122,15 +124,19 @@ void FolderChangeNotificationDelegate_LuaFolderChangedCallbackFunction(ConstFSEv
 				eventFlags[i] & kFSEventStreamEventFlagItemXattrMod ||
 				eventFlags[i] & kFSEventStreamEventFlagItemChangeOwner)
 			{
-				needsReload = YES;
+				[changedPaths addObject:path];
 
-				break;
+				// Without notify mode one path is enough to relaunch
+				if (!collectAll)
+				{
+					break;
+				}
 			}
 		}
 	}
 
-	if (needsReload)
+	if ([changedPaths count] > 0)
 	{
-		[appDelegate promptAndRelaunchSimulatorIfUserApproves];
+		[appDelegate projectFilesChanged:changedPaths];
 	}
 }
