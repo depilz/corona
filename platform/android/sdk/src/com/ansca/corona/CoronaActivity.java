@@ -3135,9 +3135,6 @@ public class CoronaActivity extends Activity {
 					cursor.close();
 					selectedFile = filePath;
 				}
-			}else{
-				selectedFile =fSourceUri.toString();
-
 			}
 
 			// Send the camera result to the Lua listener.

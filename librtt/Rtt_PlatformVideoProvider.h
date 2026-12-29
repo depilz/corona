@@ -43,7 +43,7 @@ class PlatformVideoProvider : public PlatformMediaProviderBase
 
 		struct VideoProviderResult
 		{
-			VideoProviderResult() : SelectedVideoFileName(NULL)
+			VideoProviderResult() : SelectedVideoFileName(NULL), Duration(-1), Size(-1)
 			{ }
 			const char* SelectedVideoFileName;
 			int Duration;
