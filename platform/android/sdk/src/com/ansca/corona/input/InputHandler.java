@@ -501,8 +501,9 @@ public class InputHandler {
 
 	/**
 	 * Copies the points batched into the given "move" event for one pointer. See TouchPoint.getSamples().
-	 * @param lastTimestamp Time of the pointer's last raised event. Android delivers an extrapolated point and then
-	 *                      batches the raw ones before it with that point's coordinates, so those are left out.
+	 * @param lastTimestamp Time of the pointer's last raised event, in whole milliseconds. Points that are not newer are
+	 *                      left out. Android can deliver a computed point and then batch the raw ones before it with
+	 *                      that point's coordinates. A raw point of the same millisecond is left out with them.
 	 */
 	private static float[] getSamplesFrom(android.view.MotionEvent event, int pointerIndex, long lastTimestamp) {
 		int historySize = event.getHistorySize();

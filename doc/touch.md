@@ -77,12 +77,13 @@ Runtime:addEventListener( "touch", onTouch )
 
 - `x` and `y` are in content units and keep their fraction. On Android `event.x` and `event.y` are cut to whole screen
   pixels, so the last entry can differ from them by less than one screen pixel. Android may also compute the last
-  point rather than measure it, and then a measured point that is older than it never arrives. To use only measured
-  points, leave out the last entry when there is more than one.
+  point rather than measure it. A measured point of the same millisecond, or older, is then left out of the next list.
+  To use only measured points, leave out the last entry when there is more than one.
 - `time` is on the clock of `event.time`, and the last entry's equals it. On iOS `event.time` is the time of
   dispatch, so the times there are right between themselves and all shifted by the same delay.
-- Times do not go back inside one gesture without a pause; nothing more is promised. On iOS, after a hitch, an event's
-  first point can be older than the event before it.
+- On Android, times do not go back from one `"moved"` to the next of the same finger, unless the app was paused in
+  between. The `"ended"` or `"cancelled"` that follows can be up to about 1 ms earlier than the last `"moved"`. On iOS,
+  after a hitch, an event's first point can be older than the event before it.
 - After a hitch the list is longer. There is no cap and no extra event.
 
 Without the key, nothing changes.
