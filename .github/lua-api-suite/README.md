@@ -21,8 +21,9 @@ case:
 2. For each case, copies its folder into a temporary dir, with `harness.lua` and a generated `suite_env.lua` (the case
    name and the server's port).
 3. Launches the Simulator on that copy with `-ApplePersistenceIgnoreState YES -no-console YES -allowLuaExit YES`,
-   then the case's own launch arguments when it has an `args` file (see "Adding a case"), with `LC_ALL=C` and `TZ=UTC`, under a 30 s alarm (`--alarm` changes it). It never passes `-skin`. Without
-   `--background`, the Simulator saves its window position in its preferences, as it always does.
+   then the case's own launch arguments when it has an `args` file (see "Adding a case"), with `LC_ALL=C` and
+   `TZ=UTC`, under a 30 s alarm (`--alarm` changes it). It never passes `-skin`. Without `--background`, the Simulator
+   saves its window position in its preferences, as it always does.
 4. Reads the `SUITE` lines the case printed, and compares its `CHECK` lines with `golden/<platform>/<case>.txt`. A
    mismatch prints a diff.
 5. Removes the temporary dir and the sandbox folder the Simulator made for the copy, also on failure.
@@ -67,8 +68,9 @@ the same as the app's. The copy has its own bundle id, so it neither reads nor c
 preferences. It runs on macOS only, and a copy or signature that fails stops the run with exit 2; it never falls back
 to the app itself.
 
-`selftest` checks every outcome, a case's `args` file, `--record`, a golden with no case, a run where every case is UNTESTED, two runs at
-once, a missing Simulator, a run stopped midway and, on macOS, `--background`. It exits 0 when every expectation holds.
+`selftest` checks every outcome, a case's `args` file, `--record`, a golden with no case, a run where every case is
+UNTESTED, two runs at once, a missing Simulator, a run stopped midway and, on macOS, `--background`. It exits 0 when
+every expectation holds.
 
 ## Recording goldens
 

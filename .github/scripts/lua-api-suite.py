@@ -435,20 +435,23 @@ STUB = os.path.join(SELFTEST_DIR, "stub-simulator.py")
 SELFTEST_OUTCOMES = {
     "pass": "PASS", "mismatch": "FAIL", "nogolden": "FAIL", "luaerror": "FAIL", "nodone": "FAIL",
     "duplicate": "FAIL", "baddescriptor": "FAIL", "unreadable": "FAIL", "crash": "CRASH", "segfault": "CRASH",
-    "hang": "HANG", "deviceonly": "UNTESTED", "launchargs": "PASS",
+    "hang": "HANG", "deviceonly": "UNTESTED", "launchargs": "PASS", "unreadableargs": "FAIL",
 }
 # The cases whose output is PASS-shaped: the only ones --record may write a golden for.
 SELFTEST_RECORDED = {"pass", "mismatch", "nogolden", "launchargs"}
 
 
 def selftest_suite(work, name):
-    """A copy of selftest/ to run against, with the real harness.lua and an unreadable file in one case."""
+    """A copy of selftest/ to run against, with the real harness.lua and an unreadable file in two cases."""
     suite = os.path.join(work, name)
     shutil.copytree(SELFTEST_DIR, suite)
     shutil.copy(os.path.join(SUITE_DIR, "harness.lua"), suite)
     unreadable = os.path.join(suite, "cases", "unreadable")
     shutil.copytree(os.path.join(suite, "cases", "pass"), unreadable)
     os.chmod(os.path.join(unreadable, "stub.txt"), 0)
+    unreadable_args = os.path.join(suite, "cases", "unreadableargs")
+    shutil.copytree(os.path.join(suite, "cases", "launchargs"), unreadable_args)
+    os.chmod(os.path.join(unreadable_args, "args"), 0)
     return suite
 
 
@@ -487,6 +490,8 @@ def check_normal_run(work):
         ("an args file gives one launch argument per non-empty line", case_args(
             os.path.join(suite, "cases", "launchargs")) == [
                 "-relaunchSimulatorOptionForResourceChangeNotification", "1", "-caseOption", "two words"]),
+        ("an args file that cannot be read fails the case",
+         by_case["unreadableargs"].reason.startswith("cannot read args")),
         ("a case without an args file gets no launch argument of its own",
          case_args(os.path.join(suite, "cases", "pass")) == []),
     ]
