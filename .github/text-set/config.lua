@@ -1,5 +1,5 @@
--- Pixels per content unit, and the alignment key under test. text-set.py sets both in the copy it runs.
-local scale, physical = 1, nil
+-- Pixels per content unit, and the two keys under test. text-set.py sets them in the copy it runs.
+local scale, physical, color = 1, nil, nil
 
 application = {
 	content = {
@@ -8,5 +8,6 @@ application = {
 		scale = "letterbox",
 		fps = 60,
 		physicalTextAlign = physical,
+		colorEmoji = color,
 	},
 }

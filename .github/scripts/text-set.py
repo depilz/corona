@@ -6,13 +6,16 @@
     android --serial <s> --package <p> <out>
                                         the same for an installed app; it empties that app's documents folder, and
                                         needs an emulator that allows `adb root`
-    compare <old> <new> [--expect <pattern> ...] [--new-ink-outside]
+    compare <old> <new> [--expect <pattern> ...] [--new-ink-outside] [--color]
                                         list the texts that differ, and exit 1 if one of them matches no pattern;
-                                        --new-ink-outside lets a text gain ink outside its box
+                                        --new-ink-outside lets a text gain ink outside its box;
+                                        --color lets the texts with emoji differ, but not in their numbers
     check <out> --sides physical|reading
                                         check the side that each line touches, with no second engine
+    colors <out>                        check that the emoji, and nothing else, have colors of their own
 
-project and mac take --scale <pixels per unit>, --physical (sets physicalTextAlign) and --plant shift|shade.
+project and mac take --scale <pixels per unit>, --physical (sets physicalTextAlign), --color (sets colorEmoji) and
+--plant shift|shade.
 """
 
 import argparse
@@ -49,11 +52,12 @@ def write_project(folder, args):
     path = os.path.join(folder, "config.lua")
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    line = "local scale, physical = 1, nil\n"
+    line = "local scale, physical, color = 1, nil, nil\n"
     if line not in text:
-        fail("config.lua has no line for the scale and the key")
+        fail("config.lua has no line for the scale and the keys")
+    physical, color = ("true" if key else "nil" for key in (args.physical, args.color))
     with open(path, "w", encoding="utf-8") as f:
-        f.write(text.replace(line, f"local scale, physical = {args.scale}, {'true' if args.physical else 'nil'}\n"))
+        f.write(text.replace(line, f"local scale, physical, color = {args.scale}, {physical}, {color}\n"))
 
 
 def background_copy(binary, work):
@@ -205,6 +209,8 @@ def lit_lines(path, size, frame):
 
 # ---------------------------------------------------------------- compare
 
+EMOJI = "*-emoji*"
+SYMBOLS = "*-symbols*"  # Some systems draw these in colors of their own, some of them in black
 NEW_INK = "of new ink outside the box"
 EDGE = "in the outermost row or column of the box"
 
@@ -245,7 +251,8 @@ def compare(args):
     with multiprocessing.Pool() as pool:
         pixels = dict(zip(old, pool.map(difference, jobs, chunksize=32)))
     differ = unexpected = new_ink = edges = 0
-    matches = dict.fromkeys(args.expect, 0)
+    patterns = args.expect + ([EMOJI, SYMBOLS] if args.color else [])
+    matches = dict.fromkeys(patterns, 0)
     for name, places in pixels.items():
         a, b = old[name][:3], new[name][:3]
         if not places and a == b:
@@ -260,7 +267,9 @@ def compare(args):
             if EDGE in places or args.verbose:
                 print(f"new ink  {name}: {what}")
             continue
-        expected = [pattern for pattern in args.expect if fnmatch.fnmatchcase(name, pattern)]
+        expected = [pattern for pattern in patterns if fnmatch.fnmatchcase(name, pattern)]
+        if args.color and a != b:
+            expected = []
         unexpected += not expected
         for pattern in expected:
             matches[pattern] += 1
@@ -272,8 +281,11 @@ def compare(args):
     if args.new_ink_outside:
         print(f"text-set: {new_ink} of those that differ gain ink outside the box and are the same inside, "
               f"but for the outermost row or column of {edges} enlarged ones")
+    is_without_color = args.color and not unexpected and not matches[EMOJI]
+    if is_without_color:
+        print("WRONG    no text with emoji differs: was the new run drawn with --color, by an engine that has the key?")
     print(f"text-set: {len(old)} texts, {differ} differ, {unexpected} of them not expected")
-    return 1 if unexpected or not old else 0
+    return 1 if unexpected or is_without_color or not old else 0
 
 
 # ---------------------------------------------------------------- check
@@ -332,6 +344,29 @@ def check(args):
     return 1 if wrong or not jobs else 0
 
 
+# ---------------------------------------------------------------- colors
+
+def has_color(path):
+    """Whether a pixel is not a shade of the text's white."""
+    _, _, n, rows = read_png(path)
+    return any(row[::n] != row[1::n] or row[::n] != row[2::n] for row in rows)
+
+
+def colors(args):
+    rows, _ = read_rows(args.out)
+    with multiprocessing.Pool() as pool:
+        colored = dict(zip(rows, pool.map(has_color, [row[3] for row in rows.values()], chunksize=32)))
+    emoji = [name for name in rows if fnmatch.fnmatchcase(name, EMOJI)]
+    others = [name for name in rows if name not in emoji and not fnmatch.fnmatchcase(name, SYMBOLS)]
+    wrong = [f"{name}: no color" for name in emoji if not colored[name]]
+    wrong += [f"{name}: color in a text with no emoji" for name in others if colored[name]]
+    for line in wrong:
+        print("WRONG    " + line)
+    counts = [f"{sum(colored[name] for name in names)} of {len(names)}" for names in (emoji, others)]
+    print(f"text-set: {counts[0]} texts with emoji have colors of their own, and {counts[1]} without emoji")
+    return 1 if wrong or not emoji else 0
+
+
 # Texts with nothing to see, or whose separators are not the end of a paragraph on every system.
 SKIPPED = ("ltr-space", "ltr-trailing-space", "mix-cr", "mix-crlf", "mix-line-separator", "mix-paragraph-separator")
 
@@ -343,6 +378,7 @@ def main():
     options = argparse.ArgumentParser(add_help=False)
     options.add_argument("--scale", type=int, default=1)
     options.add_argument("--physical", action="store_true")
+    options.add_argument("--color", action="store_true")
     options.add_argument("--plant", choices=("shift", "shade"))
     options.add_argument("out")
     modes.add_parser("project", parents=[options])
@@ -358,16 +394,20 @@ def main():
     pair.add_argument("--expect", action="append", default=[], help="a pattern of texts that may differ, such as '*.start'")
     pair.add_argument("--new-ink-outside", action="store_true",
                       help="a text may gain ink outside its box, if nothing else differs")
+    pair.add_argument("--color", action="store_true",
+                      help="a text with emoji may differ, but not in its width, height or baselineOffset")
     pair.add_argument("--verbose", action="store_true", help="list the expected ones too")
     one = modes.add_parser("check")
     one.add_argument("out")
     one.add_argument("--sides", choices=("physical", "reading"), required=True)
+    modes.add_parser("colors").add_argument("out")
     args = parser.parse_args()
     if args.mode in ("project", "mac", "android") and os.path.exists(args.out):
         fail(f"{args.out} exists")
     if args.mode == "project":
         return write_project(args.out, args)
-    return {"mac": run_mac, "android": run_android, "compare": compare, "check": check}[args.mode](args)
+    return {"mac": run_mac, "android": run_android, "compare": compare, "check": check,
+            "colors": colors}[args.mode](args)
 
 
 if __name__ == "__main__":

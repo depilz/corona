@@ -23,6 +23,7 @@ class BitmapPaint;
 class Geometry;
 class Paint;
 class PlatformFont;
+class Program;
 class RectPath;
 class Runtime;
 class Uniform;
@@ -92,6 +93,9 @@ class TextObject : public RectObject
 
 	private:
 		void UpdateTextGeometry();
+		void UpdateColorGlyphs();
+		void ResetColorGlyphs();
+		void DrawColorGlyphs( Renderer& renderer ) const;
 
 	public:
 		virtual const LuaProxyVTable& ProxyVTable() const;
@@ -114,6 +118,8 @@ class TextObject : public RectObject
 		void SetFont( PlatformFont *newValue );
 //		const PlatformFont* GetFont() const { return fFont; }
 
+		void SetColorEmoji( bool newValue );
+
 		void SetAlignment( const char* newValue );
 		const char* GetAlignment() const { return fAlignment.GetString(); };
 
@@ -133,6 +139,10 @@ class TextObject : public RectObject
 		String fAlignment;
 		mutable Geometry *fGeometry;
 		mutable Uniform *fMaskUniform;
+		bool fIsColorEmoji;
+		BitmapPaint *fColorGlyphs; // Drawn over the text in their own colors; NULL if there are none
+		Geometry *fColorGeometry;
+		Program *fColorProgram;
 };
 
 // ----------------------------------------------------------------------------

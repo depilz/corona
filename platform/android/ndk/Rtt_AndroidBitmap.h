@@ -94,10 +94,17 @@ class AndroidTextBitmap : public AndroidBitmap
 
 		virtual const void * GetBits( Rtt_Allocator * context ) const;
 		virtual PlatformBitmap::Format GetFormat() const;
+		virtual PlatformBitmap* NewColorGlyphs( Rtt_Allocator* context );
 		virtual U32 GetBleedX() const { return Width() > 0 ? fBleedX : 0; }
 		virtual U32 GetBleedY() const { return Height() > 0 ? fBleedY : 0; }
 		
 	private:
+		AndroidTextBitmap( Rtt_Allocator & context, const AndroidTextBitmap& mask );
+
+		bool Draw( AndroidImageData& image, int color ) const;
+		bool DrawColorGlyphs( Rtt_Allocator * context, AndroidImageData& colors ) const;
+		void DrawMask( Rtt_Allocator * context ) const;
+
 		AndroidFont fFont;
 		String fText;
 		int fWrapWidth;
@@ -108,6 +115,8 @@ class AndroidTextBitmap : public AndroidBitmap
 		mutable int fBleedY;
 		String fAlignment;
 		NativeToJavaBridge *fNativeToJavaBridge;
+		bool fIsColor; // Holds the glyphs with colors of their own
+		mutable const AndroidTextBitmap *fOther; // The mask of those glyphs, or the glyphs that were taken out of this mask
 };
 
 // ----------------------------------------------------------------------------

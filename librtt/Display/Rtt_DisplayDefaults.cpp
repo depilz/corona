@@ -60,6 +60,7 @@ DisplayDefaults::DisplayDefaults()
 	fIsImageSheetFrameTrimCorrected( false ),
 	fIsExternalTextureRetina( true ),
 	fIsTextAlignPhysical( false ),
+	fIsColorEmoji( false ),
     fSkipsCull( false ),
     fSkipsHitTest( false ),
     fEnableDepthInScene( false ),

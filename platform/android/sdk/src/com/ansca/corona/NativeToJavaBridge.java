@@ -1439,12 +1439,12 @@ public class NativeToJavaBridge {
 		boolean isBold, int wrapWidth, int clipWidth, int clipHeight, String alignment)
 	{
 		return callRenderText(runtime, nativeImageMemoryAddress, text, fontName, fontSize, 
-							  isBold, wrapWidth, clipWidth, clipHeight, alignment, null);
+							  isBold, wrapWidth, clipWidth, clipHeight, alignment, 0, null);
 	}
 
 	protected static boolean callRenderText(
 		CoronaRuntime runtime, long nativeImageMemoryAddress, String text, String fontName, float fontSize,
-		boolean isBold, int wrapWidth, int clipWidth, int clipHeight, String alignment, float[] outBaseOffset)
+		boolean isBold, int wrapWidth, int clipWidth, int clipHeight, String alignment, int color, float[] outBaseOffset)
 	{
 		// Validate.
 		if (nativeImageMemoryAddress == 0) {
@@ -1481,6 +1481,7 @@ public class NativeToJavaBridge {
 		textRenderer.setWrapWidth(wrapWidth);
 		textRenderer.setClipWidth(clipWidth);
 		textRenderer.setClipHeight(clipHeight);
+		textRenderer.setColor(color);
 
 		// Render the text to a bitmap.
 		android.graphics.Bitmap bitmap = textRenderer.createBitmap();
@@ -1496,7 +1497,7 @@ public class NativeToJavaBridge {
 			outBaseOffset[2] = textRenderer.getBleedY();
 		}
 		// Copy the Java bitmap's pixels to the native C/C++ bitmap object.
-		boolean convertToGrayscale = true;
+		boolean convertToGrayscale = (color == 0);
 		boolean wasCopied = JavaToNativeShim.copyBitmap(
 								runtime, nativeImageMemoryAddress, bitmap, 1.0f, 0, convertToGrayscale);
 
