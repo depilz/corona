@@ -88,9 +88,6 @@
     <Filter Include="subrepos\easing">
       <UniqueIdentifier>{8e2b1faf-4cc1-4642-bf2d-7c5ebd1f3d68}</UniqueIdentifier>
     </Filter>
-    <Filter Include="subrepos\timer">
-      <UniqueIdentifier>{145786e4-c15f-434f-9649-a9ae5b1d3432}</UniqueIdentifier>
-    </Filter>
     <Filter Include="subrepos\transition">
       <UniqueIdentifier>{734c610c-56a2-481a-bb8b-55d649af5cd5}</UniqueIdentifier>
     </Filter>
@@ -2242,14 +2239,14 @@
     <LuaToCpp Include="..\..\..\subrepos\easing\easing.lua">
       <Filter>subrepos\easing</Filter>
     </LuaToCpp>
-    <LuaToCpp Include="..\..\..\subrepos\timer\timer.lua">
-      <Filter>subrepos\timer</Filter>
+    <LuaToCpp Include="..\..\resources\timer.lua">
+      <Filter>platform\resources</Filter>
     </LuaToCpp>
     <LuaToCpp Include="..\..\..\subrepos\transition\transition_v1.lua">
       <Filter>subrepos\transition</Filter>
     </LuaToCpp>
-    <LuaToCpp Include="..\..\..\subrepos\transition\transition.lua">
-      <Filter>subrepos\transition</Filter>
+    <LuaToCpp Include="..\..\resources\transition.lua">
+      <Filter>platform\resources</Filter>
     </LuaToCpp>
     <LuaToCpp Include="..\..\..\subrepos\widget\widget_theme_android_holo_light_sheet.lua">
       <Filter>subrepos\widget</Filter>

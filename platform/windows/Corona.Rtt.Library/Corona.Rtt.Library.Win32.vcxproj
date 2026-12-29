@@ -763,8 +763,8 @@
     <LuaToCpp Include="..\..\..\subrepos\composer\composer.lua" />
     <LuaToCpp Include="..\..\..\subrepos\composer\composer_scene.lua" />
     <LuaToCpp Include="..\..\..\subrepos\easing\easing.lua" />
-    <LuaToCpp Include="..\..\..\subrepos\timer\timer.lua" />
-    <LuaToCpp Include="..\..\..\subrepos\transition\transition.lua" />
+    <LuaToCpp Include="..\..\resources\timer.lua" />
+    <LuaToCpp Include="..\..\resources\transition.lua" />
     <LuaToCpp Include="..\..\..\subrepos\transition\transition_v1.lua" />
     <LuaToCpp Include="..\..\..\subrepos\widget\widgetLibrary\widget.lua" />
     <LuaToCpp Include="..\..\..\subrepos\widget\widgetLibrary\widget_button.lua" />

@@ -2964,8 +2964,8 @@
 		A41A186C143A6F7E00F1BF0D /* Rtt_LuaLibSimulator.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_LuaLibSimulator.h; path = ../../modules/simulator/Rtt_LuaLibSimulator.h; sourceTree = "<group>"; };
 		A41A186D143A6F7E00F1BF0D /* Rtt_MSimulatorServices.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_MSimulatorServices.h; path = ../../modules/simulator/Rtt_MSimulatorServices.h; sourceTree = "<group>"; };
 		A41A18E7143AB08000F1BF0D /* Rtt_MacSimulatorServices.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Rtt_MacSimulatorServices.h; sourceTree = "<group>"; };
-		A41AC0E316A5DAB800AD331A /* transition.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = transition.lua; path = ../../subrepos/transition/transition.lua; sourceTree = SOURCE_ROOT; };
-		A41AC0E416A5DAC600AD331A /* timer.lua */ = {isa = PBXFileReference; lastKnownFileType = text; name = timer.lua; path = ../../subrepos/timer/timer.lua; sourceTree = SOURCE_ROOT; };
+		A41AC0E316A5DAB800AD331A /* transition.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = transition.lua; path = ../resources/transition.lua; sourceTree = SOURCE_ROOT; };
+		A41AC0E416A5DAC600AD331A /* timer.lua */ = {isa = PBXFileReference; lastKnownFileType = text; name = timer.lua; path = ../resources/timer.lua; sourceTree = SOURCE_ROOT; };
 		A41AC0E516A5DAD300AD331A /* easing.lua */ = {isa = PBXFileReference; lastKnownFileType = text; name = easing.lua; path = ../../subrepos/easing/easing.lua; sourceTree = SOURCE_ROOT; };
 		A41AC0F316A5DC6D00AD331A /* Rtt_LuaFrameworks.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Rtt_LuaFrameworks.h; sourceTree = "<group>"; };
 		A41AC1B516A75A7600AD331A /* gameNetwork.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = gameNetwork.dylib; path = "../../plugins/build-core/gameNetwork/mac/gameNetwork.dylib"; sourceTree = "<group>"; };

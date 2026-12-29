@@ -1,0 +1,49 @@
+name: Framework drift
+
+# Fails when the subrepos/timer or subrepos/transition pin differs from the commit that
+# platform/resources/timer.lua and transition.lua were last reviewed against.
+
+on:
+  pull_request:
+    paths:
+      - "subrepos/timer"
+      - "subrepos/transition"
+      - ".gitmodules"
+      - "platform/resources/timer.lua"
+      - "platform/resources/transition.lua"
+      - ".github/workflows/framework-drift.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  framework:
+    name: Timer and transition drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Compare the pins with the reviewed commits
+        run: |
+          check() {
+            submodule=$1
+            reviewed=$2
+            file=$3
+            if ! pinned=$(git rev-parse --verify --quiet "HEAD:$submodule"); then
+              echo "::error::$submodule is not in the tree, so $file cannot be compared with it."
+              return 1
+            fi
+            if [ "$pinned" != "$reviewed" ]; then
+              echo "::error::$submodule is pinned at $pinned, but $file was reviewed against $reviewed. Carry the upstream change over to $file, then update the reviewed commit in .github/workflows/framework-drift.yml."
+              return 1
+            fi
+            echo "$submodule matches the reviewed commit $reviewed."
+          }
+          status=0
+          # The commits platform/resources/timer.lua and transition.lua were reviewed against.
+          check subrepos/timer 7572d05d54484f802023758ff5374aa225f461bf platform/resources/timer.lua || status=1
+          check subrepos/transition a58163b2b7e8ffdc06112db6d89f4b65d79262f0 platform/resources/transition.lua || status=1
+          exit $status
