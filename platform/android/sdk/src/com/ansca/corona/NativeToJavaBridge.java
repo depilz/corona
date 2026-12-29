@@ -1645,13 +1645,24 @@ public class NativeToJavaBridge {
 		}
 
 		Insets bars = Insets.max(insets.getInsets(WindowInsets.Type.systemBars()), insets.getInsets(WindowInsets.Type.displayCutout()));
-		int[] location = new int[2];
-		view.getLocationInWindow(location);
+		// getLocationInWindow() is for the UI thread and moves while the window pans for the on-screen keyboard.
+		int left = 0;
+		int top = 0;
+		View ancestor = view;
+		while (ancestor != decor) {
+			left += ancestor.getLeft();
+			top += ancestor.getTop();
+			Object parent = ancestor.getParent();
+			if (!(parent instanceof View)) {
+				return false;
+			}
+			ancestor = (View)parent;
+		}
 		// A bar is only counted where it overlaps the game view, which may already end at it.
-		result[0] = Math.max(0, bars.top - location[1]);
-		result[1] = Math.max(0, bars.left - location[0]);
-		result[2] = Math.max(0, bars.right - (decor.getWidth() - location[0] - view.getWidth()));
-		result[3] = Math.max(0, bars.bottom - (decor.getHeight() - location[1] - view.getHeight()));
+		result[0] = Math.max(0, bars.top - top);
+		result[1] = Math.max(0, bars.left - left);
+		result[2] = Math.max(0, bars.right - (decor.getWidth() - left - view.getWidth()));
+		result[3] = Math.max(0, bars.bottom - (decor.getHeight() - top - view.getHeight()));
 		return true;
 	}
 
