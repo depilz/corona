@@ -1,0 +1,3 @@
+copy.insert.message=ERROR: attempt to insert an object that has already been removed, or a table that is not a display object
+copy.insert.ok=false
+group.numChildren=0
