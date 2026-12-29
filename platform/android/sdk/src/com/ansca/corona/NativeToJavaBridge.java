@@ -1639,23 +1639,54 @@ public class NativeToJavaBridge {
 		return height;
 	}
 
+	private static boolean fillSafeAreaFromWindowInsets(float[] result)
+	{
+		CoronaActivity activity = CoronaEnvironment.getCoronaActivity();
+		if ((android.os.Build.VERSION.SDK_INT < 30) || (activity == null)) {
+			return false;
+		}
+		View decor = activity.getWindow().getDecorView();
+		WindowInsets insets = decor.getRootWindowInsets();
+		View view = activity.getGLView();
+		if ((insets == null) || (view == null) || (view.getWidth() == 0) || (view.getHeight() == 0)) {
+			return false;
+		}
+
+		Insets bars = Insets.max(insets.getInsets(WindowInsets.Type.systemBars()), insets.getInsets(WindowInsets.Type.displayCutout()));
+		int[] location = new int[2];
+		view.getLocationInWindow(location);
+		// A bar is only counted where it overlaps the game view, which may already end at it.
+		result[0] = Math.max(0, bars.top - location[1]);
+		result[1] = Math.max(0, bars.left - location[0]);
+		result[2] = Math.max(0, bars.right - (decor.getWidth() - location[0] - view.getWidth()));
+		result[3] = Math.max(0, bars.bottom - (decor.getHeight() - location[1] - view.getHeight()));
+		return true;
+	}
+
 	protected static float[] callGetSafeAreaInsetPixels(CoronaRuntime runtime)
 	{
 		float[] result = new float[4];
 		synchronized (runtime.getController()) {
 			CoronaStatusBarApiListener listener = runtime.getController().getCoronaStatusBarApiListener();
-			CoronaStatusBarSettings statusBarMode = listener.getStatusBarMode();
-			boolean hasNavigationBar = listener.HasSoftwareKeys();
-
 			if (listener != null) {
+				CoronaStatusBarSettings statusBarMode = listener.getStatusBarMode();
+				boolean hasNavigationBar = listener.HasSoftwareKeys();
+
 				if (listener.IsAndroidTV()) {
 					int contentHeight = JavaToNativeShim.getContentHeightInPixels(runtime);
 					int contentWidth = JavaToNativeShim.getContentWidthInPixels(runtime);
 					result[ 0 ] = result[ 3 ] = (float)Math.floor(contentHeight * 0.05f);
 					result[ 1 ] = result[ 2 ] = (float)Math.floor(contentWidth * 0.05f);
 				}
+				else if (fillSafeAreaFromWindowInsets(result)) {
+				}
 				else {
-					DisplayCutout cutout = CoronaEnvironment.getCoronaActivity().getDisplayCutout();
+					CoronaActivity activity = CoronaEnvironment.getCoronaActivity();
+					if (activity == null) {
+						return result;
+					}
+
+					DisplayCutout cutout = activity.getDisplayCutout();
 					if ((android.os.Build.VERSION.SDK_INT >= 26) && (cutout != null)){
 
 						result[0] = cutout.getSafeInsetTop();
