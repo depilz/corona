@@ -70,6 +70,9 @@ int luaload_widget_theme_ios7_sheet(lua_State *L);
 #ifdef Rtt_DEBUGGER
 int luaload_remdebug_engine(lua_State *L);
 #endif
+#if defined( Rtt_AUTHORING_SIMULATOR ) && defined( Rtt_MAC_ENV )
+int luaload_mobdebug(lua_State *L);
+#endif
 
 // ----------------------------------------------------------------------------
 

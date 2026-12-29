@@ -1227,6 +1227,7 @@
 		C229E1D61B32221B00D87A7C /* lsqlite3.c in Sources */ = {isa = PBXBuildFile; fileRef = 000CE8AA12B73F7500D9B6A4 /* lsqlite3.c */; settings = {COMPILER_FLAGS = "-Wdeprecated-declarations "; }; };
 		C229E1D71B32221B00D87A7C /* luaal.c in Sources */ = {isa = PBXBuildFile; fileRef = 00B73C2712B71C320057F594 /* luaal.c */; };
 		C229E1DA1B32221B00D87A7C /* re.lua in Sources */ = {isa = PBXBuildFile; fileRef = C26D8DA3195104D7008DE65C /* re.lua */; };
+		E62B000100000000000000A1 /* mobdebug.lua in Sources */ = {isa = PBXBuildFile; fileRef = E62B000200000000000000A1 /* mobdebug.lua */; };
 		C229E1DB1B32221B00D87A7C /* remdebug_engine.lua in Sources */ = {isa = PBXBuildFile; fileRef = 00B73C8612B720C90057F594 /* remdebug_engine.lua */; };
 		C229E1DD1B32221B00D87A7C /* runtime.lua in Sources */ = {isa = PBXBuildFile; fileRef = 000CE8D012B7400900D9B6A4 /* runtime.lua */; };
 		C229E1DE1B32221B00D87A7C /* shell.lua in Sources */ = {isa = PBXBuildFile; fileRef = 000CE8D112B7400900D9B6A4 /* shell.lua */; };
@@ -2609,6 +2610,7 @@
 		00B73C2812B71C320057F594 /* luaal.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = luaal.h; path = ../../external/ALmixer/luaal.h; sourceTree = SOURCE_ROOT; };
 		00B73C8312B720C90057F594 /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		00B73C8512B720C90057F594 /* CoronaSimulator.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = CoronaSimulator.icns; sourceTree = "<group>"; };
+		E62B000200000000000000A1 /* mobdebug.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = mobdebug.lua; path = ../../external/mobdebug/mobdebug.lua; sourceTree = SOURCE_ROOT; };
 		00B73C8612B720C90057F594 /* remdebug_engine.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = remdebug_engine.lua; path = modules/lu/remdebug_engine.lua; sourceTree = "<group>"; };
 		00B73C8812B720C90057F594 /* RememberPreferenceCheckbox.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = RememberPreferenceCheckbox.xib; sourceTree = "<group>"; };
 		00B73C8B12B720C90057F594 /* ant-launcher.jar */ = {isa = PBXFileReference; lastKnownFileType = archive.jar; name = "ant-launcher.jar"; path = "../../external/apache-ant-1.8.1/lib/ant-launcher.jar"; sourceTree = SOURCE_ROOT; };
@@ -4381,6 +4383,7 @@
 				00B73DF312B726350057F594 /* MainMenu.nib */,
 				00B73E1012B727240057F594 /* Password.xib */,
 				00B73E1212B727240057F594 /* Preferences.xib */,
+				E62B000200000000000000A1 /* mobdebug.lua */,
 				00B73C8612B720C90057F594 /* remdebug_engine.lua */,
 				00B73C8812B720C90057F594 /* RememberPreferenceCheckbox.xib */,
 				A40A90711BD9A06C001D2038 /* tvOS-SDKs.json */,
@@ -7846,6 +7849,7 @@
 				C229E1D61B32221B00D87A7C /* lsqlite3.c in Sources */,
 				C229E1D71B32221B00D87A7C /* luaal.c in Sources */,
 				C229E1DA1B32221B00D87A7C /* re.lua in Sources */,
+				E62B000100000000000000A1 /* mobdebug.lua in Sources */,
 				C229E1DB1B32221B00D87A7C /* remdebug_engine.lua in Sources */,
 				C229E1DD1B32221B00D87A7C /* runtime.lua in Sources */,
 				C229E1DE1B32221B00D87A7C /* shell.lua in Sources */,
