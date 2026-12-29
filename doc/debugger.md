@@ -82,6 +82,12 @@ BASEDIR /path/to/project/
 SETB main.lua 15
 ```
 
+A file whose name was already relative when it was compiled, such as `lib/foo.lua`, is found by that name with or without
+a base directory.
+
+A breakpoint does not hit on the first line that runs after `start()`: the client is already waiting for the controller
+there. Put it on a later line.
+
 ZeroBrane Studio uses its project directory as the base. On macOS the client compares file names without regard to
 case.
 
@@ -101,8 +107,9 @@ to the end; the usage line is at the top of `controller.py`.
 
 Such an error is an ordinary Lua error: unless it is caught, it stops the code that was running.
 
-While the app stands at a breakpoint it does not answer, not even to HOME, and Android may report that the app is not
-responding.
+While the app stands at a breakpoint it draws nothing and answers no touch. Do not leave it then on Android: when the app
+goes to the background and its Lua code does not answer for four seconds, the engine ends the app's process, and the
+debug session with it. Let the app run first; a breakpoint in an `applicationResume` listener hits when it comes back.
 
 ## Where there is no debugger
 
@@ -114,9 +121,11 @@ network you trust.
 ## Checking a build for the debugger
 
 `tools/GHAction/check_release_markers.sh` looks for the debugger in built artifacts: every `libcorona.so` of an `.aar`
-or `.apk`, a `.so` or `.a`, a `.framework` or `.xcframework`, and template archives. It looks for two strings, "Mobile
-Remote Debugger for the Lua programming language" (inside the client) and "solar2d-device-debugger" (logged when the
-module is loaded), and for the loader symbol in static libraries.
+or `.apk`, a `.so` or `.a`, a `.framework` or `.xcframework`, and template archives. It looks for two strings, and for
+the loader symbol in static libraries:
+
+- "Mobile Remote Debugger for the Lua programming language", inside the client;
+- "solar2d-device-debugger", logged when the module is loaded.
 
 ```
 tools/GHAction/check_release_markers.sh Corona.aar libplayer.a
