@@ -32,12 +32,15 @@ local title = display.newText{ text = "Well done 🎉", x = 160, y = 100, fontSi
 
 ## Symbols that turn dark
 
-With the key on, the system also draws these symbols in a color of their own, which is dark grey or black:
+With the key on, the system also draws these symbols in a dark color of its own, and black shapes such as ⚫ too:
 
 `✔️ ©️ ®️ ™️ ✖️ ➕ ➖ ➗ 〰️`
 
 They no longer follow the text's color, so they are hard to see on a dark background. U+FE0E after a symbol asks for
 its plain form, which follows the text's color: `"\226\156\148\239\184\142"` is a plain `✔`.
+
+The system decides which characters have colors. ♥ ☀ ☺ ❤ without U+FE0F are colored on Android and stay letters on Apple
+platforms.
 
 ## What does not reach the emoji
 
@@ -46,3 +49,5 @@ emoji in an embossed text is drawn once, on top. Position, size, rotation, `alph
 
 The alpha of the fill color does reach the emoji: `title:setFillColor( 1, 0, 0, 0.5 )` makes them half transparent,
 but not red. A text whose fill is `nil` shows no emoji.
+
+With `isHitTestMasked = true`, a tap on an emoji counts as outside the letters.
