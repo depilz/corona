@@ -174,6 +174,17 @@ StageObject::GetFocus( const void *focusId )
 	return result;
 }
 
+void
+StageObject::RemoveAllFocus()
+{
+	SetFocus( NULL );
+
+	while ( fFocusObjects.Length() > 0 )
+	{
+		SetFocus( fFocusObjects[0], NULL );
+	}
+}
+
 // ----------------------------------------------------------------------------
 
 } // namespace Rtt

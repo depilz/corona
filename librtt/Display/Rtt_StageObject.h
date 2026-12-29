@@ -67,6 +67,9 @@ class StageObject : public GroupObject
 		void SetFocus( DisplayObject *newValue, const void *focusId );
 		DisplayObject* GetFocus( const void *focusId );
 
+		// Removes the global focus and every per-object focus
+		void RemoveAllFocus();
+
 	public:
 		const Rect *GetSnapshotBounds() const { return fSnapshotBounds; }
 		void SetSnapshotBounds( const Rect *r ) { fSnapshotBounds = r; }

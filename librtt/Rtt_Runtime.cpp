@@ -181,6 +181,7 @@ Runtime::Runtime(const MPlatform& platform, MCallback* viewCallback)
 	fSimulatorPlatformName(NULL),
 	fDownloadablePluginsRef(LUA_NOREF),
 	fDownloadablePluginsCount(0),
+	fFreesFocusOnMultitouchSwitch(false),
 	fDelegate(NULL),
 	fShowingTrialMessages(false),
 #ifdef Rtt_AUTHORING_SIMULATOR
@@ -926,6 +927,10 @@ Runtime::ReadConfig( lua_State *L )
 	{
 		SetProperty( kUseExitOnErrorHandler, true );
 	}
+	lua_pop( L, 1 );
+
+	lua_getfield( L, -1, "freeFocusOnMultitouchSwitch" );
+	fFreesFocusOnMultitouchSwitch = lua_toboolean( L, -1 ) != 0;
 	lua_pop( L, 1 );
 	
 #ifdef Rtt_USE_ALMIXER

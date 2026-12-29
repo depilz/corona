@@ -26,3 +26,21 @@ end
 
 With multitouch on, the engine frees a finger's focus on `"cancelled"` as on `"ended"`. With it off, a focus the app
 frees only on `"ended"` stays on its object, which then gets the next touch until that one ends.
+
+## Freeing every focus when multitouch is switched
+
+`stage:setFocus` keeps one focus for all touches with multitouch off, and one per finger with it on. When an app
+switches multitouch while an object holds a focus, that focus can stay on its object after the touch that took it is
+over. Set this key to free every focus, of both kinds, whenever `system.activate( "multitouch" )` or
+`system.deactivate( "multitouch" )` really turns multitouch on or off:
+
+```lua
+application = {
+    content = {
+        freeFocusOnMultitouchSwitch = true,
+    },
+}
+```
+
+No event is sent, and the next touch reaches the object under it. Activating multitouch when it is already on, or
+deactivating it when it is already off, frees nothing. Without the key, nothing changes.
