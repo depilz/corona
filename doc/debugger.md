@@ -43,9 +43,9 @@ repository into the project, with the `excludeFiles` entry above.
 
 ## Device debug builds
 
-A device debug build is an app built with an engine compiled from this repository in its Debug configuration, with
-the Lua project in `platform/test/assets2`. Apps built from the Simulator's Build menu or with CoronaBuilder use the
-release templates and have no debugger, and neither has any Apple TV build.
+A device debug build is an app built with an engine compiled from this repository in its Debug configuration, with the
+Lua project in `platform/test/assets2`, a folder that you create and that git ignores. Apps built from the Simulator's
+Build menu or with CoronaBuilder use the release templates and have no debugger, and neither has any Apple TV build.
 
 - Android: build the debug variant of the app project in `platform/android`. Its Lua project can also be passed with
   `-PcoronaSrcDir=<folder>`. Only this variant gets the INTERNET permission by itself. Run
