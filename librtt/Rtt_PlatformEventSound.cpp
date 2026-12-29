@@ -39,7 +39,8 @@ EventSoundCompletionEvent::~EventSoundCompletionEvent()
 	--fSound->fNumPendingCompletions;
 	if ( ! fSound->HasPendingCompletion() && fSound->WantsReleaseOnComplete() )
 	{
-		Rtt_DELETE( fSound );
+		// Its listener may have played it again: then its next end frees it
+		fSound->ReleaseOnComplete();
 	}
 }
 

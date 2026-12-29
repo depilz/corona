@@ -60,6 +60,24 @@ suite.run(function()
 		check("playEventSound." .. from, play[from])
 	end
 
+	-- An event sound that its own listener plays again and then drops must live until its second end.
+	local again = { calls = 0 }
+	suite.wait(function(resume)
+		timer.performWithDelay(1, function()
+			local sound
+			sound = media.newEventSound("silent.wav", function()
+				media.playEventSound(sound, function(event)
+					again.calls, again.name = again.calls + 1, event.name
+				end)
+				sound = nil
+				collectgarbage()
+			end)
+			media.playEventSound(sound)
+		end)
+		timer.performWithDelay(4000, resume)
+	end)
+	check("playEventSound.again", again)
+
 	-- media.playSound and media.playVideo have one player each: one at a time.
 	local function one(label, call)
 		for _, from in ipairs(order) do
