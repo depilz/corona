@@ -28,6 +28,7 @@ application = {
 		width = 1,
 		height = 1,
 		freeFocusOnMultitouchSwitch = false,
+		touchSamples = false,
 		xAlign = "",
 		yAlign = "",
 		scale = "letterBox",

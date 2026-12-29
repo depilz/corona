@@ -44,3 +44,44 @@ application = {
 
 No event is sent, and the next touch reaches the object under it. Activating multitouch when it is already on, or
 deactivating it when it is already off, frees nothing. Without the key, nothing changes.
+
+## The points batched between two moves
+
+A screen reports a finger more often than the engine draws a frame, so one `"moved"` event can stand for several
+points. Set this key to get all of them in `event.samples`:
+
+```lua
+application = {
+    content = {
+        touchSamples = true,
+    },
+}
+```
+
+Each `"moved"` event then carries a list, oldest first, with the event's own point last. It always holds at least one
+entry, also where nothing is batched, as in the Simulator. Other phases have no `event.samples`, and neither has a
+`"relativeTouch"`:
+
+```lua
+local function onTouch( event )
+    if event.phase == "moved" then
+        for i = 1, #event.samples do
+            local sample = event.samples[i]
+            print( sample.x, sample.y, sample.time )
+        end
+    end
+    return true
+end
+Runtime:addEventListener( "touch", onTouch )
+```
+
+- `x` and `y` are in content units and keep their fraction. On Android `event.x` and `event.y` are cut to whole screen
+  pixels, so the last entry can differ from them by less than one screen pixel. Android may also compute the last
+  point rather than measure it: to use only measured points, leave out the last entry when there is more than one.
+- `time` is on the clock of `event.time`, and the last entry's equals it. On iOS `event.time` is the time of
+  dispatch, so the times there are right between themselves and all shifted by the same delay.
+- Times do not go back inside one gesture without a pause; nothing more is promised. On iOS, after a hitch, an event's
+  first point can be older than the event before it.
+- After a hitch the list is longer. There is no cap and no extra event.
+
+Without the key, nothing changes.

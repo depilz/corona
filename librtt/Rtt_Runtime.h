@@ -292,6 +292,8 @@ class Runtime : public MCallback,
 
 		// application.content.freeFocusOnMultitouchSwitch
 		bool FreesFocusOnMultitouchSwitch() const { return fFreesFocusOnMultitouchSwitch; }
+		// application.content.touchSamples
+		bool HasTouchSamples() const { return fHasTouchSamples; }
 	
 		bool IsCoronaKit() const { return kIsCoronaKit == ( fProperties & kIsCoronaKit ); }
 		
@@ -394,6 +396,7 @@ class Runtime : public MCallback,
 		int fDownloadablePluginsRef;
 		int fDownloadablePluginsCount;
 		bool fFreesFocusOnMultitouchSwitch;
+		bool fHasTouchSamples;
 		const MRuntimeDelegate *fDelegate;
 		mutable bool fShowingTrialMessages;
 

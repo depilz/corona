@@ -2133,6 +2133,8 @@ TouchEvent::TouchEvent()
 :	Super( Rtt_REAL_0, Rtt_REAL_0 ),
 	fPhase( kBegan ),
 	fProperties( 0 ),
+	fNumSamples( 0 ),
+	fSamples( NULL ),
 	fXStartScreen( Rtt_REAL_0 ),
 	fYStartScreen( Rtt_REAL_0 ),
 	fXStartContent( Rtt_REAL_0 ),
@@ -2147,6 +2149,8 @@ TouchEvent::TouchEvent( Real x, Real y, Real xStartScreen, Real yStartScreen, Ph
 :	Super( x, y ),
 	fPhase( phase ),
 	fProperties( 0 ),
+	fNumSamples( 0 ),
+	fSamples( NULL ),
 	fXStartScreen( xStartScreen ),
 	fYStartScreen( yStartScreen ),
 	fXStartContent( xStartScreen ),
@@ -2199,9 +2203,54 @@ TouchEvent::Push( lua_State *L ) const
 			lua_pushlightuserdata( L, const_cast< void * >( GetId() ) );
 			lua_setfield( L, -2, "id" );
 		}
+
+		// Not on a "relativeTouch", which pushes its fields through this function too
+		if ( kMoved == fPhase && kName == Name() )
+		{
+			Runtime *runtime = LuaContext::GetRuntime( L );
+			if ( runtime->HasTouchSamples() )
+			{
+				PushSamples( L, runtime->GetDisplay() );
+				lua_setfield( L, -2, "samples" );
+			}
+		}
 	}
 
 	return 1;
+}
+
+static void
+PushSample( lua_State *L, Real x, Real y, double time )
+{
+	lua_createtable( L, 0, 3 );
+	lua_pushnumber( L, Rtt_RealToFloat( x ) );
+	lua_setfield( L, -2, "x" );
+	lua_pushnumber( L, Rtt_RealToFloat( y ) );
+	lua_setfield( L, -2, "y" );
+	lua_pushnumber( L, time );
+	lua_setfield( L, -2, "time" );
+}
+
+void
+TouchEvent::PushSamples( lua_State *L, const Display& display ) const
+{
+	lua_createtable( L, fNumSamples > 0 ? fNumSamples : 1, 0 );
+
+	for ( int i = 0; i < fNumSamples; i++ )
+	{
+		const float *sample = fSamples + 3 * i;
+		Real x, y;
+		ScreenToContent( display, Rtt_FloatToReal( sample[0] ), Rtt_FloatToReal( sample[1] ), x, y );
+		PushSample( L, x, y, GetTime() - sample[2] );
+		lua_rawseti( L, -2, i + 1 );
+	}
+
+	// The platform does not batch touches, or reported this one alone
+	if ( 0 == fNumSamples )
+	{
+		PushSample( L, X(), Y(), GetTime() );
+		lua_rawseti( L, -2, 1 );
+	}
 }
 
 void

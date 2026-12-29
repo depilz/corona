@@ -14,6 +14,8 @@
 #include "Core/Rtt_Time.h"
 #include "jniUtils.h"
 
+#include <vector>
+
 // ----------------------------------------------------------------------------
 
 class AndroidGLView;
@@ -71,6 +73,8 @@ class JavaToNativeBridge
 		void DispatchEventInLua();
 		void ApplicationOpenEvent();
 		void TapEvent(int x, int y, int count);
+		bool HasTouchSamples() const;
+		void SetTouchSamples(JNIEnv *env, jfloatArray samples);
 		void TouchEvent(int x, int y, int xStart, int yStart, int touchType, long timestamp, int touchId, float pressure );
 		void MouseEvent(
 				int x, int y, int scrollX, int scrollY, long timestamp,
@@ -153,6 +157,12 @@ class JavaToNativeBridge
 			/// This represents the number of pointers/fingers on the screen at the same time.
 			kMaxMultitouchPointerEvents = 16
 		};
+
+		/// Samples for the next touch event, set just before it. See Rtt::TouchEvent::SetSamples().
+		std::vector<float> fTouchSamples;
+
+		/// Samples of the events in fMultitouchEventBuffer, which point here until they are dispatched.
+		std::vector<float> fMultitouchSamples[kMaxMultitouchPointerEvents];
 };
 
 // ----------------------------------------------------------------------------

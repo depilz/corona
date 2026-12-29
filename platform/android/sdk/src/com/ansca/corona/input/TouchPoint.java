@@ -25,6 +25,9 @@ public class TouchPoint {
 	/** The time the touch event occurred in milliseconds since bootup. */
 	private long fTimestamp;
 
+	/** See getSamples(). */
+	private float[] fSamples;
+
 
 	/**
 	 * Creates a new touch data point set to current time.
@@ -47,6 +50,20 @@ public class TouchPoint {
 		fPointX = x;
 		fPointY = y;
 		fTimestamp = timestamp;
+	}
+
+	/** Creates a new touch data point with the points Android batched before it. See getSamples(). */
+	TouchPoint(float x, float y, long timestamp, float[] samples) {
+		this(x, y, timestamp);
+		fSamples = samples;
+	}
+
+	/**
+	 * Gets the points Android batched into this one, oldest first, with this point last.
+	 * @return Returns x, y and the milliseconds before this point for each of them. Null if not requested.
+	 */
+	public float[] getSamples() {
+		return fSamples;
 	}
 
 	/**

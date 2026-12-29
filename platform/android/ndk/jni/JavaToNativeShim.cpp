@@ -336,6 +336,18 @@ Java_com_ansca_corona_JavaToNativeShim_nativeTapEvent(JNIEnv * env, jclass c, jl
 	JavaToNativeBridgeFromMemoryAddress(bridgeAddress)->TapEvent( x, y, count );
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_ansca_corona_JavaToNativeShim_nativeHasTouchSamples(JNIEnv * env, jclass c, jlong bridgeAddress)
+{
+	return JavaToNativeBridgeFromMemoryAddress(bridgeAddress)->HasTouchSamples();
+}
+
+JNIEXPORT void JNICALL
+Java_com_ansca_corona_JavaToNativeShim_nativeSetTouchSamples(JNIEnv * env, jclass c, jlong bridgeAddress, jfloatArray samples)
+{
+	JavaToNativeBridgeFromMemoryAddress(bridgeAddress)->SetTouchSamples( env, samples );
+}
+
 JNIEXPORT void JNICALL
 Java_com_ansca_corona_JavaToNativeShim_nativeTouchEvent(
 	JNIEnv * env, jclass c, jlong bridgeAddress, jint x, jint y, jint xStart, jint yStart, jint touchType, jlong timestamp, jint touchId, jfloat pressure)
