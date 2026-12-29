@@ -388,6 +388,15 @@
 	//#define Rtt_NETWORK
 #endif
 
+// Lua debugger, in iOS debug builds only
+// ----------------------------------------------------------------------------
+
+#if defined( Rtt_IPHONE_ENV ) && defined( Rtt_DEBUG )
+
+	#define Rtt_LUA_DEVICE_DEBUGGER
+
+#endif
+
 // Authoring Simulator
 // ----------------------------------------------------------------------------
 

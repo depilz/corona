@@ -768,6 +768,7 @@
 		C2F911431CDC0FB7004A5564 /* luasocket.c in Sources */ = {isa = PBXBuildFile; fileRef = 000DC96B12B058C200042A5E /* luasocket.c */; };
 		C2F911461CDC0FB7004A5564 /* mime.c in Sources */ = {isa = PBXBuildFile; fileRef = 000DC96E12B058C200042A5E /* mime.c */; };
 		C2F911481CDC0FB7004A5564 /* mime.lua in Sources */ = {isa = PBXBuildFile; fileRef = 000DC97012B058C200042A5E /* mime.lua */; };
+		E62A000100000000000000A1 /* mobdebug.lua in Sources */ = {isa = PBXBuildFile; fileRef = E62A000200000000000000A1 /* mobdebug.lua */; };
 		C2F911491CDC0FB7004A5564 /* options.c in Sources */ = {isa = PBXBuildFile; fileRef = 000DC97112B058C200042A5E /* options.c */; };
 		C2F9114B1CDC0FB7004A5564 /* select.c in Sources */ = {isa = PBXBuildFile; fileRef = 000DC97312B058C200042A5E /* select.c */; };
 		C2F9114D1CDC0FB7004A5564 /* smtp.lua in Sources */ = {isa = PBXBuildFile; fileRef = 000DC97512B058C200042A5E /* smtp.lua */; };
@@ -933,6 +934,7 @@
 		000DC96E12B058C200042A5E /* mime.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = mime.c; sourceTree = "<group>"; };
 		000DC96F12B058C200042A5E /* mime.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = mime.h; sourceTree = "<group>"; };
 		000DC97012B058C200042A5E /* mime.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = mime.lua; sourceTree = "<group>"; };
+		E62A000200000000000000A1 /* mobdebug.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = mobdebug.lua; path = ../../external/mobdebug/mobdebug.lua; sourceTree = SOURCE_ROOT; };
 		000DC97112B058C200042A5E /* options.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = options.c; sourceTree = "<group>"; };
 		000DC97212B058C200042A5E /* options.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = options.h; sourceTree = "<group>"; };
 		000DC97312B058C200042A5E /* select.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = select.c; sourceTree = "<group>"; };
@@ -1892,6 +1894,7 @@
 				000DC96E12B058C200042A5E /* mime.c */,
 				000DC96F12B058C200042A5E /* mime.h */,
 				000DC97012B058C200042A5E /* mime.lua */,
+				E62A000200000000000000A1 /* mobdebug.lua */,
 				000DC97112B058C200042A5E /* options.c */,
 				000DC97212B058C200042A5E /* options.h */,
 				000DC97312B058C200042A5E /* select.c */,
@@ -4059,6 +4062,7 @@
 				C2F911421CDC0FB7004A5564 /* ltn12.lua in Sources */,
 				C2F911641CDC10CB004A5564 /* mbox.lua in Sources */,
 				C2F911481CDC0FB7004A5564 /* mime.lua in Sources */,
+				E62A000100000000000000A1 /* mobdebug.lua in Sources */,
 				C2F9114D1CDC0FB7004A5564 /* smtp.lua in Sources */,
 				C2F9114F1CDC0FB7004A5564 /* socket.lua in Sources */,
 				C2F911541CDC0FB7004A5564 /* tp.lua in Sources */,
@@ -4620,6 +4624,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
+				EXCLUDED_SOURCE_FILE_NAMES = mobdebug.lua;
 				EXECUTABLE_PREFIX = "";
 				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
@@ -4645,6 +4650,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
+				EXCLUDED_SOURCE_FILE_NAMES = mobdebug.lua;
 				EXECUTABLE_PREFIX = "";
 				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
@@ -4670,6 +4676,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
+				EXCLUDED_SOURCE_FILE_NAMES = mobdebug.lua;
 				EXECUTABLE_PREFIX = "";
 				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;

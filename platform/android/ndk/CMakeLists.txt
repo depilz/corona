@@ -731,6 +731,13 @@ add_library( corona SHARED
 		${CORONA_ROOT}/external/smoothpolygon/SmoothPolygon.cpp
 )
 
+# Debug builds only: never in the shipped libraries
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+	lua_2_cpp("${CORONA_ROOT}/external/mobdebug/mobdebug.lua" luasocket)
+	target_sources(corona PRIVATE "${Lua2CppOutputDir}/mobdebug.cpp")
+	target_compile_definitions(corona PRIVATE Rtt_LUA_DEVICE_DEBUGGER)
+endif()
+
 if(ANDROID AND (ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64"))
 	# NDK version < 28
 	target_link_options(corona PRIVATE "-Wl,-z,max-page-size=16384")

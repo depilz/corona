@@ -51,6 +51,23 @@ RuntimeDelegatePlayer::DidInitLuaLibraries( const Runtime& sender ) const
 	PreloadLibraries( sender );
 }
 
+#if defined( Rtt_NETWORK ) && defined( Rtt_LUA_DEVICE_DEBUGGER )
+// Debug builds only: never in the shipped libraries
+static int
+LuaDebuggerLoader( lua_State *L )
+{
+	lua_settop( L, 1 );
+	lua_pushliteral( L, "mobdebug" );
+	if ( ! lua_rawequal( L, 1, 2 ) )
+	{
+		return 0;
+	}
+	Rtt_LogException( "solar2d-device-debugger: the engine's own mobdebug is loaded\n" );
+	lua_pushcfunction( L, Lua::Open< luaload_luasocket_mobdebug > );
+	return 1;
+}
+#endif
+
 void
 RuntimeDelegatePlayer::PreloadLibraries( const Runtime& sender )
 {
@@ -92,6 +109,10 @@ RuntimeDelegatePlayer::PreloadLibraries( const Runtime& sender )
 	}
 
 	lua_pop( L, 2 );
+
+#if defined( Rtt_NETWORK ) && defined( Rtt_LUA_DEVICE_DEBUGGER )
+	Lua::InsertPackageLoader( L, & LuaDebuggerLoader, -1 );
+#endif
 
 	Corona::LuaLibrary::InitializeMetatable( L );
 }
