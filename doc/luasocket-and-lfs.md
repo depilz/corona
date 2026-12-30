@@ -5,7 +5,8 @@ What changes for an app that uses `require( "socket" )`, its modules such as `so
 | Platform                                                        | LuaSocket | LuaFileSystem |
 |-----------------------------------------------------------------|-----------|---------------|
 | Android, iOS, tvOS, macOS (the Simulator and CoronaBuilder too) | 3.1.0     | 1.9.0         |
-| Windows, HTML5, Linux                                           | 3.0-rc1   | 1.5.0         |
+| Windows, Linux                                                  | 3.0-rc1   | 1.5.0         |
+| HTML5                                                           | none      | 1.5.0         |
 
 `socket._VERSION` and `lfs._VERSION` say which one an app has.
 
@@ -14,7 +15,8 @@ them. A program that works today keeps its answers, except for what this page li
 
 ## What works now
 
-- `sendto` on a fresh `socket.udp()`. It always failed with `refused`. The next section says what comes with it.
+- `sendto` to an IP address on a fresh `socket.udp()`. It always failed with `refused`. A host name still fails: get its
+  address first with `socket.dns.toip`. The next section says what comes with this repair.
 - `http.request` with a `host` and no `url`. It raised an error.
 - `http.request` with a body and no `content-length` header. The body is sent chunked, as before, and a header now
   says so.
@@ -66,7 +68,7 @@ socket, in both versions, and a `sendto` to an IPv4 address then fails.
 - **A server that does not take a chunked body.** Give the request a `content-length` header. The body is then sent
   without chunks.
 - **Code that worked around the wrong `blocks` and `blksize`.** Remove the workaround. For code that runs with both
-  versions, `lfs.attributes( path ).blocks` and `.blksize` are right in both.
+  versions, `lfs.attributes( path ).blocks` and `.blksize` are right in both. Windows has neither value.
 - **Code that compares error messages.** Some have other words. In lfs, compare the error number instead, where there
   is one: see below.
 - **A server that looks at the User-Agent.** It holds the LuaSocket version, so it changes. To send your own, give
@@ -80,5 +82,5 @@ socket, in both versions, and a `sendto` to an IPv4 address then fails.
   before.
 - `ltn12.source.table`, a source that gives the strings of an array one by one.
 - In lfs, a failed call such as `lfs.mkdir` or `lfs.attributes` returns the system's error number as a third result:
-  2 when the path does not exist, 17 when it already does. LuaFileSystem 1.5.0 returns no number.
+  2 when the path does not exist, 17 when it already does. In LuaFileSystem 1.5.0 only `lfs.link` returns it.
 - The table that `lfs.symlinkattributes( path )` makes has a `target` field: the path that the link names.
