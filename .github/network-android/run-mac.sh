@@ -47,7 +47,7 @@ PIDS="$PIDS $SIM"
 t=0
 until grep -q '^NETSYNC t16.exit-running ' "$W/app.log"; do
 	sleep 0.5; t=$((t + 1))
-	[ $t -lt 3600 ] || die "no NETDONE after 30 minutes: $W/app.log"
+	[ $t -lt 3600 ] || die "no NETSYNC t16.exit-running after 30 minutes: $W/app.log"
 	kill -0 $SIM 2>/dev/null || die "the Simulator is gone: $W/app.log"
 done
 sleep 3
