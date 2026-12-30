@@ -23,18 +23,26 @@
 
 // ----------------------------------------------------------------------------
 
-@interface CoronaURLConnection : NSURLConnection
+@class CoronaURLSessionTransport;
 
-@property (nonatomic, retain) NetworkRequestState* fNetworkRequestState;
-@property (nonatomic, retain) ConnectionManager* fConnectionManager;
-@property (nonatomic, retain) id fDelegate;
+// One request, from the call to its last event. It is the delegate of its own session task.
+@interface CoronaURLSessionRequest : NSObject <NSURLSessionDataDelegate>
 
--(id)initWithRequest:(CoronaURLRequest *)request networkRequestParameters:(NetworkRequestParameters*)requestParams connectionManager:(ConnectionManager*) connectionManager;
+@property (nonatomic, readonly) NSRequestCanceller* fRequestCanceller;
 
--(void)invalidate;
 -(void)cancel;
--(void)end;
--(bool)reportErrors;
+
+@end
+
+// ----------------------------------------------------------------------------
+
+// The session shared by the requests of one loaded library; used on the main thread only.
+@interface CoronaURLSessionTransport : NSObject <NSURLSessionDelegate>
+
+-(CoronaURLSessionRequest*)requestWithParameters:(NetworkRequestParameters*)requestParams luaState:(lua_State*)luaState;
+-(void)startRequest:(CoronaURLSessionRequest*)sessionRequest withURLRequest:(NSURLRequest*)request;
+-(void)cancelAllRequests;
+-(void)invalidate;
 
 @end
 

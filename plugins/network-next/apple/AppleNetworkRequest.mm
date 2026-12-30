@@ -7,46 +7,16 @@
 //
 //////////////////////////////////////////////////////////////////////////////
 
-#include <TargetConditionals.h>
+#include <errno.h>
+#include <fcntl.h>
 
 #import "AppleNetworkRequest.h"
 
 #import "AppleNetworkSupport.h"
 
 // ----------------------------------------------------------------------------
-// System Versioning Preprocessor Macros
-//
-
-#if TARGET_OS_IPHONE
-	#import <UIKit/UIDevice.h>
-
-	#define SYSTEM_VERSION_EQUAL_TO(v)                  ([[[UIDevice currentDevice] systemVersion] compare:v options:NSNumericSearch] == NSOrderedSame)
-	#define SYSTEM_VERSION_GREATER_THAN(v)              ([[[UIDevice currentDevice] systemVersion] compare:v options:NSNumericSearch] == NSOrderedDescending)
-	#define SYSTEM_VERSION_GREATER_THAN_OR_EQUAL_TO(v)  ([[[UIDevice currentDevice] systemVersion] compare:v options:NSNumericSearch] != NSOrderedAscending)
-	#define SYSTEM_VERSION_LESS_THAN(v)                 ([[[UIDevice currentDevice] systemVersion] compare:v options:NSNumericSearch] == NSOrderedAscending)
-	#define SYSTEM_VERSION_LESS_THAN_OR_EQUAL_TO(v)     ([[[UIDevice currentDevice] systemVersion] compare:v options:NSNumericSearch] != NSOrderedDescending)
-#endif
-
-// ----------------------------------------------------------------------------
-
-// Workaround for Apple Radar: 10412199
-// See also:
-// http://stackoverflow.com/questions/2736967/nsmutableurlrequest-not-obeying-my-timeoutinterval
-// https://devforums.apple.com/message/108292#108292
-//
-// The timeout property in CoronaURLRequest and the timeout-related methods in CoronaURLConnection
-// are used to implement this workaround.  Note that the bug is fixed in iOS 6.0.
-//
-
-@interface CoronaURLRequest ()
-
-@property (assign, readonly, getter=timeout) NSTimeInterval fTimeout;
-
-@end
 
 @implementation CoronaURLRequest
-
-@synthesize fTimeout;
 
 -(id)initWithNetworkRequestParameters:(NetworkRequestParameters*) requestParams error:(NSError**) error 
 {
@@ -62,7 +32,6 @@
 		{
 			nTimeout = requestParams.fTimeout;
 		}
-		fTimeout = nTimeout;
 		[self setTimeoutInterval:nTimeout];
 		
 		NSStringEncoding requestBodyCharset = NSUTF8StringEncoding;
@@ -158,7 +127,9 @@
 					if ([requestParams.fRequestBody isKindOfClass:[NSString class]])
 					{
 						debug(@"Setting body from text string: %@", (NSString*)requestParams.fRequestBody);
-						[self setHTTPBody:[(NSString*)requestParams.fRequestBody dataUsingEncoding:requestBodyCharset]];
+						NSData* bodyData = [(NSString*)requestParams.fRequestBody dataUsingEncoding:requestBodyCharset];
+						[self setHTTPBody:bodyData];
+						requestParams.fRequestBodySize = bodyData.length;
 					}
 					else if ([requestParams.fRequestBody isKindOfClass:[NSData class]])
 					{
@@ -179,118 +150,217 @@
 
 // ----------------------------------------------------------------------------
 
-@interface CoronaConnectionDelegate : NSObject
+// Lua is only touched on the main thread, in the same run loop mode as the engine's own events.
+static void performOnMainThread( dispatch_block_t block )
+{
+	CFRunLoopRef mainRunLoop = CFRunLoopGetMain();
+	CFRunLoopPerformBlock( mainRunLoop, kCFRunLoopDefaultMode, block );
+	CFRunLoopWakeUp( mainRunLoop );
+}
 
-- (void)connection:(CoronaURLConnection *)connection didReceiveResponse:(NSURLResponse *)response;
-- (void)connection:(CoronaURLConnection *)connection didReceiveData:(NSData *)data;
-- (void)connectionDidFinishLoading:(CoronaURLConnection *)connection;
-- (void)connection:(CoronaURLConnection *)connection didFailWithError:(NSError*)error;
-- (void)connection:(CoronaURLConnection *)connection didSendBodyData:(NSInteger)bytesWritten totalBytesWritten:(NSInteger)totalBytesWritten totalBytesExpectedToWrite:(NSInteger)totalBytesExpectedToWrite;
-- (NSURLRequest *)connection:(CoronaURLConnection *)connection willSendRequest:(NSURLRequest *)request redirectResponse:(NSURLResponse *)redirectResponse;
+static Boolean isCancelledError( NSError *error )
+{
+	return [error.domain isEqualToString:NSURLErrorDomain] && ( NSURLErrorCancelled == error.code );
+}
 
-- (NSString *)pathForTemporaryFileWithPrefix:(NSString *)prefix withDir:(NSString *)pathDir;
+// ----------------------------------------------------------------------------
+
+@interface CoronaURLSessionTransport ()
+
+-(void)requestDidFinish:(CoronaURLSessionRequest*)sessionRequest;
 
 @end
 
 // ----------------------------------------------------------------------------
 
-@interface CoronaURLConnection ()
+// The main thread owns the Lua side (callback, request id, transport); the session's delegate queue owns the rest.
+@interface CoronaURLSessionRequest ()
 
 @property (nonatomic, retain) NetworkRequestParameters* fRequestParameters;
+@property (nonatomic, retain) NetworkRequestState* fNetworkRequestState;
+@property (nonatomic, retain) NSURLSessionDataTask* fTask;
 @property (nonatomic, retain) NSHTTPURLResponse *fResponse;
 @property (nonatomic, retain) NSString* fTempFilePath;
 @property (nonatomic, retain) NSFileHandle *fTempFile;
 @property (nonatomic, retain) NSMutableData *fData;
 
+-(id)initWithParameters:(NetworkRequestParameters*)requestParams transport:(CoronaURLSessionTransport*)transport luaState:(lua_State*)luaState;
+-(void)startWithSession:(NSURLSession*)session request:(NSURLRequest*)request queue:(NSOperationQueue*)queue;
+-(void)abandon;
+-(void)stop;
+
 @end
 
-@implementation CoronaURLConnection
+@implementation CoronaURLSessionRequest
+{
+	CoronaURLSessionTransport* fTransport;
+	Boolean fIsFinished;
+	Boolean fIsDone;
+}
 
+@synthesize fRequestCanceller;
 @synthesize fRequestParameters;
-@synthesize fConnectionManager;
 @synthesize fNetworkRequestState;
+@synthesize fTask;
 @synthesize fResponse;
 @synthesize fTempFilePath;
 @synthesize fTempFile;
 @synthesize fData;
 
-@synthesize fDelegate; // TODO: Remove when iOS workaround for Radar 10412199 is removed
-
-// ----------------------------------------------------------------------------
-
-#if TARGET_OS_IPHONE
-
-// Workaround for Apple Radar: 10412199
-// See also:
-// http://stackoverflow.com/questions/2736967/nsmutableurlrequest-not-obeying-my-timeoutinterval
-// https://devforums.apple.com/message/108292#108292
-//
-// setTimeoutForRequest / didTimeout / cancelTimeout are only needed for the workaround.
-//
-
-// Workaround for Apple Radar: 10412199
-- (void)setTimeoutForRequest:(NSURLRequest*)request delegate:(id)delegate
+-(id)initWithParameters:(NetworkRequestParameters*)requestParams transport:(CoronaURLSessionTransport*)transport luaState:(lua_State*)luaState
 {
-	if (SYSTEM_VERSION_GREATER_THAN_OR_EQUAL_TO(@"6.0"))
+	self = [super init];
+	if ( self )
 	{
-		NSLog(@"setTimeoutForRequest should not be called on iOS 6.0 or greater");
-		return;
+		fTransport = transport;
+		self.fRequestParameters = requestParams;
+		fNetworkRequestState = [[NetworkRequestState alloc] initWithUrl: [requestParams fRequestURL] isDebug: [requestParams fIsDebug]];
+
+		fRequestCanceller = [[NSRequestCanceller alloc] initWithRequest:self];
+		[fRequestCanceller bindToLuaState:luaState];
+		fNetworkRequestState.fRequestCanceller = fRequestCanceller;
+
+		fData = [[NSMutableData alloc] initWithCapacity:0];
 	}
-	
-	// On iOS, the timeout is not honored (i.e. it's always 240 sec)
-	// when the request has a body
-	if ( [request HTTPBody] )
+	return self;
+}
+
+-(void)dealloc
+{
+	[fRequestCanceller release];
+	self.fRequestParameters = nil;
+	self.fNetworkRequestState = nil;
+	self.fTask = nil;
+	self.fResponse = nil;
+	self.fTempFilePath = nil;
+	self.fTempFile = nil;
+	self.fData = nil;
+	[super dealloc];
+}
+
+// Main thread
+
+-(void)startWithSession:(NSURLSession*)session request:(NSURLRequest*)request queue:(NSOperationQueue*)queue
+{
+	NSURLSessionDataTask* task = [session dataTaskWithRequest:request];
+	task.delegate = self;
+	self.fTask = task;
+
+	if ( Upload == fRequestParameters.fProgressDirection )
 	{
-		NSTimeInterval timeout = [(CoronaURLRequest*)request timeout];
-		if ( timeout > 0 )
-		{
-			[self performSelector:@selector(didTimeout:) withObject:delegate afterDelay:timeout];
-		}
+		fNetworkRequestState.fBytesEstimated = fRequestParameters.fRequestBodySize;
+		fNetworkRequestState.fPhase = @"began";
+		[self deliver:[[fNetworkRequestState copy] autorelease]];
+	}
+
+	if ( ! fIsFinished )
+	{
+		[queue addOperationWithBlock:^{ [self resumeTask:task]; }];
 	}
 }
 
-// Workaround for Apple Radar: 10412199
-- (void)didTimeout:(id)delegate
+-(void)deliver:(NetworkRequestState*)state
 {
-	if (SYSTEM_VERSION_GREATER_THAN_OR_EQUAL_TO(@"6.0"))
+	LuaCallback* callback = [fRequestParameters.fLuaCallback retain];
+	[callback callWithNetworkRequestState: state];
+	[callback release];
+
+	if ( [state.fPhase isEqualToString:@"ended"] )
 	{
-		NSLog(@"didTimeout should not be called on iOS 6.0 or greater");
-		return;
+		[self finish];
 	}
-
-	bool bReportError = [self reportErrors];
-	if (bReportError)
-	{
-		if (fRequestParameters)
-		{
-			NSString *urlRequest = fRequestParameters.fRequestURL;
-			NSString *msg = [NSString stringWithFormat:@"Connection timeout: %@", urlRequest];
-			NSLog(@"%@",msg);
-		}
-	}
-
-	//didFailWithError calls [connection end] which calls [self release]
-	//This change was added to cancel at the NSURLConnection level only
-	//and lets the didFailWithError routine call end/release
-	[super cancel];
-
-	NSError *error = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:[NSDictionary dictionaryWithObject:@"The request timed out." forKey:NSLocalizedDescriptionKey]];
-	[delegate connection:self didFailWithError:error];
 }
 
-// Workaround for Apple Radar: 10412199
-- (void)cancelTimeout
+-(void)cancel
 {
-	if (SYSTEM_VERSION_GREATER_THAN_OR_EQUAL_TO(@"6.0"))
-	{
-		NSLog(@"cancelTimeout should not be called on iOS 6.0 or greater");
-		return;
-	}
-
-	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(didTimeout:) object:fDelegate];
+	[fTask cancel];
+	[self finish];
 }
 
-#endif // TARGET_OS_IPHONE
+// The app's Lua state is closing: nothing may reach it any more.
+-(void)abandon
+{
+	[fRequestParameters invalidate];
+	[fRequestCanceller invalidate];
+	fRequestCanceller.fIsCancelled = true;
+	[self cancel];
+}
+
+-(void)finish
+{
+	if ( fIsFinished )
+	{
+		return;
+	}
+	fIsFinished = true;
+
+	fRequestCanceller.fRequest = nil;
+	[fRequestCanceller unbind];
+	fRequestParameters.fLuaCallback = nil;
+	self.fTask = nil;
+
+	CoronaURLSessionTransport* transport = fTransport;
+	fTransport = nil;
+	[transport requestDidFinish:self];
+}
+
+// Delegate queue
+
+-(void)resumeTask:(NSURLSessionDataTask*)task
+{
+	NSError* bodyError = task.originalRequest.HTTPBodyStream ? [self bodyFileError] : nil;
+	if ( nil == bodyError )
+	{
+		[task resume];
+		return;
+	}
+	[self failWithError:bodyError];
+	[task cancel];
+}
+
+-(NSInputStream*)bodyFileStream
+{
+	return [NSInputStream inputStreamWithFileAtPath:((CoronaFileSpec*)self.fRequestParameters.fRequestBody).fFullPath];
+}
+
+-(NSError*)bodyFileError
+{
+	NSInputStream* stream = [self bodyFileStream];
+	[stream open];
+	NSError* error = [[stream.streamError retain] autorelease];
+	[stream close];
+	return error;
+}
+
+-(void)post
+{
+	NetworkRequestState* state = [[self.fNetworkRequestState copy] autorelease];
+	if ( [state.fPhase isEqualToString:@"ended"] )
+	{
+		fIsDone = true;
+	}
+	performOnMainThread( ^{ [self deliver:state]; } );
+}
+
+-(void)stop
+{
+	fIsDone = true;
+	[self discardTempFile];
+}
+
+-(void)discardTempFile
+{
+	if ( nil == self.fTempFile )
+	{
+		return;
+	}
+	[self.fTempFile closeFile];
+
+	NSError *error = nil;
+	[[NSFileManager defaultManager] removeItemAtPath: self.fTempFilePath error: &error];
+	self.fTempFilePath = nil;
+	self.fTempFile = nil;
+}
 
 - (bool)reportErrors
 {
@@ -299,8 +369,8 @@
 	{
 		NSString *urlRequest = fRequestParameters.fRequestURL;
 		if ([urlRequest rangeOfString:@"stats.coronalabs.com"].length > 0 || // contains
-		    [urlRequest hasPrefix:@"https://api.intercom.io"]  ||
-		    [urlRequest hasPrefix:@"https://monetize-api.coronalabs.com"]  ||
+			[urlRequest hasPrefix:@"https://api.intercom.io"]  ||
+			[urlRequest hasPrefix:@"https://monetize-api.coronalabs.com"]  ||
 			[urlRequest rangeOfString:@"coronalabs.com/links/homescreen/manualfeed.json"].length > 0 ||
 			[urlRequest rangeOfString:@"coronalabs.com/links/homescreen/feed.json"].length > 0)
 		{
@@ -310,116 +380,7 @@
 	return result;
 }
 
-
-// ----------------------------------------------------------------------------
-
--(id)initWithRequest:(CoronaURLRequest *)request networkRequestParameters:(NetworkRequestParameters*)requestParams connectionManager:(ConnectionManager *)connectionManager;
-{
-	CoronaConnectionDelegate* delegate = [[CoronaConnectionDelegate alloc] init];
-	[delegate autorelease];
-
-	self = [super initWithRequest:request delegate:delegate];
-	if ( self )
-	{
-		self.fConnectionManager = connectionManager;
-		[fConnectionManager onStartConnection:self];
-		
-		self.fRequestParameters = requestParams;
-		fNetworkRequestState = [[NetworkRequestState alloc] initWithUrl: [requestParams fRequestURL] isDebug: [requestParams fIsDebug]];
-		
-		NSRequestCanceller* requestCanceller = [[NSRequestCanceller alloc] initWithURLConnection:self];
-		self.fNetworkRequestState.fRequestCanceller = requestCanceller;
-		[requestCanceller release];
-
-		fData = [[NSMutableData alloc] initWithCapacity:0];
-		fResponse = nil;
-		
-#if TARGET_OS_IPHONE
-		if (SYSTEM_VERSION_LESS_THAN(@"6.0"))
-		{
-			// Workaround for Apple Radar: 10412199
-			self.fDelegate = delegate;
-			[self setTimeoutForRequest:request delegate:delegate];
-		}
-#endif // TARGET_OS_IPHONE
-
-		if ( Upload == fRequestParameters.fProgressDirection )
-		{
-			fNetworkRequestState.fBytesEstimated = fRequestParameters.fRequestBodySize;
-			fNetworkRequestState.fPhase = @"began";
-			[fRequestParameters.fLuaCallback callWithNetworkRequestState: fNetworkRequestState];
-		}
-	}
-	return self;
-}
-
--(void)invalidate
-{
-	// We have to invalidate stale data in the request params, e.g. LuaState ptr
-	[self.fRequestParameters invalidate];
-}
-
--(void)cancel
-{
-	// Don't allow cancel in the "ended" phase as things are in an indeterminate state
-	if (! [self.fNetworkRequestState.fPhase isEqualToString:@"ended"])
-	{
-		[super cancel];
-		[self end];
-	}
-}
-
-// Doing meaningful cleanup in the destructor turned out to be kind of a train wreck (in part because
-// it was sometimes called from another thread, and it part because it was sometimes called during/after
-// the Lua state tear down).
-//
-// So now we have an explicit "end" method that is called from one of the three possible states under
-// which a connection is closed/completed (was cancelled, finished, or finished with error), which
-// cleans up the connection (in each of these cases, we are gauranteed that the connection object
-// will receive no futher messages).
-//
--(void)end
-{
-	[fConnectionManager onEndConnection:self];
-
-    // The request canceller(s) will hang out until Lua GCs them, so we need to nil out their
-	// connection to prevent them from trying to reference it later...
-	//
-	fNetworkRequestState.fRequestCanceller.fConnection = nil;
-
-#if TARGET_OS_IPHONE
-	if (SYSTEM_VERSION_LESS_THAN(@"6.0"))
-	{
-		// Workaround for Apple Radar: 10412199
-		[self cancelTimeout];
-	}
-#endif // TARGET_OS_IPHONE
-
-    self.fRequestParameters = nil;
-    self.fConnectionManager = nil;
-	self.fNetworkRequestState = nil;
-	self.fResponse = nil;
-	self.fTempFilePath = nil;
-	self.fTempFile = nil;
-	self.fData = nil;
-
-	debug(@"Connection retain count before release on end: %i", self.retainCount);
-	[self release];
-}
-
--(void)dealloc
-{
-	debug(@"Dealloc CoronaURLConnection: %@", self);
-	[super dealloc];
-}
-
-@end
-
-// ----------------------------------------------------------------------------
-
-@implementation CoronaConnectionDelegate
-
-- (NSString *)pathForTemporaryFileWithPrefix:(NSString *)prefix withDir:(NSString *)pathDir 
+- (NSString *)pathForTemporaryFileWithPrefix:(NSString *)prefix withDir:(NSString *)pathDir
 {
 	NSString *  result;
 	CFUUIDRef   uuid;
@@ -432,7 +393,7 @@
 	assert(uuidStr != NULL);
 
 	result = [pathDir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@-%@", prefix, uuidStr]];
-	
+
 	assert(result != nil);
 
 	CFRelease(uuidStr);
@@ -441,180 +402,178 @@
 	return result;
 }
 
-- (void)connection:(CoronaURLConnection *)connection didReceiveResponse:(NSURLResponse *)response
+-(NSError*)createTempFile
 {
-	// Initial response phase (end of headers).  Watch out for redirects when recording
-	// response info...
-	//
-	connection.fResponse = (NSHTTPURLResponse *)response;
-	
-	debug(@"Got inital response / headers - status: %i", connection.fResponse.statusCode);
+	NSString *pathDir = [self.fRequestParameters.fResponse.fFullPath stringByDeletingLastPathComponent];
+	NSString *path = [self pathForTemporaryFileWithPrefix:@"download" withDir:pathDir];
+	debug(@"Creating temp file for download at path %@", path);
 
-	connection.fNetworkRequestState.fResponseHeaders = connection.fResponse.allHeaderFields;
-	
-	if ( Upload != connection.fRequestParameters.fProgressDirection )
+	int fileDescriptor = open( [path fileSystemRepresentation], O_WRONLY | O_CREAT | O_EXCL, 0644 );
+	if ( fileDescriptor < 0 )
 	{
-		connection.fNetworkRequestState.fBytesEstimated = connection.fResponse.expectedContentLength;
-		connection.fNetworkRequestState.fBytesTransferred = 0;
+		return [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
 	}
-	
-	if ( Download == connection.fRequestParameters.fProgressDirection )
-	{
-		connection.fNetworkRequestState.fStatus = connection.fResponse.statusCode;
-		connection.fNetworkRequestState.fPhase = @"began";
-		[connection.fRequestParameters.fLuaCallback callWithNetworkRequestState: connection.fNetworkRequestState];
-	}
-
-#if TARGET_OS_IPHONE
-	if (SYSTEM_VERSION_LESS_THAN(@"6.0"))
-	{
-		// Workaround for Apple Radar: 10412199
-		[connection cancelTimeout];
-	}
-#endif // TARGET_OS_IPHONE
-
-	// Per Apple, this can be called multiple times, for example in the case of a redirect, so each time
-	// we reset the data.  (Note than in practice, using both direct and relative redirects, this does not
-	// appear to actually get called multiple times, but better safe than sorry).
-	//
-	if ( nil != connection.fTempFile )
-	{
-		[connection.fTempFile closeFile];
-
-		NSError *error = nil;
-		[[NSFileManager defaultManager] removeItemAtPath: connection.fTempFilePath error: &error];
-		connection.fTempFilePath = nil;
-		connection.fTempFile = nil;
-	}
-	else
-	{
-		[connection.fData setLength:0];		
-	}
+	self.fTempFilePath = path;
+	self.fTempFile = [[[NSFileHandle alloc] initWithFileDescriptor:fileDescriptor closeOnDealloc:YES] autorelease];
+	return nil;
 }
 
-- (void)connection:(CoronaURLConnection *)connection didReceiveData:(NSData *)data
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSessionResponseDisposition))completionHandler
+{
+	if ( ! fIsDone )
+	{
+		[self receiveResponse:response];
+	}
+	completionHandler( NSURLSessionResponseAllow );
+}
+
+- (void)receiveResponse:(NSURLResponse *)response
+{
+	// Initial response phase (end of headers)
+	self.fResponse = (NSHTTPURLResponse *)response;
+
+	debug(@"Got inital response / headers - status: %i", self.fResponse.statusCode);
+
+	self.fNetworkRequestState.fResponseHeaders = self.fResponse.allHeaderFields;
+
+	if ( Upload != self.fRequestParameters.fProgressDirection )
+	{
+		self.fNetworkRequestState.fBytesEstimated = self.fResponse.expectedContentLength;
+		self.fNetworkRequestState.fBytesTransferred = 0;
+	}
+
+	if ( Download == self.fRequestParameters.fProgressDirection )
+	{
+		self.fNetworkRequestState.fStatus = self.fResponse.statusCode;
+		self.fNetworkRequestState.fPhase = @"began";
+		[self post];
+	}
+
+	[self discardTempFile];
+	[self.fData setLength:0];
+}
+
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask didReceiveData:(NSData *)data
 {
 	debug(@"Got some data");
 
-	// This method is called incrementally as the server sends data; we must concatenate the data to assemble the response
+	if ( fIsDone )
+	{
+		return;
+	}
 
-	if ( nil == connection.fTempFile )
+	if ( nil == self.fTempFile )
 	{
 		// We only want to write result to file if result was success and a response file was indicated.  We create it
 		// here because there's no point in creating it until we actually have some data to write to it.
 		//
-		if ( ( 200 == connection.fResponse.statusCode ) && ( connection.fRequestParameters.fResponse ) )
+		if ( ( 200 == self.fResponse.statusCode ) && ( self.fRequestParameters.fResponse ) )
 		{
-			// Create a temp file to catch the data...
-			//
-
-			NSString *pathDir = nil;
-			if (connection.fRequestParameters.fResponse.fFullPath)
+			NSError *error = [self createTempFile];
+			if ( error )
 			{
-				pathDir = [connection.fRequestParameters.fResponse.fFullPath stringByDeletingLastPathComponent];
+				[self failWithError:error];
+				[dataTask cancel];
+				return;
 			}
-			
-			
-			connection.fTempFilePath = [self pathForTemporaryFileWithPrefix:@"download" withDir:pathDir];
-			debug(@"Creating temp file for download at path %@", connection.fTempFilePath);
-
-			[[NSFileManager defaultManager] createFileAtPath:connection.fTempFilePath contents:nil attributes:nil];
-			connection.fTempFile = [NSFileHandle fileHandleForWritingAtPath:connection.fTempFilePath];
 		}
 	}
-	
+
 	long long totalLength = 0;
-	
-	if ( connection.fTempFile )
+
+	if ( self.fTempFile )
 	{
-		[connection.fTempFile writeData:data];
-		totalLength = [connection.fTempFile seekToEndOfFile]; // Also positions for next write, if any...
+		[self.fTempFile writeData:data];
+		totalLength = [self.fTempFile seekToEndOfFile]; // Also positions for next write, if any...
 	}
 	else
 	{
-		[connection.fData appendData:data];
-		totalLength = connection.fData.length;
-	}
-		
-	if ( Upload != connection.fRequestParameters.fProgressDirection )
-	{
-		connection.fNetworkRequestState.fBytesTransferred = totalLength;
+		[self.fData appendData:data];
+		totalLength = self.fData.length;
 	}
 
-	if ( Download == connection.fRequestParameters.fProgressDirection )
+	if ( Upload != self.fRequestParameters.fProgressDirection )
 	{
-		connection.fNetworkRequestState.fPhase = @"progress";
-		[connection.fRequestParameters.fLuaCallback callWithNetworkRequestState: connection.fNetworkRequestState];
+		self.fNetworkRequestState.fBytesTransferred = totalLength;
+	}
+
+	if ( Download == self.fRequestParameters.fProgressDirection )
+	{
+		self.fNetworkRequestState.fPhase = @"progress";
+		[self post];
 	}
 }
 
-- (void)connectionDidFinishLoading:(CoronaURLConnection *)connection
+- (void)finishLoading
 {
 	// This method is called when the response is complete and no further data is coming
 
 	debug(@"Got response");
 
-	NSMutableData *data = connection.fData;
-	
-	if ( nil != connection.fTempFile )
+	NSMutableData *data = self.fData;
+
+	if ( nil != self.fTempFile )
 	{
 		// Overwrite possible existing file with temp file contents (mostly) atomically...
 		//
-		[connection.fTempFile closeFile];
+		[self.fTempFile closeFile];
 
-		debug(@"Moving file at path %@ to path %@", connection.fTempFilePath, connection.fRequestParameters.fResponse.fFullPath);
+		debug(@"Moving file at path %@ to path %@", self.fTempFilePath, self.fRequestParameters.fResponse.fFullPath);
 		NSError *error = nil;
-		if ( [[NSFileManager defaultManager] fileExistsAtPath:connection.fRequestParameters.fResponse.fFullPath] )
+		if ( [[NSFileManager defaultManager] fileExistsAtPath:self.fRequestParameters.fResponse.fFullPath] )
 		{
-			[[NSFileManager defaultManager] removeItemAtPath:connection.fRequestParameters.fResponse.fFullPath error: &error];
+			[[NSFileManager defaultManager] removeItemAtPath:self.fRequestParameters.fResponse.fFullPath error: &error];
 		}
-		[[NSFileManager defaultManager] moveItemAtPath:connection.fTempFilePath toPath:connection.fRequestParameters.fResponse.fFullPath error: &error];
+		[[NSFileManager defaultManager] moveItemAtPath:self.fTempFilePath toPath:self.fRequestParameters.fResponse.fFullPath error: &error];
 		if ( error )
 		{
 			// Failure to rename temp file to desired output file.  Error out...
 			//
-			connection.fNetworkRequestState.fIsError = true;
-			connection.fNetworkRequestState.fResponse = error.localizedDescription;
-			connection.fNetworkRequestState.fResponseType = @"text";
-			[connection.fNetworkRequestState setDebugValue: error.localizedDescription forKey: @"errorMessage"];
+			self.fNetworkRequestState.fIsError = true;
+			self.fNetworkRequestState.fResponse = error.localizedDescription;
+			self.fNetworkRequestState.fResponseType = @"text";
+			[self.fNetworkRequestState setDebugValue: error.localizedDescription forKey: @"errorMessage"];
 			debug(@"Temp file rename error: %@", error);
+			[[NSFileManager defaultManager] removeItemAtPath: self.fTempFilePath error: nil];
 		}
-		
-		connection.fTempFilePath = nil;
-		connection.fTempFile = nil;
+		else
+		{
+			self.fNetworkRequestState.fResponse = self.fRequestParameters.fResponse;
+			self.fNetworkRequestState.fResponseType = @"binary";
+		}
 
-		connection.fNetworkRequestState.fResponse = connection.fRequestParameters.fResponse;
-		connection.fNetworkRequestState.fResponseType = @"binary";
+		self.fTempFilePath = nil;
+		self.fTempFile = nil;
 	}
 	else
 	{
 		// Output to Lua string...
 		//
 		debug(@"Got response of length: %i", data.length);
-		
-		NSString* charset = connection.fResponse.textEncodingName;
+
+		NSString* charset = self.fResponse.textEncodingName;
 		if ( charset )
 		{
 			debug(@"Charset from protocol: %@", charset);
-			[connection.fNetworkRequestState setDebugValue: charset forKey: @"charset"];
-			[connection.fNetworkRequestState setDebugValue: @"protocol" forKey: @"charsetSource"];
+			[self.fNetworkRequestState setDebugValue: charset forKey: @"charset"];
+			[self.fNetworkRequestState setDebugValue: @"protocol" forKey: @"charsetSource"];
 		}
-		else if ( isContentTypeText( connection.fResponse.MIMEType ) )
+		else if ( isContentTypeText( self.fResponse.MIMEType ) )
 		{
-			NSString* prefix = [[NSString alloc] initWithData:[data subdataWithRange:NSMakeRange(0, fmin([data length],1000))] encoding:NSASCIIStringEncoding];
-			charset = getEncodingFromContent( connection.fResponse.MIMEType, prefix );
+			NSString* prefix = [[[NSString alloc] initWithData:[data subdataWithRange:NSMakeRange(0, fmin([data length],1000))] encoding:NSASCIIStringEncoding] autorelease];
+			charset = getEncodingFromContent( self.fResponse.MIMEType, prefix );
 			if ( charset )
 			{
 				debug(@"Charset from content: %@", charset);
-				[connection.fNetworkRequestState setDebugValue: charset forKey: @"charset"];
-				[connection.fNetworkRequestState setDebugValue: @"content" forKey: @"charsetSource"];
+				[self.fNetworkRequestState setDebugValue: charset forKey: @"charset"];
+				[self.fNetworkRequestState setDebugValue: @"content" forKey: @"charsetSource"];
 			}
 			else
 			{
 				charset = @"UTF-8";
 				debug(@"Charset implicit (text default): %@", charset);
-				[connection.fNetworkRequestState setDebugValue: charset forKey: @"charset"];
-				[connection.fNetworkRequestState setDebugValue: @"implicit" forKey: @"charsetSource"];
+				[self.fNetworkRequestState setDebugValue: charset forKey: @"charset"];
+				[self.fNetworkRequestState setDebugValue: @"implicit" forKey: @"charsetSource"];
 			}
 		}
 
@@ -629,117 +588,176 @@
 				encoding = NSUTF8StringEncoding;
 			}
 		}
-		
+
 		if ( 0 != encoding )
 		{
 			debug(@"writing data as text to response string");
 			NSString *responseString = [[NSString alloc] initWithData:data encoding:encoding];
 			if (responseString != nil)
 			{
-				connection.fNetworkRequestState.fResponse = responseString;
+				self.fNetworkRequestState.fResponse = responseString;
 				[responseString autorelease];
-				connection.fNetworkRequestState.fResponseType = @"text";
+				self.fNetworkRequestState.fResponseType = @"text";
 			}
 			else
 			{
-				connection.fNetworkRequestState.fResponse = data;
-				connection.fNetworkRequestState.fResponseType = @"binary";
+				self.fNetworkRequestState.fResponse = data;
+				self.fNetworkRequestState.fResponseType = @"binary";
 			}
 		}
 		else
 		{
 			debug(@"writing binary data to response string");
-			connection.fNetworkRequestState.fResponse = data;
-			connection.fNetworkRequestState.fResponseType = @"binary";
+			self.fNetworkRequestState.fResponse = data;
+			self.fNetworkRequestState.fResponseType = @"binary";
 		}
 	}
 
-	connection.fNetworkRequestState.fStatus = connection.fResponse.statusCode;
-	connection.fNetworkRequestState.fPhase = @"ended";
-	[connection.fRequestParameters.fLuaCallback callWithNetworkRequestState: connection.fNetworkRequestState];
-	
-	[connection end];
+	self.fNetworkRequestState.fStatus = self.fResponse.statusCode;
+	self.fNetworkRequestState.fPhase = @"ended";
+	[self post];
 }
 
-- (void)connection:(CoronaURLConnection *)connection didSendBodyData:(NSInteger)bytesWritten totalBytesWritten:(NSInteger)totalBytesWritten totalBytesExpectedToWrite:(NSInteger)totalBytesExpectedToWrite
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didSendBodyData:(int64_t)bytesSent totalBytesSent:(int64_t)totalBytesSent totalBytesExpectedToSend:(int64_t)totalBytesExpectedToSend
 {
-	// Body upload status for PUT/POST requests
+	// Body upload status for PUT/POST requests; a body sent again (307, 308, a refused HTTP/2 stream) counts once
 
-	if ( Upload == connection.fRequestParameters.fProgressDirection )
+	if ( fIsDone )
 	{
-		connection.fNetworkRequestState.fBytesTransferred = totalBytesWritten;
-		connection.fNetworkRequestState.fPhase = @"progress";
-		[connection.fRequestParameters.fLuaCallback callWithNetworkRequestState: connection.fNetworkRequestState];
+		return;
 	}
 
-	debug(@"Sent body data - bytes: %i, total bytes: %i, expected total bytes: %i", bytesWritten, totalBytesWritten, totalBytesExpectedToWrite);
+	if ( Upload == self.fRequestParameters.fProgressDirection )
+	{
+		long long bytesTransferred = MIN( totalBytesSent, self.fRequestParameters.fRequestBodySize );
+		self.fNetworkRequestState.fBytesTransferred = MAX( self.fNetworkRequestState.fBytesTransferred, bytesTransferred );
+		self.fNetworkRequestState.fPhase = @"progress";
+		[self post];
+	}
+
+	debug(@"Sent body data - bytes: %lld, total bytes: %lld, expected total bytes: %lld", bytesSent, totalBytesSent, totalBytesExpectedToSend);
 }
 
-- (void)connection:(CoronaURLConnection *)connection didFailWithError:(NSError *)theError
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task needNewBodyStream:(void (^)(NSInputStream *))completionHandler
 {
-#if TARGET_OS_IPHONE
-	if (SYSTEM_VERSION_LESS_THAN(@"6.0"))
-	{
-		// Workaround for Apple Radar: 10412199
-		[connection cancelTimeout];
-	}
-#endif // TARGET_OS_IPHONE
+	completionHandler( [self bodyFileStream] );
+}
 
-	if ( connection.fTempFile )
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completionHandler
+{
+	completionHandler( self.fRequestParameters.fHandleRedirects ? request : nil );
+}
+
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error
+{
+	if ( fIsDone )
 	{
-		// Delete the temp file
-		//
-		[connection.fTempFile closeFile];
-		
-		NSError *fileError = nil;
-		[[NSFileManager defaultManager] removeItemAtPath: connection.fTempFilePath error: &fileError];
-		connection.fTempFilePath = nil;
-		connection.fTempFile = nil;
+		[self discardTempFile];
 	}
-	
+	else if ( nil == error )
+	{
+		[self finishLoading];
+	}
+	else if ( isCancelledError( error ) )
+	{
+		[self stop];
+		performOnMainThread( ^{ [self finish]; } );
+	}
+	else
+	{
+		[self failWithError:error];
+	}
+}
+
+- (void)failWithError:(NSError *)theError
+{
+	[self discardTempFile];
+
 	NSString *errorMessage = [theError localizedDescription];
-	
-	
-	bool bReportError = true;
-	if (connection)
-	{
-		bReportError = [connection reportErrors];
-	}
-	
-	if (bReportError)
+
+	if ([self reportErrors])
 	{
 		error(@"network request failed: %@ [%d: %@]",
-				connection.fRequestParameters.fRequestURL, theError.code, errorMessage);
+				self.fRequestParameters.fRequestURL, theError.code, errorMessage);
 	}
-	
-	[connection.fNetworkRequestState setDebugValue: errorMessage forKey: @"errorMessage"];
 
-	connection.fNetworkRequestState.fIsError = true;
-	connection.fNetworkRequestState.fResponse = errorMessage;
-	connection.fNetworkRequestState.fResponseType = @"text";
-	connection.fNetworkRequestState.fStatus = -1;
-	connection.fNetworkRequestState.fPhase = @"ended";
-	[connection.fRequestParameters.fLuaCallback callWithNetworkRequestState: connection.fNetworkRequestState];
-	
-	[connection end];
-	
-}
+	[self.fNetworkRequestState setDebugValue: errorMessage forKey: @"errorMessage"];
 
-- (NSURLRequest *)connection:(CoronaURLConnection *)connection willSendRequest:(NSURLRequest *)request redirectResponse:(NSURLResponse *)redirectResponse
-{
-    if (! connection.fRequestParameters.fHandleRedirects && redirectResponse != nil)
-    {
-        // denied (or this is an internal state indicated by the nil redirectResponse)
-        return nil;
-    }
-    else
-    {
-        // continue as normal
-        return request;
-    }
+	self.fNetworkRequestState.fIsError = true;
+	self.fNetworkRequestState.fResponse = errorMessage;
+	self.fNetworkRequestState.fResponseType = @"text";
+	self.fNetworkRequestState.fStatus = -1;
+	self.fNetworkRequestState.fPhase = @"ended";
+	[self post];
 }
 
 @end
 
 // ----------------------------------------------------------------------------
 
+@implementation CoronaURLSessionTransport
+{
+	NSOperationQueue* fDelegateQueue;
+	NSURLSession* fSession;
+	NSMutableSet* fRequests;
+}
+
+-(id)init
+{
+	self = [super init];
+	if ( self )
+	{
+		fDelegateQueue = [[NSOperationQueue alloc] init];
+		fDelegateQueue.maxConcurrentOperationCount = 1;
+		fSession = [[NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration defaultSessionConfiguration] delegate:self delegateQueue:fDelegateQueue] retain];
+		fRequests = [[NSMutableSet alloc] init];
+	}
+	return self;
+}
+
+-(void)dealloc
+{
+	[fRequests release];
+	[fSession release];
+	[fDelegateQueue release];
+	[super dealloc];
+}
+
+-(CoronaURLSessionRequest*)requestWithParameters:(NetworkRequestParameters*)requestParams luaState:(lua_State*)luaState
+{
+	CoronaURLSessionRequest* sessionRequest = [[[CoronaURLSessionRequest alloc] initWithParameters:requestParams transport:self luaState:luaState] autorelease];
+	[fRequests addObject:sessionRequest];
+	return sessionRequest;
+}
+
+-(void)startRequest:(CoronaURLSessionRequest*)sessionRequest withURLRequest:(NSURLRequest*)request
+{
+	[sessionRequest startWithSession:fSession request:request queue:fDelegateQueue];
+}
+
+-(void)requestDidFinish:(CoronaURLSessionRequest*)sessionRequest
+{
+	[fRequests removeObject:sessionRequest];
+}
+
+-(void)cancelAllRequests
+{
+	NSArray* requests = [fRequests allObjects];
+	for ( CoronaURLSessionRequest* sessionRequest in requests )
+	{
+		[sessionRequest abandon];
+	}
+
+	NSOperation* stop = [NSBlockOperation blockOperationWithBlock:^{ [requests makeObjectsPerformSelector:@selector(stop)]; }];
+	[fDelegateQueue addOperations:@[ stop ] waitUntilFinished:YES];
+}
+
+-(void)invalidate
+{
+	[self cancelAllRequests];
+	[fSession invalidateAndCancel];
+}
+
+@end
+
+// ----------------------------------------------------------------------------

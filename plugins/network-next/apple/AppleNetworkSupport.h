@@ -37,34 +37,25 @@ NSString* getEncodingFromContent ( NSString* contentType, NSString* content );
 
 // ----------------------------------------------------------------------------
 
-@class CoronaURLConnection;
+@class CoronaURLSessionRequest;
 
 // ----------------------------------------------------------------------------
 
-@interface ConnectionManager : NSObject
-
-@property (nonatomic, retain) NSMutableArray* fConnectionList;
-
--(id)init;
--(void)onStartConnection: (CoronaURLConnection *) connection;
--(void)onEndConnection: (CoronaURLConnection *) connection;
--(void)cancelAllConnections;
-
-@end
-
-// ----------------------------------------------------------------------------
-
+// The request id; used on the main thread only.
 @interface NSRequestCanceller : NSObject
 
-@property (nonatomic, assign) CoronaURLConnection* fConnection;
+@property (nonatomic, assign) CoronaURLSessionRequest* fRequest;
 @property Boolean fIsCancelled;
 
 +(const char*)metatableName;
 +(void)registerClassWithLuaState: (lua_State *) luaState;
 +(NSRequestCanceller*)checkWithLuaState: (lua_State *) luaState index: (int) index;
 
--(id)initWithURLConnection: (CoronaURLConnection *) connection;
+-(id)initWithRequest: (CoronaURLSessionRequest *) request;
+-(void)bindToLuaState: (lua_State*) luaState;
 -(int)pushToLuaState: (lua_State*) luaState;
+-(void)unbind;
+-(void)invalidate;
 -(void)cancel;
 
 @end
@@ -100,7 +91,7 @@ typedef enum {
 
 // ----------------------------------------------------------------------------
 
-@interface NetworkRequestState : NSObject
+@interface NetworkRequestState : NSObject <NSCopying>
 
 @property (nonatomic)			Boolean             fIsError;
 @property (nonatomic, retain)	NSString*           fName;
@@ -146,8 +137,8 @@ typedef enum {
 
 @interface NetworkRequestParameters : NSObject
 
-@property (nonatomic, assign) NSString*			fRequestURL;
-@property (nonatomic, assign) NSString*			fMethod;
+@property (nonatomic, copy) NSString*			fRequestURL;
+@property (nonatomic, copy) NSString*			fMethod;
 @property (nonatomic, retain) NSDictionary*		fRequestHeaders;
 @property (nonatomic) Boolean					fIsBodyTypeText;
 @property (nonatomic) ProgressDirection			fProgressDirection;

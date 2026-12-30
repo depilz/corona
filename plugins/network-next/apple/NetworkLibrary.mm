@@ -41,7 +41,7 @@ class NetworkLibrary
     private:
         int fSystemEventListener;
 		NSMutableDictionary *fReachabilityListeners;
-		ConnectionManager *fConnectionManager;
+		CoronaURLSessionTransport *fTransport;
 
 	protected:
 		NetworkLibrary();
@@ -89,7 +89,7 @@ NetworkLibrary::NetworkLibrary()
  	debug(@"NetworkLibrary::NetworkLibaray");
     fSystemEventListener = LUA_REFNIL;
 	fReachabilityListeners = [[NSMutableDictionary alloc] init];
-	fConnectionManager = [[ConnectionManager alloc] init];
+	fTransport = [[CoronaURLSessionTransport alloc] init];
 }
 
 // CoronaRuntimeListener
@@ -122,7 +122,7 @@ NetworkLibrary::onExiting( lua_State *L )
     
     // Cancel any open connections
 	//
-	[fConnectionManager cancelAllConnections];
+	[fTransport cancelAllRequests];
 }
     
 int
@@ -200,10 +200,10 @@ NetworkLibrary::Finalizer( lua_State *L )
 		
 	}
 	
-	[library->fConnectionManager cancelAllConnections];
+	[library->fTransport invalidate];
 
 	[library->fReachabilityListeners release];
-	[library->fConnectionManager release];
+	[library->fTransport release];
 
 	delete library;
 
@@ -315,25 +315,20 @@ NetworkLibrary::request( lua_State *L )
 
 	int nPushed = 0;
 	
-	NetworkRequestParameters* requestParams = [[NetworkRequestParameters alloc] initWithLuaState: L];
+	NetworkRequestParameters* requestParams = [[[NetworkRequestParameters alloc] initWithLuaState: L] autorelease];
 	if (requestParams.fIsValid)
 	{
 		NSError* error = nil;
 		CoronaURLRequest* request = [[[CoronaURLRequest alloc] initWithNetworkRequestParameters:requestParams error:&error] autorelease];
 		if ( nil == request )
 		{
-			[requestParams release];
 			luaL_error( L, [error.localizedDescription UTF8String] );
 			return 0;
 		}
 		
-		CoronaURLConnection *connection = [[CoronaURLConnection alloc] initWithRequest:request networkRequestParameters:requestParams connectionManager:library->fConnectionManager];
-		[connection start];
-		
-		[requestParams autorelease];
-		
-		NSRequestCanceller* requestCanceller = connection.fNetworkRequestState.fRequestCanceller;
-		nPushed = [requestCanceller pushToLuaState: L];
+		CoronaURLSessionRequest *sessionRequest = [library->fTransport requestWithParameters:requestParams luaState:L];
+		nPushed = [sessionRequest.fRequestCanceller pushToLuaState: L];
+		[library->fTransport startRequest:sessionRequest withURLRequest:request];
 	}
 	
 	debug(@"Exiting request()");
@@ -350,9 +345,6 @@ NetworkLibrary::cancel( lua_State *L )
 	if ( ! lua_isnil( L, 1 ) && isudatatype( L, 1, [NSRequestCanceller metatableName]) )
 	{
 		NSRequestCanceller* requestCanceller = [NSRequestCanceller checkWithLuaState: L index: 1];
-#if TARGET_OS_IPHONE
-		debug(@"cancel() for request: %@", requestCanceller.fConnection.originalRequest.URL);
-#endif // TARGET_OS_IPHONE
 		[requestCanceller cancel];
 		
 		lua_pushboolean( L, 1 );

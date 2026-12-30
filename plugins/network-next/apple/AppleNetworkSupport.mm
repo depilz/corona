@@ -12,6 +12,7 @@
 #import "AppleNetworkRequest.h"
 
 #import <stdlib.h>
+#import <strings.h>
 #import <QuartzCore/QuartzCore.h>
 
 // #define NETWORK_DEBUG_VERBOSE 1
@@ -240,57 +241,12 @@ NSString* getEncodingFromContent ( NSString* contentType, NSString* content )
 
 // ---------------------------------------------------------------------------
 
-@implementation ConnectionManager
-
-@synthesize fConnectionList;
-
--(id)init
+// Lua references live in the registry of the main Lua state, which outlives the coroutine that made the call.
+static lua_State* mainLuaState( lua_State *luaState )
 {
-	fConnectionList = [[NSMutableArray alloc] init];
-	return self;
+	lua_State *mainState = CoronaLuaGetCoronaThread( luaState );
+	return ( NULL != mainState ) ? mainState : luaState;
 }
-
--(void)onStartConnection: (CoronaURLConnection *) connection
-{
-	[fConnectionList addObject:connection];
-}
-
--(void)onEndConnection: (CoronaURLConnection *) connection
-{
-	[fConnectionList removeObject:connection];
-}
-
--(void)cancelAllConnections
-{
-	// Close and release any open connections
-	//
-	
-	//This isn't pretty, we're iterating in reverse because connection cancel calls onEndConnection
-	//Eventually we will want to refactor the manager
-	
-	for (long i = (long)[fConnectionList count] -1; i >=0; i--)
-	{
-		CoronaURLConnection *connection = [fConnectionList objectAtIndex:i];
-		debug(@"cancelAllConnections - cancelling connection %@", connection);
-
-		// Must invalidate any stale pointers
-		// We have a separate invalidate call b/c cancel is called also by timeout.
-		[connection invalidate];
-
-		[connection cancel];
-	}
-	[fConnectionList removeAllObjects];
-}
-
--(void)dealloc
-{
-	self.fConnectionList = nil;
-	[super dealloc];
-}
-
-@end
-
-// ---------------------------------------------------------------------------
 
 static int lua_RequestCanceller_destructor( lua_State* luaState )
 {
@@ -318,8 +274,12 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 }
 
 @implementation NSRequestCanceller
+{
+	lua_State* fLuaState;
+	int fLuaReference;
+}
 
-@synthesize fConnection;
+@synthesize fRequest;
 @synthesize fIsCancelled;
 
 +(const char*)metatableName
@@ -353,17 +313,48 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 	return *(NSRequestCanceller **)luaL_checkudata(luaState, index, [NSRequestCanceller metatableName]);
 }
 
--(id)initWithURLConnection: (CoronaURLConnection *) connection
+-(id)initWithRequest: (CoronaURLSessionRequest *) request
 {
 	self = [super init];
 	
-	self.fConnection = connection;
+	self.fRequest = request;
 	self.fIsCancelled = false;
+	fLuaState = NULL;
+	fLuaReference = LUA_NOREF;
 	
 	return self;
 }
 
+// Every event of the request and the call itself give Lua this one value, so it works as a table key.
+-(void)bindToLuaState: (lua_State *) luaState
+{
+	[self pushNewUserdataToLuaState: luaState];
+	fLuaReference = luaL_ref( luaState, LUA_REGISTRYINDEX );
+	fLuaState = mainLuaState( luaState );
+}
+
 -(int)pushToLuaState: (lua_State *) luaState
+{
+	lua_rawgeti( luaState, LUA_REGISTRYINDEX, fLuaReference );
+	return 1;
+}
+
+-(void)unbind
+{
+	if ( fLuaState )
+	{
+		luaL_unref( fLuaState, LUA_REGISTRYINDEX, fLuaReference );
+	}
+	fLuaState = NULL;
+	fLuaReference = LUA_NOREF;
+}
+
+-(void)invalidate
+{
+	fLuaState = NULL;
+}
+
+-(int)pushNewUserdataToLuaState: (lua_State *) luaState
 {
 	// Create/push a userdata, point it to ourself.
 	//
@@ -387,11 +378,11 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 -(void)cancel
 {
 	debug(@"cancel called");
-	if ( self.fConnection && !self.fIsCancelled )
+	if ( self.fRequest && !self.fIsCancelled )
 	{
 		debug(@"Cancelling request");
 		self.fIsCancelled = true;
-		[self.fConnection cancel];
+		[self.fRequest cancel];
 	}
 }
 
@@ -480,6 +471,49 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 
 // ----------------------------------------------------------------------------
 
+// HTTP/2 brings header names in lower case; those are written as HTTP/1.1 servers usually send them.
+static NSString* titleCaseHeaderName( NSString* name )
+{
+	if ( ! [name isEqualToString:[name lowercaseString]] )
+	{
+		return name;
+	}
+	NSMutableArray* words = [NSMutableArray array];
+	for ( NSString* word in [name componentsSeparatedByString:@"-"] )
+	{
+		NSUInteger firstLength = MIN( 1, word.length );
+		[words addObject:[[[word substringToIndex:firstLength] uppercaseString] stringByAppendingString:[word substringFromIndex:firstLength]]];
+	}
+	return [words componentsJoinedByString:@"-"];
+}
+
+// Finds a response header whatever the case of the name it is asked for.
+static int lua_ResponseHeaders_index( lua_State* luaState )
+{
+	if ( LUA_TSTRING != lua_type( luaState, 2 ) )
+	{
+		return 0;
+	}
+	const char* name = lua_tostring( luaState, 2 );
+	for ( lua_pushnil( luaState ); lua_next( luaState, 1 ); lua_pop( luaState, 1 ) )
+	{
+		if ( LUA_TSTRING == lua_type( luaState, -2 ) && 0 == strcasecmp( name, lua_tostring( luaState, -2 ) ) )
+		{
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static void pushResponseHeadersMetatable( lua_State* luaState )
+{
+	if ( luaL_newmetatable( luaState, "luaL_NetworkResponseHeaders" ) )
+	{
+		lua_pushcfunction( luaState, lua_ResponseHeaders_index );
+		lua_setfield( luaState, -2, "__index" );
+	}
+}
+
 @implementation NetworkRequestState
 
 @synthesize fIsError;
@@ -513,11 +547,31 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 	
 	if ( isDebug )
 	{
-		self.fDebugValues = [[NSMutableDictionary alloc] init];
+		self.fDebugValues = [[[NSMutableDictionary alloc] init] autorelease];
 		[self.fDebugValues setValue: @"true" forKey: @"isDebug"];
 	}
 	
 	return self;
+}
+
+-(id)copyWithZone:(NSZone *)zone
+{
+	NetworkRequestState* copy = [[NetworkRequestState allocWithZone:zone] init];
+
+	copy.fIsError = fIsError;
+	copy.fName = fName;
+	copy.fPhase = fPhase;
+	copy.fStatus = fStatus;
+	copy.fRequestURL = fRequestURL;
+	copy.fResponseHeaders = fResponseHeaders;
+	copy.fResponseType = fResponseType;
+	copy.fResponse = fResponse;
+	copy.fRequestCanceller = fRequestCanceller;
+	copy.fBytesTransferred = fBytesTransferred;
+	copy.fBytesEstimated = fBytesEstimated;
+	copy.fDebugValues = [[fDebugValues copy] autorelease];
+
+	return copy;
 }
 
 -(void)setDebugValue:(NSString *)debugValue forKey:(NSString *)debugKey
@@ -551,9 +605,11 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 		{
 			NSString *value = [fResponseHeaders objectForKey:key];
 			lua_pushstring( luaState, [value UTF8String] );
-			lua_setfield( luaState, luaHeaderTableStackIndex, [key UTF8String] );
+			lua_setfield( luaState, luaHeaderTableStackIndex, [titleCaseHeaderName( key ) UTF8String] );
 		}
 		
+		pushResponseHeadersMetatable( luaState );
+		lua_setmetatable( luaState, luaHeaderTableStackIndex );
 		lua_setfield( luaState, luaTableStackIndex, "responseHeaders" );
 	}
 
@@ -634,7 +690,11 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
     debug(@"Dealloc NetworkRequestState");
     
 	// Release all "retain" properties (by assigning nil via property setter)
+	self.fName = nil;
+	self.fPhase = nil;
+	self.fRequestURL = nil;
 	self.fResponseHeaders = nil;
+	self.fResponseType = nil;
 	self.fResponse = nil;
 	self.fRequestCanceller = nil;
 	self.fDebugValues = nil;
@@ -657,16 +717,7 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 {
 	self = [super init];
 	
-	//Get the main thread state, in case we are on a 
-	lua_State *coronaState = luaState;
-	
-	lua_State *mainState = CoronaLuaGetCoronaThread(luaState);
-	if (NULL != mainState )
-	{
-		coronaState = mainState;
-	}
-	
-	self.fLuaState = coronaState;
+	self.fLuaState = mainLuaState( luaState );
 	self.fLuaReference = luaReference;
 	
 	fMinNotificationIntervalMs = 1000;
@@ -846,7 +897,7 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 					{
 						// Fetch the table entry's string key.
 						// An index of -2 accesses the key that was pushed into the Lua stack by luaState.next() up above.
-						const char *keyName = lua_tostring(luaState, -2);
+						const char *keyName = ( LUA_TSTRING == lua_type(luaState, -2) ) ? lua_tostring(luaState, -2) : NULL;
 						if (keyName == nil)
 						{
 							// A valid key was not found. Skip this table entry.
@@ -983,8 +1034,7 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 							
 							if (!wasRequestContentTypePresent)
 							{
-								NSString *contentType = [[NSString alloc] initWithString:@"text/plain; charset=UTF-8"];
-								[fRequestHeaders setValue: contentType forKey: @"Content-Type"];
+								[fRequestHeaders setValue: @"text/plain; charset=UTF-8" forKey: @"Content-Type"];
 								wasRequestContentTypePresent = true;
 							}
 						}
@@ -998,8 +1048,7 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 							
 							if (!wasRequestContentTypePresent)
 							{
-								NSString *contentType = [[NSString alloc] initWithString:@"application/octet-stream"];
-								[fRequestHeaders setValue: contentType forKey: @"Content-Type"];
+								[fRequestHeaders setValue: @"application/octet-stream" forKey: @"Content-Type"];
 								wasRequestContentTypePresent = true;
 							}
 						}
@@ -1137,7 +1186,7 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 						
 						void *baseDirectory = nil;
 						lua_getfield( luaState, -1, "baseDirectory"); // optional
-						if (!lua_isnoneornil( luaState, 1 ))
+						if (!lua_isnoneornil( luaState, -1 ))
 						{
 							baseDirectory = lua_touserdata( luaState, -1 );
 						}
@@ -1238,6 +1287,9 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 		}
 	}
 
+	fRequestURL = [fRequestURL copy];
+	fMethod = [fMethod copy];
+
 	fIsValid = !isInvalid;
 	return self;
 }
@@ -1247,6 +1299,8 @@ static int lua_RequestCanceller_comparator( lua_State* luaState )
 	debug(@"dealloc HttpRequestParams");
 	
 	// Release all "retain" properties (by assigning nil via property setter)
+	self.fRequestURL = nil;
+	self.fMethod = nil;
 	debug(@"Releasing request body: %@", self.fRequestBody);
 	self.fRequestBody = nil;
 	debug(@"Releasing request headers: %@", self.fRequestHeaders);
