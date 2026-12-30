@@ -64,8 +64,9 @@ every row of `downloads.txt` is well formed and named once. `PINS_MANIFEST` poin
 
 Gradle is bumped in `platform/android`: take the `-all` checksum from gradle.org's release checksums page, then run
 `./gradlew wrapper --gradle-version <v> --distribution-type all --gradle-distribution-sha256-sum <sum>` twice (the
-second run writes the new version's own jar and scripts). Check the jar against the page's wrapper checksum and write
-both hashes in the `record` rows. The Android Gradle Plugin row follows `build.gradle.kts`.
+second run writes the new version's own jar and scripts). Check the jar against the wrapper checksum that Gradle
+publishes beside the distribution (`gradle-<v>-wrapper.jar.sha256`) and write both hashes in the `record` rows. The
+Android Gradle Plugin row follows `build.gradle.kts`.
 
 An action is bumped by its SHA: write the full commit SHA that the new tag names, with the tag in the trailing
 comment.
@@ -86,11 +87,15 @@ Where some hashes come from:
 Android build. It is strict: every library, Gradle plugin and their `.pom` and `.module` files must match a sha256
 written there, or the build stops and names the file. `-sources.jar` and `-javadoc.jar` files are not checked.
 
-It checks this source tree only. The app template (`exportCoronaAppTemplate` in `platform/android/app/build.gradle.kts`)
-takes `gradle/wrapper/**` and not this file: plugins add their own libraries to each app, some at open versions, and a
-strict file would stop those builds. For the same reason, the engine's source tree fails verification when plugins are
-built inside it: their libraries are not listed. Build it with `--dependency-verification lenient`, or add them with the
-steps below.
+It checks this source tree, and the smoke job's test app. The app template (`exportCoronaAppTemplate` in
+`platform/android/app/build.gradle.kts`) takes `gradle/wrapper/**` and not this file: plugins add their own libraries to
+each app, some at open versions, and a strict file would stop those builds. For the same reason, the engine's source
+tree fails verification when plugins are built inside it: their libraries are not listed. Build it with
+`--dependency-verification lenient`, or add them with the steps below.
+
+The smoke job's test app has no plugins, so `smoke-build.py` adds this file to the app template inside its own
+temporary copy of the engine (not with `--project`), and its Android pack stops on a library that is not listed or does
+not match.
 
 An app built from the engine's source tree (the `:App` module, see `platform/android/README.md`) is checked too, and
 the libraries it needs with no plugins are listed. Not tried: an app with `android.supportsFoldables = true` in its
@@ -123,9 +128,9 @@ diff before committing: each new entry should be a library or version you meant 
 version already listed means the file changed at its origin: stop and find out why. If two repositories serve different
 bytes for one file, keep both hashes (Gradle's `also-trust`) with a comment saying why.
 
-The first run also adds libraries that only on-device tests use: `com.android.tools.utp`, `com.google.testing.platform`
-and `multidex-instrumentation`. They are not listed yet, because the file was written with no network from a machine
-that did not have them; no build above asks for them.
+The first run also asks for two libraries that only on-device tests use, `com.android.tools.utp:gradle-work-action` and
+`multidex-instrumentation`. They are not listed, and need not be: no build above stops without them, and the check from
+a second empty home passes. Delete their entries when a run adds them.
 
 Gradle writes only the `aapt2` jar of the system it runs on. The macOS, Windows and Linux jars of `aapt2` are all
 listed; after an Android Gradle Plugin bump, add the other two systems' jars of the new version by hand (`shasum -a 256`
@@ -151,12 +156,11 @@ Seven installs keep no checksum of ours. Each is checked by its own installer, o
 - The Android NDK and CMake 3.22.1, two installs that the Android Gradle Plugin fetches from Google for the engine's
   native libraries: Google's installer checks them against Google's own list.
 
-Two more fetches are not in the manifest:
+The Android SDK's platform 37.0 and build-tools 36.0.0 come with the runner's image. The `native` job stops, naming
+the package, when either is missing, so the Android Gradle Plugin never downloads them there.
 
-- The SDL2 port (`version_24`, from GitHub) of the HTML5 build: the pinned Emscripten SDK fetches it and checks it
-  against a hash of its own.
-- The Android Gradle Plugin and the libraries that the smoke job's test app resolves: nobody checks them, because the
-  app template carries no verification file. They are never shipped.
+One more fetch is not in the manifest: the SDL2 port (`version_24`, from GitHub) of the HTML5 build. The pinned
+Emscripten SDK fetches it and checks it against a hash of its own.
 
 If one of these publishers were compromised, this build would not notice, except for the SDL2 port, whose hash is
 inside the pinned SDK.
@@ -176,7 +180,9 @@ of the following has run on a GitHub runner yet; each stays untested until the r
 - appdmg from its lockfile on the runner's Node;
 - the Windows steps: `nxtemplate`, `jre.win32.7z`, `redist.win32.7z`, the NuGet packages installed from a local folder,
   the .NET runtime at 8.0.34, and each install in its own step;
-- the Android jobs on the runner: Gradle 8.14.9 fetched and checked by the wrapper, dependency verification on the
-  runner's first build, and the NDK and CMake that the Android Gradle Plugin fetches there;
+- the Android jobs on the runner: Gradle 9.9.4 fetched and checked by the wrapper, dependency verification on the
+  runner's first build, the native job's check for platform 37.0 and build-tools 36.0.0, and the NDK and CMake that
+  the Android Gradle Plugin fetches there;
+- the smoke job's Android pack checked against the verification file;
 - the smoke job with `--expect-java`;
 - ImageMagick without Ghostscript (see above).

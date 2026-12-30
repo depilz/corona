@@ -18,6 +18,6 @@ microsoft.windows.sdk.buildtools file sha512 025a33494c3f399c733d7d8f0efdad403d1
 microsoft.trusted.signing.client file sha512 60cb2827b75b1b869f8412d6649b3ffdc6fbecd14f35d0dc94219397af06706150b311f0036a51f30008ca88add7d3b1aef2bccca651c39ac1cbf91664b6127e https://api.nuget.org/v3-flatcontainer/microsoft.trusted.signing.client/1.0.53/microsoft.trusted.signing.client.1.0.53.nupkg 1.0.53
 
 # Android build, recorded only: the wrapper checks distributionSha256Sum itself; the jar is committed; AGP is set in build.gradle.kts.
-gradle-distribution record sha256 03b5f470430443797780e50294008d7fc61d4a289ae77ef22b1304751da12d14 https://services.gradle.org/distributions/gradle-8.14.9-all.zip 8.14.9
-gradle-wrapper.jar record sha256 ad16bca46cb71bb5887c546860d93992aeee35c1fdaf4a242b0a612375d937e0 - 8.14.9
-android-gradle-plugin record - - - 8.13.2
+gradle-distribution record sha256 69da9326e9172e435e986b750a438985ebd0b5ba2b908150f4e04b3be18f15d1 https://services.gradle.org/distributions/gradle-9.9.4-all.zip 9.9.4
+gradle-wrapper.jar record sha256 621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8 - 9.9.4
+android-gradle-plugin record - - - 9.5.3

@@ -54,6 +54,18 @@ jobs:
       - name: Unpack source code
         run: tar -xzf SourceCode/corona.tgz
       - run: ./tools/GHAction/daily_env.sh
+      - name: Check the Android SDK packages
+        # The build would otherwise download a missing one from Google with no checksum of ours.
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          for PACKAGE in platforms/android-37.0 build-tools/36.0.0
+          do
+            if [ ! -f "$SDK/$PACKAGE/source.properties" ]
+            then
+              echo "::error::The Android SDK at '$SDK' has no $PACKAGE, which the Android build needs. Use a runner image that has it."
+              exit 1
+            fi
+          done
       - name: Build Native
         run: JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME_17_arm64}" ./tools/GHAction/build_native.sh
         env:
