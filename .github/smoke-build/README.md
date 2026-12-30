@@ -73,6 +73,10 @@ What each part checks:
 - `ext.find("minSdkVersion")` returns the template's minimum API level, a number;
 - `minSdkVersion` sets that level plus one, and every variant must have it;
 - the `android.applicationVariants` callback sees at least one variant;
+- every variant's runtime classpath asks for `org.jetbrains.kotlin.platform.type` = `androidJvm`, so libraries
+  published for several platforms resolve to their Android variant (with `android { enableKotlin = false }` and no
+  `android.builtInKotlin=false`, they resolve to desktop); when it does not, the message is `smoke corona.gradle:
+  variant <name>'s runtime classpath asks for org.jetbrains.kotlin.platform.type = <value>, not androidJvm`;
 - `dexOptions`: the build ignores it, but the block is accepted and `javaMaxHeapSize` keeps its value;
 - `jcenter()`, inside `repositories {}`, adds Maven Central;
 - `exec {}` runs `java -version` with the build's own Java while configuring and in the `preBuild` task, and captures

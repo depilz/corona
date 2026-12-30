@@ -28,6 +28,18 @@ afterEvaluate {
     if (seenVariants.isEmpty()) guardFailed("android.applicationVariants", "its callback saw no variant")
 }
 
+// Kotlin platform: every variant's runtime classpath must ask for the androidJvm variant of libraries published for
+// several platforms. Without it (android { enableKotlin = false } does that), Compose and others resolve to desktop.
+android.applicationVariants.all { variant ->
+    def attributes = variant.runtimeConfiguration.attributes
+    def key = attributes.keySet().find { it.name == "org.jetbrains.kotlin.platform.type" }
+    def platform = key ? attributes.getAttribute(key)?.toString() : null
+    if (platform != "androidJvm") {
+        throw new GradleException("smoke corona.gradle: variant ${variant.name}'s runtime classpath asks for " +
+            "org.jetbrains.kotlin.platform.type = $platform, not androidJvm")
+    }
+}
+
 // dexOptions: the build ignores it, but the block must still be accepted and keep its value.
 android { dexOptions { javaMaxHeapSize "2g" } }
 def heapSize = android.dexOptions.javaMaxHeapSize
