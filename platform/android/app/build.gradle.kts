@@ -237,7 +237,7 @@ android {
     lintOptions {
         isCheckReleaseBuilds = true
     }
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         applicationId = coronaAppPackage
         targetSdk = 36
