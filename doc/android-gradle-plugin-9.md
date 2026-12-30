@@ -34,8 +34,8 @@ when it cannot get the new Android platform.
 ## What the template keeps until AGP 10
 
 AGP 9 changed the defaults below. The app template's `gradle.properties` sets each back to the value of AGP 8, so that
-apps and plugins written for AGP 8 still build. Google plans to remove these properties in AGP 10, which has no date
-yet; until then each line keeps one old behaviour:
+apps and plugins written for AGP 8 still build. Google plans to remove most of these properties in AGP 10, which has no
+date yet; until then each line keeps one old behaviour:
 
 | Line | What it keeps |
 |---|---|
@@ -63,7 +63,7 @@ A Corona Native project keeps its own Gradle files and versions, and none of the
 | A Gradle feature that Gradle 9 removed, other than the three the template puts back. | A plugin or app Gradle file that uses it. | Use the form Gradle's upgrade guide for version 9 gives. |
 | `jcenter()`, `exec { }` or `javaexec { }` in a Kotlin fragment (`.kts`). | Plugins whose Gradle fragment is written in Kotlin. The bridges serve Groovy files only. | `mavenCentral()` instead of `jcenter()`; for a command, an injected `ExecOperations` or `providers.exec { }`. |
 | `jcenter { }` with a block, or `jcenter()` inside `buildscript { }`. | A fragment that uses those forms. | `mavenCentral()`. |
-| `exec { }` or `javaexec { }` while configuring: a deprecation warning now, an error in Gradle 11. | A fragment that runs a command outside a task. | Run it inside a task (`doLast { }`), or use `providers.exec { }`. |
+| `exec { }` or `javaexec { }` while configuring: it works through the template's bridge. | A fragment that runs a command outside a task. | Moving it into a task (`doLast { }`), or to `providers.exec { }`, keeps it working with the configuration cache and after AGP 10. |
 | An `android:extractNativeLibs` in a manifest that contradicts how the native libraries are packed: a warning in AGP 8, an error now. | An app or plugin manifest that sets it to `true` while `minSdk` is 23 or more, or to `false` below 23. | Remove the attribute, or set `packaging { jniLibs { useLegacyPackaging = ... } }` to match it. |
 | Split APKs by screen density (`splits { density { } }`). | An app Gradle file that asks for them. | Use an app bundle (AAB): Google Play serves each density from it. |
 | `wearApp` (an embedded Wear OS app). | An app that embeds one. | Publish the Wear OS app on its own. |

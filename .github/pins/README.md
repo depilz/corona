@@ -128,9 +128,10 @@ diff before committing: each new entry should be a library or version you meant 
 version already listed means the file changed at its origin: stop and find out why. If two repositories serve different
 bytes for one file, keep both hashes (Gradle's `also-trust`) with a comment saying why.
 
-The first run also asks for two libraries that only on-device tests use, `com.android.tools.utp:gradle-work-action` and
-`multidex-instrumentation`. They are not listed, and need not be: no build above stops without them, and the check from
-a second empty home passes. Delete their entries when a run adds them.
+The first run also asks for four libraries that no build here needs: `com.android.tools.utp:gradle-work-action` and
+`multidex-instrumentation`, which only on-device tests use, and Kotlin's `kotlin-build-tools-impl` and
+`kotlin-compiler-embeddable`. They are not listed, and need not be: no build above stops without them, and the check
+from a second empty home passes. Delete their entries when a run adds them.
 
 Gradle writes only the `aapt2` jar of the system it runs on. The macOS, Windows and Linux jars of `aapt2` are all
 listed; after an Android Gradle Plugin bump, add the other two systems' jars of the new version by hand (`shasum -a 256`
