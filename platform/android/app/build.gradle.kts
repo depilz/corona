@@ -251,6 +251,12 @@ abstract class JavaExecSpecWithMain @Inject constructor(private val spec: JavaEx
         spec.mainClass.set(main)
         return this
     }
+    // The calls below return the object they are called on, so that main can follow them in a chain.
+    override fun classpath(vararg paths: Any?): JavaExecSpec { spec.classpath(*paths); return this }
+    override fun setClasspath(paths: FileCollection): JavaExecSpec { spec.setClasspath(paths); return this }
+    override fun args(vararg args: Any?): JavaExecSpec { spec.args(*args); return this }
+    override fun args(args: Iterable<*>): JavaExecSpec { spec.args(args); return this }
+    override fun setArgs(args: Iterable<*>?): JavaExecSpec { spec.setArgs(args); return this }
 }
 
 rootProject.allprojects {
