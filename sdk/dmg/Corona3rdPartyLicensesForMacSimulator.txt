@@ -60,7 +60,6 @@ SDL 1.3  Sam Lantinga <slouken@libsdl.org>
 BSD License (New-style, 3-clause)
 Ogg Vorbis  Copyright (c) 2002, Xiph.org Foundation
 Growl  Copyright (c) The Growl Project, 2004 
-DDG Reachability  Copyright (C) 2009 Donoho Design Group, LLC. All Rights Reserved.
 YRKSpinningProgressIndicatorLayer   Copyright (c) 2009, Kelan Champagne (http://yeahrightkeller.com)
 
 Redistribution and use in source and binary forms, with or without

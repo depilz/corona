@@ -14,11 +14,7 @@
 
 #import "AppleNetworkSupport.h"
 #import "AppleNetworkRequest.h"
-#import "PlatformReachability.h"
-#import "AppleReachability.h"
-
-#import <SystemConfiguration/SystemConfiguration.h>
-#import <netinet/in.h>
+#import "AppleNetworkStatus.h"
 
 // ----------------------------------------------------------------------------
 
@@ -40,7 +36,7 @@ class NetworkLibrary
 
     private:
         int fSystemEventListener;
-		NSMutableDictionary *fReachabilityListeners;
+		CoronaNetworkStatus *fNetworkStatus;
 		CoronaURLSessionTransport *fTransport;
 
 	protected:
@@ -88,7 +84,7 @@ NetworkLibrary::NetworkLibrary()
 {
  	debug(@"NetworkLibrary::NetworkLibaray");
     fSystemEventListener = LUA_REFNIL;
-	fReachabilityListeners = [[NSMutableDictionary alloc] init];
+	fNetworkStatus = [[CoronaNetworkStatus alloc] init];
 	fTransport = [[CoronaURLSessionTransport alloc] init];
 }
 
@@ -181,28 +177,13 @@ NetworkLibrary::Finalizer( lua_State *L )
 
 	Self *library = (Self *)CoronaLuaToUserdata( L, 1 );
 	
-	// Release any remaining reachability listeners
+	// Release any remaining status listeners
 	//
-	
-	NSArray *reachabilityHosts = [library->fReachabilityListeners allKeys];
-	for( NSString *host in reachabilityHosts )
-	{
-		AppleReachability *pReachability = (AppleReachability*)[[library->fReachabilityListeners objectForKey:host] pointerValue];
+	[library->fNetworkStatus invalidate];
 
-		// Remove it from the dictionary
-		[library->fReachabilityListeners removeObjectForKey:host];
-		
-		// Dereference any current listener
-		pReachability->SetListener(L, nil);
-		
-		// Release it...
-		delete pReachability;
-		
-	}
-	
 	[library->fTransport invalidate];
 
-	[library->fReachabilityListeners release];
+	[library->fNetworkStatus release];
 	[library->fTransport release];
 
 	delete library;
@@ -252,45 +233,20 @@ NetworkLibrary::setStatusListener( lua_State *L )
 		const char *host = lua_tostring( L, 1 );
 		NSString *hostString = [NSString stringWithUTF8String:host];
 
-		AppleReachability *pReachability = (AppleReachability*)[[library->fReachabilityListeners objectForKey:hostString] pointerValue];
-
 		// Second argument - listener (optional)
 		//
 		if ( lua_isnoneornil( L, 2 ) )
 		{
-			// nil listener, remove reachability for this host, if any
+			// nil listener, stop watching this host, if watched
 			//
-			if (nil != pReachability)
-			{
-				// Remove it from the dictionary
-				[library->fReachabilityListeners removeObjectForKey:hostString];
-
-				// Dereference any current listener
-				pReachability->SetListener(L, nil);
-
-				// Release it...
-				delete pReachability;
-			}
+			[library->fNetworkStatus removeListenerForHost:hostString];
 		}
-		else if ( CoronaLuaIsListener( L, 2, PlatformReachability::kReachabilityListenerEvent ) )
+		else if ( CoronaLuaIsListener( L, 2, kNetworkStatusEvent ) )
 		{
-			// listener provided.  If existing reachability for this host, update listener, else
-			// add new reachabiity for this host.
+			// listener provided.  If this host is already watched, update listener, else start watching it.
 			//
 			CoronaLuaRef ref = CoronaLuaNewRef( L, 2 );
-
-			if (nil == pReachability)
-			{
-				// Create a new Reachability for this host...
-				pReachability = new AppleReachability( L, PlatformReachability::kHostName, host );
-				
-				// Add it from the dictionary
-				[library->fReachabilityListeners setObject:[NSValue valueWithPointer:pReachability] forKey:hostString];
-			}
-			
-			// Set/update the listener ref
-			//
-			pReachability->SetListener(L, ref);
+			[library->fNetworkStatus setListener:ref forHost:hostString luaState:L];
 		}
 		else
 		{
@@ -362,24 +318,11 @@ NetworkLibrary::cancel( lua_State *L )
 int
 NetworkLibrary::getConnectionStatus( lua_State *L )
 {
-	// Create "zero" Internet socket addr
-	struct sockaddr_in zeroAddr;
-	bzero(&zeroAddr, sizeof(zeroAddr));
-	zeroAddr.sin_len = sizeof(zeroAddr);
-	zeroAddr.sin_family = AF_INET;
-	
-	SCNetworkReachabilityRef target = SCNetworkReachabilityCreateWithAddress(NULL, (struct sockaddr *) &zeroAddr);
-	
-	SCNetworkReachabilityFlags flags;
-	SCNetworkReachabilityGetFlags(target, &flags);
-	CFRelease(target);
-	
-	bool isConnected = (flags & kSCNetworkFlagsReachable);
-	bool isMobile = false;
+	Self *library = ToLibrary( L );
 
-#if TARGET_OS_IPHONE
-	isMobile = (flags & kSCNetworkReachabilityFlagsIsWWAN);
-#endif
+	bool isConnected = false;
+	bool isMobile = false;
+	[library->fNetworkStatus getConnectionStatusIsConnected:&isConnected isMobile:&isMobile];
 
 	lua_createtable(L, 0, 2);
 	int luaTableStackIndex = lua_gettop(L);

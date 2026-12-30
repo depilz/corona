@@ -63,7 +63,6 @@ BSD License (New-style, 3-clause)
 HMAC Copyright (C) 2005 Olivier Gay <olivier.gay@a3.epfl.ch>
 Ogg Vorbis  Copyright (c) 2002, Xiph.org Foundation
 Ogg Tremor  Copyright (c) 2003, Xiph.org Foundation
-DDG Reachability  Copyright (C) 2009 Donoho Design Group, LLC. All Rights Reserved.
 YRKSpinningProgressIndicatorLayer   Copyright (c) 2009, Kelan Champagne (http://yeahrightkeller.com)
 
 Redistribution and use in source and binary forms, with or without

@@ -10,13 +10,9 @@
 		A4151F3416879BA800B2B43A /* network.lua in Sources */ = {isa = PBXBuildFile; fileRef = A4151F3216879B7F00B2B43A /* network.lua */; };
 		A42BD5781686CD5D00DC652D /* AppleNetworkRequest.mm in Sources */ = {isa = PBXBuildFile; fileRef = A42BD5721686CD5D00DC652D /* AppleNetworkRequest.mm */; };
 		A42BD57A1686CD5D00DC652D /* AppleNetworkSupport.mm in Sources */ = {isa = PBXBuildFile; fileRef = A42BD5741686CD5D00DC652D /* AppleNetworkSupport.mm */; };
+		20646C909BFC4BD705D8C9B2 /* AppleNetworkStatus.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3F82FE037360F4ADA05E60CA /* AppleNetworkStatus.mm */; };
+		A7593F58F1942785E875F94A /* Network.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F71C17835DF4E28C74A02433 /* Network.framework */; };
 		A42BD57C1686CD5D00DC652D /* NetworkLibrary.mm in Sources */ = {isa = PBXBuildFile; fileRef = A42BD5761686CD5D00DC652D /* NetworkLibrary.mm */; };
-		C4D49A8E16B758270009D268 /* AppleReachability.h in Headers */ = {isa = PBXBuildFile; fileRef = C4D49A8816B758270009D268 /* AppleReachability.h */; };
-		C4D49A8F16B758270009D268 /* AppleReachability.mm in Sources */ = {isa = PBXBuildFile; fileRef = C4D49A8916B758270009D268 /* AppleReachability.mm */; };
-		C4D49A9016B758270009D268 /* DdgReachability.h in Headers */ = {isa = PBXBuildFile; fileRef = C4D49A8A16B758270009D268 /* DdgReachability.h */; };
-		C4D49A9116B758270009D268 /* DdgReachability.m in Sources */ = {isa = PBXBuildFile; fileRef = C4D49A8B16B758270009D268 /* DdgReachability.m */; };
-		C4D49A9216B758270009D268 /* PlatformReachability.h in Headers */ = {isa = PBXBuildFile; fileRef = C4D49A8C16B758270009D268 /* PlatformReachability.h */; };
-		C4D49A9316B758270009D268 /* PlatformReachability.mm in Sources */ = {isa = PBXBuildFile; fileRef = C4D49A8D16B758270009D268 /* PlatformReachability.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXBuildRule section */
@@ -40,18 +36,15 @@
 		A4151F3216879B7F00B2B43A /* network.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = network.lua; path = ../../network/shared/network.lua; sourceTree = "<group>"; };
 		A42BD5711686CD5D00DC652D /* AppleNetworkRequest.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = AppleNetworkRequest.h; path = ../apple/AppleNetworkRequest.h; sourceTree = "<group>"; };
 		A42BD5721686CD5D00DC652D /* AppleNetworkRequest.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = AppleNetworkRequest.mm; path = ../apple/AppleNetworkRequest.mm; sourceTree = "<group>"; };
+		4737544B158B98EABE9993EF /* AppleNetworkStatus.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = AppleNetworkStatus.h; path = ../apple/AppleNetworkStatus.h; sourceTree = "<group>"; };
+		3F82FE037360F4ADA05E60CA /* AppleNetworkStatus.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = AppleNetworkStatus.mm; path = ../apple/AppleNetworkStatus.mm; sourceTree = "<group>"; };
 		A42BD5731686CD5D00DC652D /* AppleNetworkSupport.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = AppleNetworkSupport.h; path = ../apple/AppleNetworkSupport.h; sourceTree = "<group>"; };
 		A42BD5741686CD5D00DC652D /* AppleNetworkSupport.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = AppleNetworkSupport.mm; path = ../apple/AppleNetworkSupport.mm; sourceTree = "<group>"; usesTabs = 1; };
 		A42BD5751686CD5D00DC652D /* NetworkLibrary.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NetworkLibrary.h; path = ../apple/NetworkLibrary.h; sourceTree = "<group>"; };
 		A42BD5761686CD5D00DC652D /* NetworkLibrary.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = NetworkLibrary.mm; path = ../apple/NetworkLibrary.mm; sourceTree = "<group>"; };
 		A4430897164C70D800B9117B /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		F71C17835DF4E28C74A02433 /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
 		A49186401641DDB800A39286 /* network.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = network.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
-		C4D49A8816B758270009D268 /* AppleReachability.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = AppleReachability.h; path = ../apple/AppleReachability.h; sourceTree = "<group>"; };
-		C4D49A8916B758270009D268 /* AppleReachability.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = AppleReachability.mm; path = ../apple/AppleReachability.mm; sourceTree = "<group>"; };
-		C4D49A8A16B758270009D268 /* DdgReachability.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = DdgReachability.h; path = ../apple/DdgReachability.h; sourceTree = "<group>"; };
-		C4D49A8B16B758270009D268 /* DdgReachability.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = DdgReachability.m; path = ../apple/DdgReachability.m; sourceTree = "<group>"; };
-		C4D49A8C16B758270009D268 /* PlatformReachability.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PlatformReachability.h; path = ../apple/PlatformReachability.h; sourceTree = "<group>"; };
-		C4D49A8D16B758270009D268 /* PlatformReachability.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PlatformReachability.mm; path = ../apple/PlatformReachability.mm; sourceTree = "<group>"; usesTabs = 1; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -59,6 +52,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A7593F58F1942785E875F94A /* Network.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -76,14 +70,10 @@
 		A47B5B8215F9BB34001D60AB /* apple */ = {
 			isa = PBXGroup;
 			children = (
-				C4D49A8816B758270009D268 /* AppleReachability.h */,
-				C4D49A8916B758270009D268 /* AppleReachability.mm */,
-				C4D49A8A16B758270009D268 /* DdgReachability.h */,
-				C4D49A8B16B758270009D268 /* DdgReachability.m */,
-				C4D49A8C16B758270009D268 /* PlatformReachability.h */,
-				C4D49A8D16B758270009D268 /* PlatformReachability.mm */,
 				A42BD5711686CD5D00DC652D /* AppleNetworkRequest.h */,
 				A42BD5721686CD5D00DC652D /* AppleNetworkRequest.mm */,
+				4737544B158B98EABE9993EF /* AppleNetworkStatus.h */,
+				3F82FE037360F4ADA05E60CA /* AppleNetworkStatus.mm */,
 				A42BD5731686CD5D00DC652D /* AppleNetworkSupport.h */,
 				A42BD5741686CD5D00DC652D /* AppleNetworkSupport.mm */,
 				A42BD5751686CD5D00DC652D /* NetworkLibrary.h */,
@@ -114,6 +104,7 @@
 			isa = PBXGroup;
 			children = (
 				A4430897164C70D800B9117B /* Foundation.framework */,
+				F71C17835DF4E28C74A02433 /* Network.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -125,9 +116,6 @@
 			isa = PBXHeadersBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C4D49A8E16B758270009D268 /* AppleReachability.h in Headers */,
-				C4D49A9016B758270009D268 /* DdgReachability.h in Headers */,
-				C4D49A9216B758270009D268 /* PlatformReachability.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -186,10 +174,8 @@
 				A4151F3416879BA800B2B43A /* network.lua in Sources */,
 				A42BD5781686CD5D00DC652D /* AppleNetworkRequest.mm in Sources */,
 				A42BD57A1686CD5D00DC652D /* AppleNetworkSupport.mm in Sources */,
+				20646C909BFC4BD705D8C9B2 /* AppleNetworkStatus.mm in Sources */,
 				A42BD57C1686CD5D00DC652D /* NetworkLibrary.mm in Sources */,
-				C4D49A8F16B758270009D268 /* AppleReachability.mm in Sources */,
-				C4D49A9116B758270009D268 /* DdgReachability.m in Sources */,
-				C4D49A9316B758270009D268 /* PlatformReachability.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

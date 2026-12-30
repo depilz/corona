@@ -141,7 +141,7 @@ class ApplePlatform : public MPlatform
 		virtual void NetworkRequest( lua_State *L, const char *url, const char *method, LuaResource *listener, int paramsIndex ) const;
 		virtual void NetworkDownload( lua_State *L, const char *url, const char *method, LuaResource *listener, int paramsIndex, const char *filename, MPlatform::Directory baseDir ) const;
 
-		virtual PlatformReachability* NewReachability( const ResourceHandle<lua_State>& handle, PlatformReachability::PlatformReachabilityType type, const char* address ) const;
+		virtual PlatformReachability* NewReachability( const ResourceHandle<lua_State>& handle, PlatformReachability::PlatformReachabilityType type, const char* address ) const { return NULL; }
 		virtual bool SupportsNetworkStatus() const;
 	
 	public:

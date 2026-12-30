@@ -29,7 +29,6 @@
     #include "Rtt_AppleAudioPlayer.h"
     #include "Rtt_AppleAudioRecorder.h"
     #include "Rtt_AppleEventSound.h"
-    #include "Rtt_AppleReachability.h"
 #endif
 
 #include "Rtt_Lua.h"
@@ -1458,21 +1457,6 @@ ApplePlatform::NetworkDownload( lua_State *L, const char *url, const char *metho
     PathForFile( filename, baseDir, MPlatform::kDefaultPathFlags, filePath );
     NSString *path = [NSString stringWithExternalString:filePath.GetString()];
     NetworkBaseRequest( L, url, method, listener, paramsIndex, path );
-}
-
-PlatformReachability*
-ApplePlatform::NewReachability( const ResourceHandle<lua_State>& handle, PlatformReachability::PlatformReachabilityType type, const char* address ) const
-{
-#ifdef Rtt_NO_GUI
-    return NULL;
-#else
-    PlatformReachability* result = NULL;
-
-    result = Rtt_NEW( fAllocator, AppleReachability( handle, type, address ) );
-//    result = new Rtt::AppleReachability( handle, type, address );
-
-    return result;
-#endif
 }
 
 bool
