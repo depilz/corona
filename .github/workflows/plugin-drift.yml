@@ -1,6 +1,6 @@
 name: Plugin drift
 
-# Fails when the network submodule's android/src differs from plugins/network-next/reviewed-upstream.
+# Fails when a folder of the network submodule differs from the tree hash plugins/network-next/reviewed-upstream records for it.
 
 on:
   pull_request:
@@ -25,17 +25,33 @@ jobs:
       - name: Check out the network submodule
         run: git submodule update --init --depth 1 plugins/network
 
-      - name: Compare with the reviewed tree
+      - name: Compare with the reviewed trees
         run: |
           reviewed_file=plugins/network-next/reviewed-upstream
+          folders="android/src apple ios mac"
           if [ ! -f "$reviewed_file" ]; then
             echo "::error::$reviewed_file is missing."
             exit 1
           fi
-          reviewed=$(tr -d '[:space:]' < "$reviewed_file")
-          upstream=$(git -C plugins/network rev-parse HEAD:android/src)
-          if [ "$reviewed" != "$upstream" ]; then
-            echo "::error::plugins/network android/src is $upstream, but plugins/network-next was reviewed against $reviewed. Review the upstream change, port what applies, then update $reviewed_file (see plugins/network-next/README.md)."
-            exit 1
+          failed=0
+          if grep -vqE "^($(echo $folders | tr ' ' '|')) [0-9a-f]{40}$" "$reviewed_file"; then
+            echo "::error::$reviewed_file has a malformed line: each line is '<folder> <tree hash>', for $folders."
+            failed=1
           fi
-          echo "plugins/network android/src matches the reviewed tree $reviewed."
+          for folder in $folders; do
+            count=$(grep -c "^$folder " "$reviewed_file" || true)
+            if [ "$count" != 1 ]; then
+              echo "::error::$reviewed_file has $count lines for $folder, where it needs one."
+              failed=1
+              continue
+            fi
+            reviewed=$(grep "^$folder " "$reviewed_file" | cut -d ' ' -f 2)
+            upstream=$(git -C plugins/network rev-parse "HEAD:$folder")
+            if [ "$reviewed" != "$upstream" ]; then
+              echo "::error::plugins/network $folder is $upstream, but plugins/network-next was reviewed against $reviewed. Review the upstream change, port what applies, then update $reviewed_file (see plugins/network-next/README.md)."
+              failed=1
+            else
+              echo "plugins/network $folder matches the reviewed tree $reviewed."
+            fi
+          done
+          exit $failed
