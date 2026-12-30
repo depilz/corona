@@ -1600,7 +1600,7 @@
 		A48B826E16D5950700CA01A1 /* widget_theme_pickerWheel_mask.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = widget_theme_pickerWheel_mask.png; path = ../../subrepos/widget/widget_theme_pickerWheel_mask.png; sourceTree = SOURCE_ROOT; };
 		A48DA9601852FFBC009D1F93 /* Rtt_RuntimeDelegatePlayer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Rtt_RuntimeDelegatePlayer.cpp; path = ../../librtt/Rtt_RuntimeDelegatePlayer.cpp; sourceTree = SOURCE_ROOT; };
 		A48DA9611852FFBC009D1F93 /* Rtt_RuntimeDelegatePlayer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_RuntimeDelegatePlayer.h; path = ../../librtt/Rtt_RuntimeDelegatePlayer.h; sourceTree = SOURCE_ROOT; };
-		A48DA975185307AA009D1F93 /* lfs.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = lfs.h; path = ../../external/luafilesystem/src/lfs.h; sourceTree = SOURCE_ROOT; };
+		A48DA975185307AA009D1F93 /* lfs.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = lfs.h; path = "../../external/luafilesystem-1.9.0/src/lfs.h"; sourceTree = SOURCE_ROOT; };
 		A48DA9771853094C009D1F93 /* CoronaIOSLoader.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CoronaIOSLoader.h; path = ../../plugins/ios/CoronaIOSLoader.h; sourceTree = SOURCE_ROOT; };
 		A48DA9781853094C009D1F93 /* CoronaIOSLoader.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CoronaIOSLoader.mm; path = ../../plugins/ios/CoronaIOSLoader.mm; sourceTree = SOURCE_ROOT; };
 		A48DA97D18531028009D1F93 /* CoronaLuaLibrary.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CoronaLuaLibrary.h; path = ../../plugins/shared/CoronaLuaLibrary.h; sourceTree = SOURCE_ROOT; };
@@ -5623,7 +5623,7 @@
 					../../external/Box2D,
 					../../external/smoothpolygon,
 					/System/Library/Frameworks/OpenAL.framework/Headers,
-					../../external/luasocket/src,
+					"../../external/luasocket-3.1.0/src",
 					"../../external/CoronaBeacon/Beacon-iOS/Release-universal/include",
 				);
 				IPHONEOS_DEPLOYMENT_TARGET = "$(S2D_MIN_VER_IOS:default=15.0)";
@@ -5690,7 +5690,7 @@
 					../../external/Box2D,
 					../../external/smoothpolygon,
 					/System/Library/Frameworks/OpenAL.framework/Headers,
-					../../external/luasocket/src,
+					"../../external/luasocket-3.1.0/src",
 					"../../external/CoronaBeacon/Beacon-iOS/Release-universal/include",
 				);
 				IPHONEOS_DEPLOYMENT_TARGET = "$(S2D_MIN_VER_IOS:default=15.0)";

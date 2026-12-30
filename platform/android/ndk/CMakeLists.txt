@@ -24,9 +24,9 @@ include_directories (
 	${CORONA_ROOT}/external/ALmixer
 	${CORONA_ROOT}/external/ALmixer/Isolated
 	${CORONA_ROOT}/external/lpng1256
-	${CORONA_ROOT}/external/luasocket/src
+	${CORONA_ROOT}/external/luasocket-3.1.0/src
 	${CORONA_ROOT}/external/lpeg
-	${CORONA_ROOT}/external/luafilesystem/src
+	${CORONA_ROOT}/external/luafilesystem-1.9.0/src
 	${CORONA_ROOT}/librtt
 	${CORONA_ROOT}/librtt/Corona
 	${CORONA_ROOT}/plugins/shared
@@ -175,17 +175,17 @@ SET( LUA_SOURCES
 )
 
 SET( LUA_SOCKET_SOURCES
-	"${CORONA_ROOT}/external/luasocket/src/ftp.lua"
-	"${CORONA_ROOT}/external/luasocket/src/headers.lua"
-	"${CORONA_ROOT}/external/luasocket/src/http.lua"
-	"${CORONA_ROOT}/external/luasocket/src/ltn12.lua"
-	"${CORONA_ROOT}/external/luasocket/src/mbox.lua"
-	"${CORONA_ROOT}/external/luasocket/src/mime.lua"
-	"${CORONA_ROOT}/external/luasocket/src/smtp.lua"
-	"${CORONA_ROOT}/external/luasocket/src/socket.lua"
-	"${CORONA_ROOT}/external/luasocket/src/ssl.lua"
-	"${CORONA_ROOT}/external/luasocket/src/tp.lua"
-	"${CORONA_ROOT}/external/luasocket/src/url.lua"
+	"${CORONA_ROOT}/external/luasocket-3.1.0/src/ftp.lua"
+	"${CORONA_ROOT}/external/luasocket-3.1.0/src/headers.lua"
+	"${CORONA_ROOT}/external/luasocket-3.1.0/src/http.lua"
+	"${CORONA_ROOT}/external/luasocket-3.1.0/src/ltn12.lua"
+	"${CORONA_ROOT}/external/luasocket-3.1.0/src/mbox.lua"
+	"${CORONA_ROOT}/external/luasocket-3.1.0/src/mime.lua"
+	"${CORONA_ROOT}/external/luasocket-3.1.0/src/smtp.lua"
+	"${CORONA_ROOT}/external/luasocket-3.1.0/src/socket.lua"
+	"${CORONA_ROOT}/external/luasocket-3.1.0/src/ssl.lua"
+	"${CORONA_ROOT}/external/luasocket-3.1.0/src/tp.lua"
+	"${CORONA_ROOT}/external/luasocket-3.1.0/src/url.lua"
 )
 
 
@@ -292,21 +292,23 @@ add_library( corona SHARED
 		${Lua2CppOutputDir}/widget_theme_ios7.cpp
 		${Lua2CppOutputDir}/shell.cpp
 
-		${CORONA_ROOT}/external/luasocket/src/auxiliar.c
-		${CORONA_ROOT}/external/luasocket/src/compat.c
-		${CORONA_ROOT}/external/luasocket/src/except.c
-		${CORONA_ROOT}/external/luasocket/src/io.c
-		${CORONA_ROOT}/external/luasocket/src/mime.c
-		${CORONA_ROOT}/external/luasocket/src/select.c
-		${CORONA_ROOT}/external/luasocket/src/timeout.c
-		${CORONA_ROOT}/external/luasocket/src/unix.c
-		${CORONA_ROOT}/external/luasocket/src/buffer.c
-		${CORONA_ROOT}/external/luasocket/src/inet.c
-		${CORONA_ROOT}/external/luasocket/src/luasocket.c
-		${CORONA_ROOT}/external/luasocket/src/options.c
-		${CORONA_ROOT}/external/luasocket/src/tcp.c
-		${CORONA_ROOT}/external/luasocket/src/udp.c
-		${CORONA_ROOT}/external/luasocket/src/usocket.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/auxiliar.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/compat.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/except.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/io.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/mime.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/select.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/timeout.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/unix.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/unixdgram.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/unixstream.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/buffer.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/inet.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/luasocket.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/options.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/tcp.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/udp.c
+		${CORONA_ROOT}/external/luasocket-3.1.0/src/usocket.c
 
 		${Lua2CppOutputDir}/ftp.cpp
 		${Lua2CppOutputDir}/headers.cpp
@@ -668,7 +670,7 @@ add_library( corona SHARED
 		${CORONA_ROOT}/external/lpeg/lpeg.c
 		${Lua2CppOutputDir}/re.cpp
 
-		${CORONA_ROOT}/external/luafilesystem/src/lfs.c
+		${CORONA_ROOT}/external/luafilesystem-1.9.0/src/lfs.c
 
 		${CORONA_ROOT}/external/sqlite3/sqlite3.c
 		${CORONA_ROOT}/external/lsqlite3-7/lsqlite3.c

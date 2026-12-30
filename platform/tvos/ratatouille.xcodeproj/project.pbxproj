@@ -614,6 +614,8 @@
 		C2F9118A1CDC4CE5004A5564 /* headers.lua in Sources */ = {isa = PBXBuildFile; fileRef = C2F911861CDC4CC1004A5564 /* headers.lua */; };
 		C2F9118B1CDC4CE5004A5564 /* mbox.lua in Sources */ = {isa = PBXBuildFile; fileRef = C2F911871CDC4CC1004A5564 /* mbox.lua */; };
 		C2F9118C1CDC4CE5004A5564 /* unix.c in Sources */ = {isa = PBXBuildFile; fileRef = A4AD31401BAB88B6006A0C97 /* unix.c */; };
+		A5100C0131000000000000D2 /* unixdgram.c in Sources */ = {isa = PBXBuildFile; fileRef = A5100C0131000000000000D1 /* unixdgram.c */; };
+		A5100C0131000000000000D4 /* unixstream.c in Sources */ = {isa = PBXBuildFile; fileRef = A5100C0131000000000000D3 /* unixstream.c */; };
 		C2F9118E1CDC4DBE004A5564 /* libluasocket.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A4AD31151BAB8852006A0C97 /* libluasocket.a */; };
 		DB843E932DD3C9180048741A /* Rtt_AppleKeyServices.mm in Sources */ = {isa = PBXBuildFile; fileRef = DB843E922DD3C9180048741A /* Rtt_AppleKeyServices.mm */; };
 		DB843E942DD3C9180048741A /* Rtt_AppleKeyServices.mm in Sources */ = {isa = PBXBuildFile; fileRef = DB843E922DD3C9180048741A /* Rtt_AppleKeyServices.mm */; };
@@ -2195,8 +2197,8 @@
 		A45520061BAA1B7300FB3BDF /* b2Rope.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = b2Rope.cpp; sourceTree = "<group>"; };
 		A45520071BAA1B7300FB3BDF /* b2Rope.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = b2Rope.h; sourceTree = "<group>"; };
 		A461DF021BE8A72500C9F31B /* libluafilesystem.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libluafilesystem.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		A461DF0C1BE8A74900C9F31B /* lfs.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = lfs.c; path = ../../external/luafilesystem/src/lfs.c; sourceTree = "<group>"; };
-		A461DF0D1BE8A74900C9F31B /* lfs.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = lfs.h; path = ../../external/luafilesystem/src/lfs.h; sourceTree = "<group>"; };
+		A461DF0C1BE8A74900C9F31B /* lfs.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = lfs.c; path = "../../external/luafilesystem-1.9.0/src/lfs.c"; sourceTree = "<group>"; };
+		A461DF0D1BE8A74900C9F31B /* lfs.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = lfs.h; path = "../../external/luafilesystem-1.9.0/src/lfs.h"; sourceTree = "<group>"; };
 		A465E1A31BCF02A200C8D51B /* Rtt_KeyName.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Rtt_KeyName.cpp; path = ../../librtt/Rtt_KeyName.cpp; sourceTree = "<group>"; };
 		A465E1A41BCF02A200C8D51B /* Rtt_KeyName.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_KeyName.h; path = ../../librtt/Rtt_KeyName.h; sourceTree = "<group>"; };
 		A46DA3B31BBA1A1D009C3CDF /* GameController.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = GameController.framework; path = System/Library/Frameworks/GameController.framework; sourceTree = SDKROOT; };
@@ -2344,44 +2346,45 @@
 		A4AD31011BAA38B0006A0C97 /* Rtt_TVOSPlatform.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Rtt_TVOSPlatform.h; sourceTree = "<group>"; };
 		A4AD31021BAA38B0006A0C97 /* Rtt_TVOSPlatform.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = Rtt_TVOSPlatform.mm; sourceTree = "<group>"; };
 		A4AD31151BAB8852006A0C97 /* libluasocket.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libluasocket.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		A4AD311F1BAB88B6006A0C97 /* auxiliar.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = auxiliar.c; path = ../../external/luasocket/src/auxiliar.c; sourceTree = "<group>"; };
-		A4AD31201BAB88B6006A0C97 /* auxiliar.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = auxiliar.h; path = ../../external/luasocket/src/auxiliar.h; sourceTree = "<group>"; };
-		A4AD31211BAB88B6006A0C97 /* buffer.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = buffer.c; path = ../../external/luasocket/src/buffer.c; sourceTree = "<group>"; };
-		A4AD31221BAB88B6006A0C97 /* buffer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = buffer.h; path = ../../external/luasocket/src/buffer.h; sourceTree = "<group>"; };
-		A4AD31231BAB88B6006A0C97 /* except.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = except.c; path = ../../external/luasocket/src/except.c; sourceTree = "<group>"; };
-		A4AD31241BAB88B6006A0C97 /* except.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = except.h; path = ../../external/luasocket/src/except.h; sourceTree = "<group>"; };
-		A4AD31251BAB88B6006A0C97 /* ftp.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = ftp.lua; path = ../../external/luasocket/src/ftp.lua; sourceTree = "<group>"; };
-		A4AD31261BAB88B6006A0C97 /* http.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = http.lua; path = ../../external/luasocket/src/http.lua; sourceTree = "<group>"; };
-		A4AD31271BAB88B6006A0C97 /* inet.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = inet.c; path = ../../external/luasocket/src/inet.c; sourceTree = "<group>"; };
-		A4AD31281BAB88B6006A0C97 /* inet.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = inet.h; path = ../../external/luasocket/src/inet.h; sourceTree = "<group>"; };
-		A4AD31291BAB88B6006A0C97 /* io.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = io.c; path = ../../external/luasocket/src/io.c; sourceTree = "<group>"; };
-		A4AD312A1BAB88B6006A0C97 /* io.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = io.h; path = ../../external/luasocket/src/io.h; sourceTree = "<group>"; };
-		A4AD312B1BAB88B6006A0C97 /* ltn12.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = ltn12.lua; path = ../../external/luasocket/src/ltn12.lua; sourceTree = "<group>"; };
-		A4AD312C1BAB88B6006A0C97 /* luasocket.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = luasocket.c; path = ../../external/luasocket/src/luasocket.c; sourceTree = "<group>"; };
-		A4AD312D1BAB88B6006A0C97 /* luasocket.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = luasocket.h; path = ../../external/luasocket/src/luasocket.h; sourceTree = "<group>"; };
-		A4AD312E1BAB88B6006A0C97 /* makefile */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.make; name = makefile; path = ../../external/luasocket/src/makefile; sourceTree = "<group>"; };
-		A4AD312F1BAB88B6006A0C97 /* mime.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = mime.c; path = ../../external/luasocket/src/mime.c; sourceTree = "<group>"; };
-		A4AD31301BAB88B6006A0C97 /* mime.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = mime.h; path = ../../external/luasocket/src/mime.h; sourceTree = "<group>"; };
-		A4AD31311BAB88B6006A0C97 /* mime.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = mime.lua; path = ../../external/luasocket/src/mime.lua; sourceTree = "<group>"; };
-		A4AD31321BAB88B6006A0C97 /* options.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = options.c; path = ../../external/luasocket/src/options.c; sourceTree = "<group>"; };
-		A4AD31331BAB88B6006A0C97 /* options.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = options.h; path = ../../external/luasocket/src/options.h; sourceTree = "<group>"; };
-		A4AD31341BAB88B6006A0C97 /* select.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = select.c; path = ../../external/luasocket/src/select.c; sourceTree = "<group>"; };
-		A4AD31351BAB88B6006A0C97 /* select.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = select.h; path = ../../external/luasocket/src/select.h; sourceTree = "<group>"; };
-		A4AD31361BAB88B6006A0C97 /* smtp.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = smtp.lua; path = ../../external/luasocket/src/smtp.lua; sourceTree = "<group>"; };
-		A4AD31371BAB88B6006A0C97 /* socket.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = socket.h; path = ../../external/luasocket/src/socket.h; sourceTree = "<group>"; };
-		A4AD31381BAB88B6006A0C97 /* socket.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = socket.lua; path = ../../external/luasocket/src/socket.lua; sourceTree = "<group>"; };
-		A4AD31391BAB88B6006A0C97 /* tcp.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = tcp.c; path = ../../external/luasocket/src/tcp.c; sourceTree = "<group>"; };
-		A4AD313A1BAB88B6006A0C97 /* tcp.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = tcp.h; path = ../../external/luasocket/src/tcp.h; sourceTree = "<group>"; };
-		A4AD313B1BAB88B6006A0C97 /* timeout.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = timeout.c; path = ../../external/luasocket/src/timeout.c; sourceTree = "<group>"; };
-		A4AD313C1BAB88B6006A0C97 /* timeout.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = timeout.h; path = ../../external/luasocket/src/timeout.h; sourceTree = "<group>"; };
-		A4AD313D1BAB88B6006A0C97 /* tp.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = tp.lua; path = ../../external/luasocket/src/tp.lua; sourceTree = "<group>"; };
-		A4AD313E1BAB88B6006A0C97 /* udp.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = udp.c; path = ../../external/luasocket/src/udp.c; sourceTree = "<group>"; };
-		A4AD313F1BAB88B6006A0C97 /* udp.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = udp.h; path = ../../external/luasocket/src/udp.h; sourceTree = "<group>"; };
-		A4AD31401BAB88B6006A0C97 /* unix.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = unix.c; path = ../../external/luasocket/src/unix.c; sourceTree = "<group>"; };
-		A4AD31411BAB88B6006A0C97 /* unix.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = unix.h; path = ../../external/luasocket/src/unix.h; sourceTree = "<group>"; };
-		A4AD31421BAB88B6006A0C97 /* url.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = url.lua; path = ../../external/luasocket/src/url.lua; sourceTree = "<group>"; };
-		A4AD31431BAB88B6006A0C97 /* usocket.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = usocket.c; path = ../../external/luasocket/src/usocket.c; sourceTree = "<group>"; };
-		A4AD31441BAB88B6006A0C97 /* usocket.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = usocket.h; path = ../../external/luasocket/src/usocket.h; sourceTree = "<group>"; };
+		A4AD311F1BAB88B6006A0C97 /* auxiliar.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = auxiliar.c; path = "../../external/luasocket-3.1.0/src/auxiliar.c"; sourceTree = "<group>"; };
+		A4AD31201BAB88B6006A0C97 /* auxiliar.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = auxiliar.h; path = "../../external/luasocket-3.1.0/src/auxiliar.h"; sourceTree = "<group>"; };
+		A4AD31211BAB88B6006A0C97 /* buffer.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = buffer.c; path = "../../external/luasocket-3.1.0/src/buffer.c"; sourceTree = "<group>"; };
+		A4AD31221BAB88B6006A0C97 /* buffer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = buffer.h; path = "../../external/luasocket-3.1.0/src/buffer.h"; sourceTree = "<group>"; };
+		A4AD31231BAB88B6006A0C97 /* except.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = except.c; path = "../../external/luasocket-3.1.0/src/except.c"; sourceTree = "<group>"; };
+		A4AD31241BAB88B6006A0C97 /* except.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = except.h; path = "../../external/luasocket-3.1.0/src/except.h"; sourceTree = "<group>"; };
+		A4AD31251BAB88B6006A0C97 /* ftp.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = ftp.lua; path = "../../external/luasocket-3.1.0/src/ftp.lua"; sourceTree = "<group>"; };
+		A4AD31261BAB88B6006A0C97 /* http.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = http.lua; path = "../../external/luasocket-3.1.0/src/http.lua"; sourceTree = "<group>"; };
+		A4AD31271BAB88B6006A0C97 /* inet.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = inet.c; path = "../../external/luasocket-3.1.0/src/inet.c"; sourceTree = "<group>"; };
+		A4AD31281BAB88B6006A0C97 /* inet.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = inet.h; path = "../../external/luasocket-3.1.0/src/inet.h"; sourceTree = "<group>"; };
+		A4AD31291BAB88B6006A0C97 /* io.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = io.c; path = "../../external/luasocket-3.1.0/src/io.c"; sourceTree = "<group>"; };
+		A4AD312A1BAB88B6006A0C97 /* io.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = io.h; path = "../../external/luasocket-3.1.0/src/io.h"; sourceTree = "<group>"; };
+		A4AD312B1BAB88B6006A0C97 /* ltn12.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = ltn12.lua; path = "../../external/luasocket-3.1.0/src/ltn12.lua"; sourceTree = "<group>"; };
+		A4AD312C1BAB88B6006A0C97 /* luasocket.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = luasocket.c; path = "../../external/luasocket-3.1.0/src/luasocket.c"; sourceTree = "<group>"; };
+		A4AD312D1BAB88B6006A0C97 /* luasocket.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = luasocket.h; path = "../../external/luasocket-3.1.0/src/luasocket.h"; sourceTree = "<group>"; };
+		A4AD312F1BAB88B6006A0C97 /* mime.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = mime.c; path = "../../external/luasocket-3.1.0/src/mime.c"; sourceTree = "<group>"; };
+		A4AD31301BAB88B6006A0C97 /* mime.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = mime.h; path = "../../external/luasocket-3.1.0/src/mime.h"; sourceTree = "<group>"; };
+		A4AD31311BAB88B6006A0C97 /* mime.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = mime.lua; path = "../../external/luasocket-3.1.0/src/mime.lua"; sourceTree = "<group>"; };
+		A4AD31321BAB88B6006A0C97 /* options.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = options.c; path = "../../external/luasocket-3.1.0/src/options.c"; sourceTree = "<group>"; };
+		A4AD31331BAB88B6006A0C97 /* options.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = options.h; path = "../../external/luasocket-3.1.0/src/options.h"; sourceTree = "<group>"; };
+		A4AD31341BAB88B6006A0C97 /* select.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = select.c; path = "../../external/luasocket-3.1.0/src/select.c"; sourceTree = "<group>"; };
+		A4AD31351BAB88B6006A0C97 /* select.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = select.h; path = "../../external/luasocket-3.1.0/src/select.h"; sourceTree = "<group>"; };
+		A4AD31361BAB88B6006A0C97 /* smtp.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = smtp.lua; path = "../../external/luasocket-3.1.0/src/smtp.lua"; sourceTree = "<group>"; };
+		A4AD31371BAB88B6006A0C97 /* socket.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = socket.h; path = "../../external/luasocket-3.1.0/src/socket.h"; sourceTree = "<group>"; };
+		A4AD31381BAB88B6006A0C97 /* socket.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = socket.lua; path = "../../external/luasocket-3.1.0/src/socket.lua"; sourceTree = "<group>"; };
+		A4AD31391BAB88B6006A0C97 /* tcp.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = tcp.c; path = "../../external/luasocket-3.1.0/src/tcp.c"; sourceTree = "<group>"; };
+		A4AD313A1BAB88B6006A0C97 /* tcp.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = tcp.h; path = "../../external/luasocket-3.1.0/src/tcp.h"; sourceTree = "<group>"; };
+		A4AD313B1BAB88B6006A0C97 /* timeout.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = timeout.c; path = "../../external/luasocket-3.1.0/src/timeout.c"; sourceTree = "<group>"; };
+		A4AD313C1BAB88B6006A0C97 /* timeout.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = timeout.h; path = "../../external/luasocket-3.1.0/src/timeout.h"; sourceTree = "<group>"; };
+		A4AD313D1BAB88B6006A0C97 /* tp.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = tp.lua; path = "../../external/luasocket-3.1.0/src/tp.lua"; sourceTree = "<group>"; };
+		A4AD313E1BAB88B6006A0C97 /* udp.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = udp.c; path = "../../external/luasocket-3.1.0/src/udp.c"; sourceTree = "<group>"; };
+		A4AD313F1BAB88B6006A0C97 /* udp.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = udp.h; path = "../../external/luasocket-3.1.0/src/udp.h"; sourceTree = "<group>"; };
+		A4AD31401BAB88B6006A0C97 /* unix.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = unix.c; path = "../../external/luasocket-3.1.0/src/unix.c"; sourceTree = "<group>"; };
+		A5100C0131000000000000D1 /* unixdgram.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = unixdgram.c; path = "../../external/luasocket-3.1.0/src/unixdgram.c"; sourceTree = "<group>"; };
+		A5100C0131000000000000D3 /* unixstream.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = unixstream.c; path = "../../external/luasocket-3.1.0/src/unixstream.c"; sourceTree = "<group>"; };
+		A4AD31411BAB88B6006A0C97 /* unix.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = unix.h; path = "../../external/luasocket-3.1.0/src/unix.h"; sourceTree = "<group>"; };
+		A4AD31421BAB88B6006A0C97 /* url.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = url.lua; path = "../../external/luasocket-3.1.0/src/url.lua"; sourceTree = "<group>"; };
+		A4AD31431BAB88B6006A0C97 /* usocket.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = usocket.c; path = "../../external/luasocket-3.1.0/src/usocket.c"; sourceTree = "<group>"; };
+		A4AD31441BAB88B6006A0C97 /* usocket.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = usocket.h; path = "../../external/luasocket-3.1.0/src/usocket.h"; sourceTree = "<group>"; };
 		A4AD31581BAB8C64006A0C97 /* CoronaLuaLibrary.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = CoronaLuaLibrary.cpp; path = ../../plugins/shared/CoronaLuaLibrary.cpp; sourceTree = "<group>"; };
 		A4AD31591BAB8C64006A0C97 /* CoronaLuaLibrary.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CoronaLuaLibrary.h; path = ../../plugins/shared/CoronaLuaLibrary.h; sourceTree = "<group>"; };
 		A4AD315A1BAB8C64006A0C97 /* CoronaLuaLibraryMetadata.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = CoronaLuaLibraryMetadata.cpp; path = ../../plugins/shared/CoronaLuaLibraryMetadata.cpp; sourceTree = "<group>"; };
@@ -2593,10 +2596,10 @@
 		C2756C291C5722A500BE3194 /* NSString+Extensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = "NSString+Extensions.m"; path = "../apple/NSString+Extensions.m"; sourceTree = "<group>"; };
 		C29CAC221E20832800CD05FC /* CoronaBeacon.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CoronaBeacon.mm; path = ../../iphone/CoronaBeacon.mm; sourceTree = "<group>"; };
 		C29CAC231E20832800CD05FC /* CoronaBeacon.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CoronaBeacon.h; path = ../../iphone/CoronaBeacon.h; sourceTree = "<group>"; };
-		C2F9117A1CDC4C31004A5564 /* compat.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = compat.c; path = ../../external/luasocket/src/compat.c; sourceTree = "<group>"; };
-		C2F9117B1CDC4C31004A5564 /* compat.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = compat.h; path = ../../external/luasocket/src/compat.h; sourceTree = "<group>"; };
-		C2F911861CDC4CC1004A5564 /* headers.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = headers.lua; path = ../../external/luasocket/src/headers.lua; sourceTree = "<group>"; };
-		C2F911871CDC4CC1004A5564 /* mbox.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = mbox.lua; path = ../../external/luasocket/src/mbox.lua; sourceTree = "<group>"; };
+		C2F9117A1CDC4C31004A5564 /* compat.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = compat.c; path = "../../external/luasocket-3.1.0/src/compat.c"; sourceTree = "<group>"; };
+		C2F9117B1CDC4C31004A5564 /* compat.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = compat.h; path = "../../external/luasocket-3.1.0/src/compat.h"; sourceTree = "<group>"; };
+		C2F911861CDC4CC1004A5564 /* headers.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = headers.lua; path = "../../external/luasocket-3.1.0/src/headers.lua"; sourceTree = "<group>"; };
+		C2F911871CDC4CC1004A5564 /* mbox.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = mbox.lua; path = "../../external/luasocket-3.1.0/src/mbox.lua"; sourceTree = "<group>"; };
 		DB843E912DD3C9180048741A /* Rtt_AppleKeyServices.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = Rtt_AppleKeyServices.h; path = ../apple/Rtt_AppleKeyServices.h; sourceTree = SOURCE_ROOT; };
 		DB843E922DD3C9180048741A /* Rtt_AppleKeyServices.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = Rtt_AppleKeyServices.mm; path = ../apple/Rtt_AppleKeyServices.mm; sourceTree = SOURCE_ROOT; };
 		F50CA3C31C81114800746C98 /* Rtt_TextureResourceExternal.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Rtt_TextureResourceExternal.cpp; path = ../../librtt/Display/Rtt_TextureResourceExternal.cpp; sourceTree = "<group>"; };
@@ -3938,7 +3941,6 @@
 				A4AD312B1BAB88B6006A0C97 /* ltn12.lua */,
 				A4AD312C1BAB88B6006A0C97 /* luasocket.c */,
 				A4AD312D1BAB88B6006A0C97 /* luasocket.h */,
-				A4AD312E1BAB88B6006A0C97 /* makefile */,
 				A4AD312F1BAB88B6006A0C97 /* mime.c */,
 				A4AD31301BAB88B6006A0C97 /* mime.h */,
 				A4AD31311BAB88B6006A0C97 /* mime.lua */,
@@ -3957,6 +3959,8 @@
 				A4AD313E1BAB88B6006A0C97 /* udp.c */,
 				A4AD313F1BAB88B6006A0C97 /* udp.h */,
 				A4AD31401BAB88B6006A0C97 /* unix.c */,
+				A5100C0131000000000000D1 /* unixdgram.c */,
+				A5100C0131000000000000D3 /* unixstream.c */,
 				A4AD31411BAB88B6006A0C97 /* unix.h */,
 				A4AD31421BAB88B6006A0C97 /* url.lua */,
 				A4AD31431BAB88B6006A0C97 /* usocket.c */,
@@ -6154,6 +6158,8 @@
 				C2F9118A1CDC4CE5004A5564 /* headers.lua in Sources */,
 				C2F9118B1CDC4CE5004A5564 /* mbox.lua in Sources */,
 				C2F9118C1CDC4CE5004A5564 /* unix.c in Sources */,
+				A5100C0131000000000000D2 /* unixdgram.c in Sources */,
+				A5100C0131000000000000D4 /* unixstream.c in Sources */,
 				C2F9117E1CDC4C5E004A5564 /* ftp.lua in Sources */,
 				C2F9117F1CDC4C5E004A5564 /* http.lua in Sources */,
 				C2F911801CDC4C5E004A5564 /* ltn12.lua in Sources */,

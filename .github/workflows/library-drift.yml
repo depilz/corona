@@ -1,0 +1,49 @@
+name: Library drift
+
+# Fails when the external/luasocket or external/luafilesystem pin differs from the commit that
+# external/luasocket-3.1.0 and external/luafilesystem-1.9.0 were last reviewed against.
+
+on:
+  pull_request:
+    paths:
+      - "external/luasocket"
+      - "external/luafilesystem"
+      - "external/luasocket-3.1.0/**"
+      - "external/luafilesystem-1.9.0/**"
+      - ".gitmodules"
+      - ".github/workflows/library-drift.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  library:
+    name: LuaSocket and LuaFileSystem drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Compare the pins with the reviewed commits
+        run: |
+          check() {
+            submodule=$1
+            reviewed=$2
+            folder=$3
+            if ! pinned=$(git rev-parse --verify --quiet "HEAD:$submodule"); then
+              echo "::error::$submodule is not in the tree, so $folder cannot be compared with it."
+              return 1
+            fi
+            if [ "$pinned" != "$reviewed" ]; then
+              echo "::error::$submodule is pinned at $pinned, but $folder was reviewed against $reviewed. Carry the change over to $folder, then update the reviewed commit in .github/workflows/library-drift.yml."
+              return 1
+            fi
+            echo "$submodule matches the reviewed commit $reviewed."
+          }
+          status=0
+          # The commits external/luasocket-3.1.0 and external/luafilesystem-1.9.0 were reviewed against.
+          check external/luasocket c7566c83d0ef097283d37334d71f6b58b764750f external/luasocket-3.1.0 || status=1
+          check external/luafilesystem e7661591ca3a355f763ddd842da1ffa3d810f27c external/luafilesystem-1.9.0 || status=1
+          exit $status
