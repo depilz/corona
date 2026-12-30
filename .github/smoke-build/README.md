@@ -78,9 +78,11 @@ What each part checks:
   `android.builtInKotlin=false`, they resolve to desktop); when it does not, the message is `smoke corona.gradle:
   variant <name>'s runtime classpath asks for org.jetbrains.kotlin.platform.type = <value>, not androidJvm`;
 - `dexOptions`: the build ignores it, but the block is accepted and `javaMaxHeapSize` keeps its value;
-- `jcenter()`, inside `repositories {}`, adds Maven Central;
+- `jcenter()`, inside `repositories {}`, adds Maven Central; with a block, the block runs; and
+  `rootProject.allprojects` may call it too;
 - `exec {}` runs `java -version` with the build's own Java while configuring and in the `preBuild` task, and captures
-  what it prints; `javaexec {}` does the same with Groovy's command line, from the jar Gradle runs Groovy from;
+  what it prints; `javaexec {}` does the same with Groovy's command line, from the jar Gradle runs Groovy from, named
+  with `main`, the older name of `mainClass`;
 - `mergeAssetsProvider`: an action added through it runs after the template copied the plugins' `.corona-plugins` files
   into the merged assets, and can change them. The project has no plugins, so the guard plants one such file,
   `smoke-guard.txt`, which the packages then carry.

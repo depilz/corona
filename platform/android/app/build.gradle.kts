@@ -228,18 +228,44 @@ extra["excludeMap"] = excludePluginMap
 
 // Gradle 9 removed jcenter(), exec {} and javaexec {} from build scripts. Groovy corona.gradle files still call them,
 // so closures under the same names, in the extra properties where Groovy looks for methods it cannot find, keep them
-// working: jcenter() adds Maven Central, and exec and javaexec run through ExecOperations and return its result.
-val fragmentRepositories = repositories
-(fragmentRepositories as ExtensionAware).extra["jcenter"] =
-        KotlinClosure0<MavenArtifactRepository>({ fragmentRepositories.mavenCentral() })
-extra["exec"] = KotlinClosure1<groovy.lang.Closure<*>, ExecResult>({
-    val body = this
-    execOps.exec { project.configure(this, body) }
-})
-extra["javaexec"] = KotlinClosure1<groovy.lang.Closure<*>, ExecResult>({
-    val body = this
-    execOps.javaexec { project.configure(this, body) }
-})
+// working in every project of the build: jcenter() adds Maven Central, and exec and javaexec run through ExecOperations
+// and return its result. As before, each takes a closure or an Action.
+fun Project.configureWith(target: Any, body: Any) {
+    if (body is groovy.lang.Closure<*>) {
+        configure(target, body)
+    } else {
+        @Suppress("UNCHECKED_CAST")
+        (body as Action<Any>).execute(target)
+    }
+}
+
+class MavenCentralClosure(private val target: Project, private val repositories: RepositoryHandler)
+    : groovy.lang.Closure<MavenArtifactRepository>(repositories) {
+    fun doCall(): MavenArtifactRepository = repositories.mavenCentral()
+    fun doCall(body: Any): MavenArtifactRepository = repositories.mavenCentral { target.configureWith(this, body) }
+}
+
+// Gradle 9 also removed "main" from JavaExecSpec, the older name of mainClass that most javaexec blocks use.
+abstract class JavaExecSpecWithMain @Inject constructor(private val spec: JavaExecSpec) : JavaExecSpec by spec {
+    fun setMain(main: String?): JavaExecSpec {
+        spec.mainClass.set(main)
+        return this
+    }
+}
+
+rootProject.allprojects {
+    val target = this
+    val targetExecOps = objects.newInstance<InjectedServices>().execOps
+    (repositories as ExtensionAware).extra["jcenter"] = MavenCentralClosure(target, repositories)
+    extra["exec"] = KotlinClosure1<Any, ExecResult>({
+        val body = this
+        targetExecOps.exec { target.configureWith(this, body) }
+    })
+    extra["javaexec"] = KotlinClosure1<Any, ExecResult>({
+        val body = this
+        targetExecOps.javaexec { target.configureWith(objects.newInstance<JavaExecSpecWithMain>(this), body) }
+    })
+}
 
 if (configureCoronaPlugins == "YES") {
     downloadAndProcessCoronaPlugins()

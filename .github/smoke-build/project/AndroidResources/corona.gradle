@@ -51,9 +51,15 @@ repositories { addedRepository = jcenter() }
 if (!(addedRepository in repositories) || !addedRepository.name.startsWith("MavenRepo")) {
     guardFailed("jcenter()", "it added ${addedRepository?.name}, not Maven Central")
 }
+// With a block, and in every project of the build, as a fragment may call it.
+def blockRan = false
+repositories { jcenter { blockRan = true } }
+if (!blockRan) guardFailed("jcenter {}", "its block did not run")
+rootProject.allprojects { repositories { jcenter() } }
 
 // exec {} and javaexec {}: run the build's own Java while configuring and in a task, and must capture what it prints.
-// javaexec runs Groovy's command line from the jar Gradle itself runs Groovy from.
+// javaexec runs Groovy's command line from the jar Gradle itself runs Groovy from, named with "main", the older name of
+// mainClass.
 def javaName = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java"
 def javaBin = new File(System.getProperty("java.home"), "bin/$javaName").path
 def groovyJar = new File(GroovySystem.protectionDomain.codeSource.location.toURI())
@@ -64,7 +70,7 @@ def checkExec = { String when ->
     output = new ByteArrayOutputStream()
     javaexec {
         classpath groovyJar
-        mainClass = "groovy.ui.GroovyMain"
+        main = "groovy.ui.GroovyMain"
         args "-e", "print 'javaexec ran'"
         standardOutput = output
     }
