@@ -1,16 +1,20 @@
--- Prints "NETCASE <name> <fields>" per case, then "NETDONE <n>", for run.sh; never print values that change per run.
+-- Prints "NETCASE <name> <fields>" per case, then "NETDONE <n>", for run.sh and run-mac.sh; never print values that change per run.
 
 local launchArgs = ...
-local extras = launchArgs and launchArgs.androidIntent and launchArgs.androidIntent.extras or {}
+-- run-mac.sh writes options.lua: its server's addresses and how to exit; run.sh passes intent extras instead.
+local hasOptions, options = pcall(require, "options")
+if not hasOptions then options = {} end
+local extras = launchArgs and launchArgs.androidIntent and launchArgs.androidIntent.extras or options
 local lfs = require("lfs")
 
-local MAIN = "https://localhost"            -- main origin, port 443
-local OTHER = "https://127.0.0.1"           -- another origin on the same server
-local H1 = "https://localhost:9446"         -- speaks HTTP/1.1 only
-local UNTRUSTED = "https://localhost:9444"  -- certificate from an unknown authority
-local PINNED = "https://10.0.2.2:19445"     -- pinned to a key the server does not have
-local HOLD = "https://localhost:9447"       -- accepts and never answers the handshake
-local CLEAR = "http://127.0.0.1:9080"
+local MAIN = options.main or "https://localhost"                  -- main origin, port 443
+local OTHER = options.other or "https://127.0.0.1"                -- another origin on the same server
+local H1 = options.h1 or "https://localhost:9446"                 -- speaks HTTP/1.1 only
+local UNTRUSTED = options.untrusted or "https://localhost:9444"   -- certificate from an unknown authority
+local PINNED = options.pinned or "https://10.0.2.2:19445"         -- pinned to a key the server does not have
+local HOLD = options.hold or "https://localhost:9447"             -- accepts and never answers the handshake
+local CLEAR = options.clear or "http://127.0.0.1:9080"
+local UNHEARD = options.unheard                                   -- per origin, a port that resets a connection idle for 700 ms
 local REFUSED = "http://127.0.0.1:9"
 local TMP = system.TemporaryDirectory
 
@@ -84,9 +88,11 @@ local function writeFile(name, s)
 	local f = io.open(system.pathForFile(name, TMP), "wb"); f:write(s); f:close()
 end
 
+local function isTemp(f) return f:match("%.tmp$") or f:match("^download%-%x+%-") end
+
 local function tempFiles()
 	local n = 0
-	for f in lfs.dir(system.pathForFile("", TMP)) do if f:match("%.tmp$") then n = n + 1 end end
+	for f in lfs.dir(system.pathForFile("", TMP)) do if isTemp(f) then n = n + 1 end end
 	return n
 end
 
@@ -97,7 +103,7 @@ end
 
 -- Runner ------------------------------------------------------------------------------------------------
 
-local cases, current = {}, nil
+local cases, current, exitRunning = {}, nil, nil
 local function case(name, fn, limit) cases[#cases + 1] = { name = name, fn = fn, limit = limit or 30000 } end
 
 local function after(ms, fn) timer.performWithDelay(ms, fn) end
@@ -120,7 +126,8 @@ local function runFrom(i)
 	local c = cases[i]
 	if not c then
 		out("NETDONE", #cases)
-		if extras.exit == "1" then after(500, native.requestExit) end
+		if extras.exit == "1" then after(500, native.requestExit)
+		elseif extras.exit == "running" then after(500, exitRunning) end
 		return
 	end
 	current = c
@@ -684,6 +691,165 @@ case("t14.unheard-close-post", function(ctx)
 		end)
 	end)
 end)
+
+-- T16: cancels inside events, file names, headers, a status listener and lost connections ------------------------
+
+-- Without the paths and texts that change per run.
+local function failure(e)
+	return "st=" .. tostring(e.status) .. " err=" .. tostring(e.isError) .. " rt=" .. tostring(e.responseType) .. " resp=" .. type(e.response)
+end
+
+case("t16.cancel-upload-began", function(ctx)
+	local events, answer = {}, nil
+	network.upload(ctx.url("slowread"), "POST", function(e)
+		events[#events + 1] = e
+		if e.phase == "began" and answer == nil then answer = network.cancel(e.requestId) end
+	end, { progress = true }, "up.bin", TMP, "application/octet-stream")
+	after(2500, function() ctx.done("cancel=" .. tostring(answer) .. " ph=" .. phases(events)) end)
+end)
+
+case("t16.cancel-download-progress", function(ctx)
+	local file, events, answer = "t16.cancel.bin", {}, nil
+	writeFile(file, "old")
+	network.download(ctx.url("drip", "n=30&ms=200"), "GET", function(e)
+		events[#events + 1] = e
+		if e.phase == "progress" and answer == nil then answer = network.cancel(e.requestId) end
+	end, { progress = true }, file, TMP)
+	after(3000, function() ctx.done("cancel=" .. tostring(answer) .. " ph=" .. phases(events) .. " " .. fileState(file)) end)
+end)
+
+case("t16.cancel-300-downloads", function(ctx)
+	local ids, events, answers = {}, 0, 0
+	for i = 1, 300 do
+		ids[i] = network.download(ctx.url("drip", "n=30&ms=200"), "GET", function() events = events + 1 end, "t16.many-" .. i .. ".bin", TMP)
+	end
+	after(1000, function()
+		for _, id in ipairs(ids) do if network.cancel(id) then answers = answers + 1 end end
+		local before = events
+		after(2000, function() ctx.done("cancel=" .. answers .. " after=" .. (events - before) .. " " .. fileState("t16.many-1.bin")) end)
+	end)
+end, 60000)
+
+local function failedDownload(name, file)
+	case(name, function(ctx)
+		network.download(ctx.url("bin"), "GET", function(e)
+			if e.phase == "ended" then after(300, function() ctx.done(failure(e) .. " tmp=" .. tempFiles()) end) end
+		end, file, TMP)
+	end)
+end
+
+failedDownload("t16.missing-folder", "missing/t16.bin")
+
+-- The temporary file is removed while the answer comes, so moving it to the target fails.
+case("t16.failed-move", function(ctx)
+	network.download(ctx.url("drip", "n=5&ms=200"), "GET", function(e)
+		if e.phase == "ended" then after(300, function() ctx.done(failure(e) .. " tmp=" .. tempFiles()) end) end
+	end, "t16.move.bin", TMP)
+	after(500, function()
+		for f in lfs.dir(system.pathForFile("", TMP)) do
+			if isTemp(f) then os.remove(system.pathForFile(f, TMP)) end
+		end
+	end)
+end)
+
+case("t16.answer-file-no-base", function(ctx)
+	local file = "t16.no-base.bin"
+	local path = system.pathForFile(file, system.DocumentsDirectory)
+	os.remove(path)
+	network.request(ctx.url("bin"), "GET", function(e)
+		if e.phase ~= "ended" then return end
+		local f = io.open(path, "rb")
+		local size = f and #f:read("*a")
+		if f then f:close() end
+		ctx.done(failure(e) .. " documents=" .. tostring(size))
+	end, { response = { filename = file } })
+end)
+
+case("t16.upload-bundled", function(ctx)
+	local list = {}
+	network.upload(ctx.url("echo"), "POST", function(e)
+		list[#list + 1] = e
+		if e.phase == "ended" then ctx.hops(function(h) ctx.done(event(e) .. " ph=" .. phases(list) .. " hops=" .. literal(h)) end) end
+	end, "build.settings", "text/plain")
+end)
+
+case("t16.body-file-url", function(ctx)
+	local path = system.pathForFile("up.bin", TMP):gsub("[^%w%-%._~/]", function(c) return ("%%%02X"):format(c:byte()) end)
+	one(ctx, ctx.url("echo"), "POST", { headers = { ["Content-Type"] = "application/octet-stream" }, body = { filename = "file://" .. path } })
+end)
+
+simple("t16.number-keys", "echo", "POST", { headers = { "first", ["X-App"] = "1", [3] = "third" }, body = "abc" })
+redirect("t16.no-params-redirect", 302, same, "GET")
+simple("t16.empty-200", "empty", "GET", nil, "s=200")
+download("t16.download-empty-200", "empty", "s=200")
+
+case("t16.status-from-coroutine", function(ctx)
+	local first
+	coroutine.resume(coroutine.create(function()
+		network.setStatusListener("127.0.0.1", function(e) first = first or e end)
+	end))
+	collectgarbage("collect")
+	after(3000, function()
+		network.setStatusListener("127.0.0.1", nil)
+		ctx.done("fired=" .. tostring(first ~= nil) .. (first and (" address=" .. tostring(first.address) .. " reachable=" .. tostring(first.isReachable)) or ""))
+	end)
+end)
+
+-- After a first request on the same connection, a body must reach the server once or not at all; sent= counts the copies.
+local function lost(name, route, base, first, wait, method, body)
+	local params = { progress = "upload", headers = body.headers, body = body.body }
+	case(name, function(ctx)
+		network.request(base .. "/c/" .. ctx.name .. ".first/" .. first, "GET", function()
+			after(wait, function()
+				local list, top = {}, 0
+				network.request(ctx.url(route, nil, base), method, function(e)
+					list[#list + 1] = e
+					top = math.max(top, e.bytesTransferred or 0)
+					if e.phase ~= "ended" then return end
+					after(300, function()
+						ctx.hops(function(h)
+							local _, sent = h:gsub("/" .. route .. " v", "")
+							ctx.done("sent=" .. sent .. " top=" .. top .. " " .. event(e) .. " ph=" .. phases(list) .. " hops=" .. literal(h))
+						end)
+					end)
+				end, params)
+			end)
+		end)
+	end)
+end
+
+local ORIGINS = { { "h2", MAIN }, { "h1", H1 }, { "http", CLEAR } }
+local BODIES = { { "text", { body = "abc" } },
+	{ "file", { headers = { ["Content-Type"] = "application/octet-stream" }, body = { filename = "up.bin", baseDirectory = TMP } } } }
+-- Name, route, first action, wait; the unheard close needs a resetting port per origin.
+local LOSSES = { { "lose-once", "loseonce", "text", 0 }, { "lose-midway", "losemid", "text", 0 },
+	{ "idle-closed", "echo", "idleclose", 2000 }, { "unheard-close", "echo", "text", 1500, UNHEARD or {} } }
+
+for _, o in ipairs(ORIGINS) do
+	for _, l in ipairs(LOSSES) do
+		local base = l[5] and l[5][o[1]] or not l[5] and o[2]
+		for _, method in ipairs({ "POST", "PUT" }) do
+			for _, b in ipairs(BODIES) do
+				if base then lost("t16." .. l[1] .. "-" .. method:lower() .. "-" .. b[1] .. "." .. o[1], l[2], base, l[3], l[4], method, b[2]) end
+			end
+		end
+	end
+end
+
+-- An HTTP/2 server refuses the first copy as not processed: one answer, and progress never above the body.
+for _, method in ipairs({ "POST", "PUT" }) do
+	for _, b in ipairs(BODIES) do lost("t16.refused-once-" .. method:lower() .. "-" .. b[1] .. ".h2", "refuseonce", MAIN, "text", 0, method, b[2]) end
+end
+
+-- The app exits with a download and 20 requests running; run-mac.sh then looks for the download's temporary file.
+function exitRunning()
+	network.download(MAIN .. "/c/t16.exit-running/drip?n=30&ms=200", "GET", function() end, "t16.exit.bin", TMP)
+	for _ = 1, 20 do network.request(MAIN .. "/c/t16.exit-running/delay?ms=5000", "GET", function() end) end
+	after(1500, function()
+		out("NETSYNC t16.exit-running", tempFiles(), system.pathForFile("", TMP))
+		os.exit(0)
+	end)
+end
 
 -- T15: cancel after system.getInfo in a coroutine; the last case, because what the coroutine changes stays for the process
 

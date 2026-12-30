@@ -1,11 +1,14 @@
-// Local server for run.sh, Node built-ins only: node server.js <certs dir>; every listener binds 127.0.0.1.
+// Local server for run.sh and run-mac.sh, Node built-ins only: node server.js <certs dir>; every listener binds 127.0.0.1.
 'use strict';
 const http = require('http'), https = require('https'), http2 = require('http2'), net = require('net');
 const fs = require('fs'), zlib = require('zlib');
 
 const certs = process.argv[2];
 const tls = (name) => ({ key: fs.readFileSync(`${certs}/${name}.key`), cert: fs.readFileSync(`${certs}/${name}.crt`) });
+// NET_TEST_PORT_OFFSET, when set, is added to every port.
+const OFFSET = Number(process.env.NET_TEST_PORT_OFFSET || 0);
 const PORTS = { main: 19443, pinned: 19445, h1: 19446, untrusted: 19444, hold: 19447, clear: 19080 };
+for (const k in PORTS) PORTS[k] += OFFSET;
 
 // What each request of a case carried, per hop, for the app to read back from /hops.
 const hops = new Map();
@@ -123,10 +126,26 @@ const ACTIONS = {
     const isFirst = hops.get(req.url.split('/')[2]).length === 1;
     req.resume(); req.on('end', () => setTimeout(() => (isFirst ? endEarly(req, res, 'drop') : ACTIONS.text(req, res)), 50));
   },
+  // Loses the first copy after its first body bytes; a second copy is answered.
+  losemid: (req, res) => {
+    const isFirst = hops.get(req.url.split('/')[2]).length === 1;
+    if (isFirst) return req.once('data', () => endEarly(req, res, 'drop'));
+    req.resume(); req.on('end', () => ACTIONS.text(req, res));
+  },
+  // HTTP/2: refuses the first copy as not processed; a second copy is answered.
+  refuseonce: (req, res) => {
+    const isFirst = hops.get(req.url.split('/')[2]).length === 1;
+    if (isFirst && isH2(req)) return req.stream.close(http2.constants.NGHTTP2_REFUSED_STREAM);
+    req.resume(); req.on('end', () => ACTIONS.text(req, res));
+  },
   // Answers, then closes the connection once it is idle.
   closeidle: (req, res) => {
     const { session } = isH2(req) ? req.stream : {};
     ACTIONS.text(req, res); if (session) setTimeout(() => session.destroy(), 300);
+  },
+  // The same, over HTTP/1.1 too.
+  idleclose: (req, res) => {
+    ACTIONS.closeidle(req, res); if (!isH2(req)) setTimeout(() => req.socket.end(), 300);
   },
   short: (req, res, q) => shortBody(req, res, q, false),
   shortgz: (req, res, q) => shortBody(req, res, q, true),
@@ -208,4 +227,17 @@ listen(net.createServer((c) => {
   c.on('close', () => { e.closed = Date.now() - e.t0; }); c.on('error', () => {});
   setTimeout(() => c.destroy(), 60000);
 }), PORTS.hold);
+// 100 ports above main, h1 and clear: after 700 ms idle, a connection's next bytes get a reset, as if closed unheard.
+for (const name of ['main', 'h1', 'clear']) {
+  listen(net.createServer((c) => {
+    const u = net.connect(PORTS[name], '127.0.0.1');
+    let last = Date.now();
+    u.on('data', (d) => { last = Date.now(); c.write(d); });
+    c.on('data', (d) => {
+      if (Date.now() - last > 700) { c.resetAndDestroy(); u.destroy(); return; }
+      last = Date.now(); u.write(d);
+    });
+    for (const [x, y] of [[c, u], [u, c]]) { x.on('error', () => {}); x.on('close', () => y.destroy()); }
+  }), PORTS[name] + 100);
+}
 console.log('ready');
