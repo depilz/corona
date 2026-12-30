@@ -11,10 +11,10 @@
 
 #import <Network/Network.h>
 
-#include <arpa/inet.h>
 #include <dns_sd.h>
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <netdb.h>
 #include <stddef.h>
 
 // ----------------------------------------------------------------------------
@@ -52,25 +52,22 @@ static void performOnMainThread( dispatch_block_t block )
 	CFRunLoopWakeUp( mainRunLoop );
 }
 
+// The address written in numbers, with the interface of a link-local one ("fe80::1%en0"); nil for a name.
 static NSData* numericAddress( const char *name )
 {
-	struct sockaddr_in6 addressIPv6 = {};
-	addressIPv6.sin6_len = sizeof( addressIPv6 );
-	addressIPv6.sin6_family = AF_INET6;
-	if ( inet_pton( AF_INET6, name, &addressIPv6.sin6_addr ) > 0 )
+	struct addrinfo hints = {};
+	hints.ai_flags = AI_NUMERICHOST;
+	hints.ai_socktype = SOCK_STREAM;
+
+	struct addrinfo *info = NULL;
+	if ( 0 != getaddrinfo( name, NULL, &hints, &info ) )
 	{
-		return [NSData dataWithBytes:&addressIPv6 length:sizeof( addressIPv6 )];
+		return nil;
 	}
 
-	struct sockaddr_in addressIPv4 = {};
-	addressIPv4.sin_len = sizeof( addressIPv4 );
-	addressIPv4.sin_family = AF_INET;
-	if ( inet_pton( AF_INET, name, &addressIPv4.sin_addr ) > 0 )
-	{
-		return [NSData dataWithBytes:&addressIPv4 length:sizeof( addressIPv4 )];
-	}
-
-	return nil;
+	NSData *address = [NSData dataWithBytes:info->ai_addr length:info->ai_addrlen];
+	freeaddrinfo( info );
+	return address;
 }
 
 // True when the address is the interface's own or inside the network the interface is connected to.
@@ -83,6 +80,11 @@ static bool isOnInterfaceNetwork( const struct sockaddr *address, const struct i
 	}
 
 	bool isIPv4 = ( AF_INET == address->sa_family );
+	// A link-local address belongs to one interface; without its interface it cannot be reached.
+	if ( ! isIPv4 && ( (const struct sockaddr_in6*)address )->sin6_scope_id != ( (const struct sockaddr_in6*)interface->ifa_addr )->sin6_scope_id )
+	{
+		return false;
+	}
 	size_t offset = isIPv4 ? offsetof( struct sockaddr_in, sin_addr ) : offsetof( struct sockaddr_in6, sin6_addr );
 	size_t length = isIPv4 ? sizeof( struct in_addr ) : sizeof( struct in6_addr );
 
@@ -468,7 +470,7 @@ static void DNSSD_API lookupDidAnswer( DNSServiceRef lookup, DNSServiceFlags fla
 	{
 		const struct sockaddr *address = (const struct sockaddr*)[data bytes];
 		facts.hasIPv4 |= ( AF_INET == address->sa_family );
-		facts.hasIPv6 |= ( AF_INET6 == address->sa_family );
+		facts.hasIPv6 |= ( AF_INET6 == address->sa_family && ! IN6_IS_ADDR_LINKLOCAL( &( (const struct sockaddr_in6*)address )->sin6_addr ) );
 		for ( const struct ifaddrs *interface = fInterfaces; interface && ! facts.isLocal; interface = interface->ifa_next )
 		{
 			facts.isLocal = isOnInterfaceNetwork( address, interface );
