@@ -226,6 +226,21 @@ val excludePluginMap = mapOf(
 )
 extra["excludeMap"] = excludePluginMap
 
+// Gradle 9 removed jcenter(), exec {} and javaexec {} from build scripts. Groovy corona.gradle files still call them,
+// so closures under the same names, in the extra properties where Groovy looks for methods it cannot find, keep them
+// working: jcenter() adds Maven Central, and exec and javaexec run through ExecOperations and return its result.
+val fragmentRepositories = repositories
+(fragmentRepositories as ExtensionAware).extra["jcenter"] =
+        KotlinClosure0<MavenArtifactRepository>({ fragmentRepositories.mavenCentral() })
+extra["exec"] = KotlinClosure1<groovy.lang.Closure<*>, ExecResult>({
+    val body = this
+    execOps.exec { project.configure(this, body) }
+})
+extra["javaexec"] = KotlinClosure1<groovy.lang.Closure<*>, ExecResult>({
+    val body = this
+    execOps.javaexec { project.configure(this, body) }
+})
+
 if (configureCoronaPlugins == "YES") {
     downloadAndProcessCoronaPlugins()
 }
@@ -867,6 +882,8 @@ tasks.register<Zip>("exportCoronaAppTemplate") {
         include("setup.sh", "setup.bat")
         include("preloadedAssets/build.gradle.kts")
         include("PAD.kts.template")
+        // Gradle writes the same permissions for every file of an archive; these two are run.
+        filesMatching(listOf("gradlew", "setup.sh")) { permissions { unix("rwxr-xr-x") } }
         into("template")
     }
     from(androidComponents.sdkComponents.sdkDirectory) {

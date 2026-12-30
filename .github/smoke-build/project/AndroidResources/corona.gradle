@@ -33,13 +33,30 @@ android { dexOptions { javaMaxHeapSize "2g" } }
 def heapSize = android.dexOptions.javaMaxHeapSize
 if (heapSize != "2g") guardFailed("dexOptions", "javaMaxHeapSize is $heapSize")
 
-// exec {}: runs the build's own Java while configuring and in a task, and must capture what it prints.
+// jcenter(): the repository it adds now is Maven Central, under that repository's own name.
+def addedRepository = null
+repositories { addedRepository = jcenter() }
+if (!(addedRepository in repositories) || !addedRepository.name.startsWith("MavenRepo")) {
+    guardFailed("jcenter()", "it added ${addedRepository?.name}, not Maven Central")
+}
+
+// exec {} and javaexec {}: run the build's own Java while configuring and in a task, and must capture what it prints.
+// javaexec runs Groovy's command line from the jar Gradle itself runs Groovy from.
 def javaName = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java"
 def javaBin = new File(System.getProperty("java.home"), "bin/$javaName").path
+def groovyJar = new File(GroovySystem.protectionDomain.codeSource.location.toURI())
 def checkExec = { String when ->
     def output = new ByteArrayOutputStream()
     exec { commandLine javaBin, "-version"; errorOutput = output }
     if (!output.toString().contains("version")) guardFailed("exec {}", "java -version printed nothing $when")
+    output = new ByteArrayOutputStream()
+    javaexec {
+        classpath groovyJar
+        mainClass = "groovy.ui.GroovyMain"
+        args "-e", "print 'javaexec ran'"
+        standardOutput = output
+    }
+    if (output.toString() != "javaexec ran") guardFailed("javaexec {}", "it printed '$output' $when")
 }
 checkExec("while configuring")
 tasks.named("preBuild") { doLast { checkExec("in a task") } }
