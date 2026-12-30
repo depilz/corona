@@ -18,8 +18,9 @@ when it cannot get the new Android platform.
   `android.builtInKotlin=false`, so an app gets no Kotlin library it did not get before. Do not use
   `android { enableKotlin = false }` for the same purpose: with it, libraries published for several platforms (Compose,
   for one) resolve to their desktop variant, and the build stops or packs the wrong library.
-- **An app that adds Kotlin itself gets version 2.2.10 or later of its Gradle plugin.** AGP 9 depends on 2.2.10, and
-  Gradle raises an older one to it (from Google's notes, not tried here).
+- **An app that adds Kotlin itself gets version 2.2.10 of its Gradle plugin**, whatever version its `corona.gradle`
+  names, older or newer: AGP 9 brings 2.2.10, and that one is loaded. (Tried while configuring, with 1.6.21 and 2.2.21;
+  no Kotlin was compiled.)
 - **R8 keeps classes in their packages.** Since AGP 9.1, R8 moves classes it may rename into the unnamed package, and no
   property stops it. The template's `app/proguard-rules.pro` adds `-dontrepackage`. This matters only to apps that turn
   R8 on in their own Gradle file: it is off in the template.
