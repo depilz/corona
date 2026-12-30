@@ -104,7 +104,11 @@ end
 -- Runner ------------------------------------------------------------------------------------------------
 
 local cases, current, exitRunning = {}, nil, nil
-local function case(name, fn, limit) cases[#cases + 1] = { name = name, fn = fn, limit = limit or 30000 } end
+-- The t16 cases run only where options.lua names the server: on the Mac.
+local function case(name, fn, limit)
+	if name:find("^t16%.") and not options.main then return end
+	cases[#cases + 1] = { name = name, fn = fn, limit = limit or 30000 }
+end
 
 local function after(ms, fn) timer.performWithDelay(ms, fn) end
 

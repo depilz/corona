@@ -63,4 +63,4 @@ box=${tmpdir%/tmp}
 [[ $box =~ ^$HOME/Library/Application\ Support/Corona\ Simulator/app-[0-9A-F]{32}$ ]] && rm -rf "$box"
 
 grep '^NETCASE ' "$W/app.log" | sed 's/^NETCASE //'
-echo "t16.exit-running closed=$closed alive=$alive running=$running tmp=$left"
+echo "t16.exit-running closed=$closed alive=$alive before=$running tmp=$left"
