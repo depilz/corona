@@ -23,3 +23,5 @@
 -keep class com.coronalabs.** { *; }
 -keep class com.naef.** { *; }
 -keep class **.LuaLoader.** { *; }
+
+-dontrepackage

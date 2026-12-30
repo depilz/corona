@@ -226,6 +226,53 @@ val excludePluginMap = mapOf(
 )
 extra["excludeMap"] = excludePluginMap
 
+// Gradle 9 removed jcenter(), exec {} and javaexec {} from build scripts. Groovy corona.gradle files still call them,
+// so closures under the same names, in the extra properties where Groovy looks for methods it cannot find, keep them
+// working in every project of the build: jcenter() adds Maven Central, and exec and javaexec run through ExecOperations
+// and return its result. As before, each takes a closure or an Action.
+fun Project.configureWith(target: Any, body: Any) {
+    if (body is groovy.lang.Closure<*>) {
+        configure(target, body)
+    } else {
+        @Suppress("UNCHECKED_CAST")
+        (body as Action<Any>).execute(target)
+    }
+}
+
+class MavenCentralClosure(private val target: Project, private val repositories: RepositoryHandler)
+    : groovy.lang.Closure<MavenArtifactRepository>(repositories) {
+    fun doCall(): MavenArtifactRepository = repositories.mavenCentral()
+    fun doCall(body: Any): MavenArtifactRepository = repositories.mavenCentral { target.configureWith(this, body) }
+}
+
+// Gradle 9 also removed "main" from JavaExecSpec, the older name of mainClass that most javaexec blocks use.
+abstract class JavaExecSpecWithMain @Inject constructor(private val spec: JavaExecSpec) : JavaExecSpec by spec {
+    fun setMain(main: String?): JavaExecSpec {
+        spec.mainClass.set(main)
+        return this
+    }
+    // The calls below return the object they are called on, so that main can follow them in a chain.
+    override fun classpath(vararg paths: Any?): JavaExecSpec { spec.classpath(*paths); return this }
+    override fun setClasspath(paths: FileCollection): JavaExecSpec { spec.setClasspath(paths); return this }
+    override fun args(vararg args: Any?): JavaExecSpec { spec.args(*args); return this }
+    override fun args(args: Iterable<*>): JavaExecSpec { spec.args(args); return this }
+    override fun setArgs(args: Iterable<*>?): JavaExecSpec { spec.setArgs(args); return this }
+}
+
+rootProject.allprojects {
+    val target = this
+    val targetExecOps = objects.newInstance<InjectedServices>().execOps
+    (repositories as ExtensionAware).extra["jcenter"] = MavenCentralClosure(target, repositories)
+    extra["exec"] = KotlinClosure1<Any, ExecResult>({
+        val body = this
+        targetExecOps.exec { target.configureWith(this, body) }
+    })
+    extra["javaexec"] = KotlinClosure1<Any, ExecResult>({
+        val body = this
+        targetExecOps.javaexec { target.configureWith(objects.newInstance<JavaExecSpecWithMain>(this), body) }
+    })
+}
+
 if (configureCoronaPlugins == "YES") {
     downloadAndProcessCoronaPlugins()
 }
@@ -237,7 +284,7 @@ android {
     lintOptions {
         isCheckReleaseBuilds = true
     }
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         applicationId = coronaAppPackage
         targetSdk = 36
@@ -867,6 +914,8 @@ tasks.register<Zip>("exportCoronaAppTemplate") {
         include("setup.sh", "setup.bat")
         include("preloadedAssets/build.gradle.kts")
         include("PAD.kts.template")
+        // Gradle writes the same permissions for every file of an archive; these two are run.
+        filesMatching(listOf("gradlew", "setup.sh")) { permissions { unix("rwxr-xr-x") } }
         into("template")
     }
     from(androidComponents.sdkComponents.sdkDirectory) {

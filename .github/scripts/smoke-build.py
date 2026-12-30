@@ -6,15 +6,20 @@ Modes:
     run <dmg or dir>       copy `Corona Simulator.app` and `Native/` out of the Simulator DMG (or out of a
                            dir that holds both, such as an installed engine), then package
                            .github/smoke-build/project as an Android APK and AAB and as an iOS simulator
-                           app with the copied CoronaBuilder, and check each package's contents.
+                           app with the copied CoronaBuilder, and check each package's contents. The copy's
+                           app template must carry no dependency verification file; the run adds
+                           platform/android/gradle/verification-metadata.xml to it, so the Android pack checks
+                           every library it resolves against that list.
         --expect-java V    also check the engine's bundled Java: its `release` names version V, bin/java
                            and bin/jlink hold arm64 and x86_64, it has no CDS archive (.jsa), and
                            `jlink --version` prints one line under each architecture this Mac runs.
         --keep DIR         copy the packages out into DIR (new or empty), also when a check fails.
         --project DIR      package DIR instead of .github/smoke-build/project, with the plugin archives
-                           of ~/Solar2DPlugins when there is one.
+                           of ~/Solar2DPlugins when there is one, and with no verification file.
     selftest <dmg or dir>  plant broken templates in copies of that layout (the iOS simulator template
-                           without its executable, Corona.aar without libcorona.so or without one ABI)
+                           without its executable, Corona.aar without libcorona.so or without one ABI,
+                           an app template that carries a verification file, a verification file whose
+                           checksums are wrong)
                            and check that `run` fails on each and passes on the unbroken layout.
         --expect-java V    also pass that check on the unbroken layout, and fail it on copies whose
                            Java has another version, a single-arch bin/java, a .jsa, no bin/jlink, or a
@@ -50,6 +55,10 @@ CORONA_BUILDER = os.path.join(NATIVE, "Corona", "mac", "bin", "CoronaBuilder.app
 ENGINE_JAVA_HOME = os.path.join(SIMULATOR_APP, "Contents", "jre", "jdk", "Contents", "Home")
 ENGINE_JAVA = os.path.join(ENGINE_JAVA_HOME, "bin", "java")
 CORONA_AAR = os.path.join(NATIVE, "Corona", "android", "lib", "gradle", "Corona.aar")
+ANDROID_TEMPLATE = os.path.join(NATIVE, "Corona", "android", "resource", "android-template.zip")
+TEMPLATE_VERIFICATION = "template/gradle/verification-metadata.xml"
+VERIFICATION = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                            "platform", "android", "gradle", "verification-metadata.xml")
 MACHO_MAGICS = {
     bytes.fromhex(m) for m in ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "cafebabf")
 }
@@ -182,6 +191,15 @@ def simulator_template(layout, target_version):
     """Same name as Rtt_IOSAppPackager.mm builds: <platform>_<version / 10000, one decimal>.tar.bz."""
     name = f"iphonesimulator_{target_version / 10000:.1f}.tar.bz"
     return os.path.join(layout, RESOURCES, "iostemplate", name)
+
+
+def add_verification(layout, verification):
+    """Put the engine's checksum list into the copied app template; False when the template already carries one."""
+    with zipfile.ZipFile(os.path.join(layout, ANDROID_TEMPLATE), "a") as template:
+        if TEMPLATE_VERIFICATION in template.namelist():
+            return False
+        template.write(verification, TEMPLATE_VERIFICATION)
+    return True
 
 
 # ---------------------------------------------------------------- packaging
@@ -339,9 +357,13 @@ PACKS = {
 
 # ---------------------------------------------------------------- run
 
-def smoke(layout, work, expect_java=None, project=None):
+def smoke(layout, work, expect_java=None, project=None, verification=VERIFICATION):
     """Package and check every entry of PACKS from a copied layout; return the failed check names."""
     checks = Checks()
+    # The shipped template has no list (plugins bring libraries nobody listed); the smoke's own project needs none.
+    if not project and not checks.record("android template carries no verification file",
+                                         add_verification(layout, verification)):
+        return checks.failed
     # CoronaBuilder falls back to JAVA_HOME when the engine has no Java of its own, which hides the loss.
     checks.record("engine Java", os.path.isfile(os.path.join(layout, ENGINE_JAVA)))
     if expect_java:
@@ -453,6 +475,20 @@ def other_java_version(layout):
         f.write('JAVA_VERSION="0"\nJAVA_RUNTIME_VERSION="0+0"\n')
 
 
+def add_template_verification(layout):
+    add_verification(layout, VERIFICATION)
+
+
+def spoiled_verification(layout):
+    """A copy of the checksum list with every sha256 changed, beside the layout; returns its path."""
+    with open(VERIFICATION, encoding="utf-8") as f:
+        text = re.sub(r'(<sha256 value=")[0-9a-f]{64}"', r'\g<1>' + "0" * 64 + '"', f.read())
+    path = os.path.join(os.path.dirname(layout), "spoiled-verification-metadata.xml")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return path
+
+
 def remove_jlink(layout):
     os.remove(java_bin(layout, "jlink"))
 
@@ -470,6 +506,9 @@ SELFTEST_CASES = [
     ("iOS simulator template without its executable fails", remove_template_executable, "ios executable"),
     ("Corona.aar without libcorona.so fails", remove_libcorona, "android lib/"),
     ("Corona.aar without one ABI fails", remove_one_abi, "android lib/arm64-v8a/"),
+    ("an app template that carries a verification file fails", add_template_verification,
+     "android template carries no verification file"),
+    ("a verification file with wrong checksums fails the Android pack", spoiled_verification, "android pack"),
 ]
 
 # Checked with check_java alone: a planted Java changes nothing the packs check.
@@ -483,12 +522,13 @@ JAVA_SELFTEST_CASES = [
 
 
 def selftest_case(base, plant, want_failed_prefix, work, expect_java):
-    """With no plant the layout must pass; with one, a check whose name starts with the prefix must fail."""
+    """With no plant the layout must pass; with one, a check whose name starts with the prefix must fail.
+
+    A plant that returns a path gives the verification file the smoke adds to the template."""
     layout = os.path.join(work, "layout")
     copy_tree(base, layout)
-    if plant:
-        plant(layout)
-    failed = smoke(layout, work, expect_java)
+    verification = plant(layout) if plant else None
+    failed = smoke(layout, work, expect_java, verification=verification or VERIFICATION)
     if not plant:
         return not failed
     return any(name.startswith(want_failed_prefix) for name in failed)

@@ -5,7 +5,7 @@ plugins {
 android {
     namespace = "com.ansca.corona"
     ndkVersion = "18.1.5063045"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 15
@@ -17,6 +17,11 @@ android {
     }
     // NDK 18 starts at API 16. Keep minSdk 15: the NDK's own toolchain builds for 16, as before.
     experimentalProperties["android.ndk.suppressMinSdkVersionError"] = 16
+    // AGP 9 compiles for Java 11 unless told otherwise; Corona.aar keeps the Java 8 class files it always had.
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
     sourceSets["main"].manifest.srcFile(file("AndroidManifest-New.xml"))
     sourceSets["main"].java.srcDirs(file("src"), file("../../../external/JNLua/src/main"), file("../../../plugins/network/android/src"))
     sourceSets["main"].res.srcDirs(file("res-new"))

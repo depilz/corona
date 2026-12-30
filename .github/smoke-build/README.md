@@ -62,20 +62,27 @@ Exit codes:
 
 Apps and plugins add their own Gradle settings in a `corona.gradle` file, which the Android template applies. Many of
 them set `minSdkVersion` or read `ext.find("minSdkVersion")`, and an app's own file may use other old forms that still
-work: `android.applicationVariants`, `dexOptions` and `exec {}`. `project/AndroidResources/corona.gradle` uses each of
-these and stops the Android package when one had no effect, so a change to the template that breaks one of them fails
-the smoke build instead of packing apps that silently lose their settings. `smoke-build.py` knows nothing about it: the
-smoke sees a failed Android pack, and the guard's message, `smoke corona.gradle: <form> had no effect: <what>`, is in
-the end of CoronaBuilder's output that the script prints.
+work: `android.applicationVariants`, `dexOptions`, `jcenter()`, `exec {}` and `javaexec {}`.
+`project/AndroidResources/corona.gradle` uses each of these and stops the Android package when one had no effect, so a
+change to the template that breaks one of them fails the smoke build instead of packing apps that silently lose their
+settings. `smoke-build.py` knows nothing about it: the smoke sees a failed Android pack, and the guard's message,
+`smoke corona.gradle: <form> had no effect: <what>`, is in the end of CoronaBuilder's output that the script prints.
 
 What each part checks:
 
 - `ext.find("minSdkVersion")` returns the template's minimum API level, a number;
 - `minSdkVersion` sets that level plus one, and every variant must have it;
 - the `android.applicationVariants` callback sees at least one variant;
+- every variant's runtime classpath asks for `org.jetbrains.kotlin.platform.type` = `androidJvm`, so libraries
+  published for several platforms resolve to their Android variant (with `android { enableKotlin = false }` and no
+  `android.builtInKotlin=false`, they resolve to desktop); when it does not, the message is `smoke corona.gradle:
+  variant <name>'s runtime classpath asks for org.jetbrains.kotlin.platform.type = <value>, not androidJvm`;
 - `dexOptions`: the build ignores it, but the block is accepted and `javaMaxHeapSize` keeps its value;
+- `jcenter()`, inside `repositories {}`, adds Maven Central; with a block, the block runs; and
+  `rootProject.allprojects` may call it too;
 - `exec {}` runs `java -version` with the build's own Java while configuring and in the `preBuild` task, and captures
-  what it prints;
+  what it prints; `javaexec {}` does the same with Groovy's command line, from the jar Gradle runs Groovy from, named
+  with `main`, the older name of `mainClass`;
 - `mergeAssetsProvider`: an action added through it runs after the template copied the plugins' `.corona-plugins` files
   into the merged assets, and can change them. The project has no plugins, so the guard plants one such file,
   `smoke-guard.txt`, which the packages then carry.

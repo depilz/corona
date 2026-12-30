@@ -28,18 +28,53 @@ afterEvaluate {
     if (seenVariants.isEmpty()) guardFailed("android.applicationVariants", "its callback saw no variant")
 }
 
+// Kotlin platform: every variant's runtime classpath must ask for the androidJvm variant of libraries published for
+// several platforms. Without it (android { enableKotlin = false } does that), Compose and others resolve to desktop.
+android.applicationVariants.all { variant ->
+    def attributes = variant.runtimeConfiguration.attributes
+    def key = attributes.keySet().find { it.name == "org.jetbrains.kotlin.platform.type" }
+    def platform = key ? attributes.getAttribute(key)?.toString() : null
+    if (platform != "androidJvm") {
+        throw new GradleException("smoke corona.gradle: variant ${variant.name}'s runtime classpath asks for " +
+            "org.jetbrains.kotlin.platform.type = $platform, not androidJvm")
+    }
+}
+
 // dexOptions: the build ignores it, but the block must still be accepted and keep its value.
 android { dexOptions { javaMaxHeapSize "2g" } }
 def heapSize = android.dexOptions.javaMaxHeapSize
 if (heapSize != "2g") guardFailed("dexOptions", "javaMaxHeapSize is $heapSize")
 
-// exec {}: runs the build's own Java while configuring and in a task, and must capture what it prints.
+// jcenter(): the repository it adds now is Maven Central, under that repository's own name.
+def addedRepository = null
+repositories { addedRepository = jcenter() }
+if (!(addedRepository in repositories) || !addedRepository.name.startsWith("MavenRepo")) {
+    guardFailed("jcenter()", "it added ${addedRepository?.name}, not Maven Central")
+}
+// With a block, and in every project of the build, as a fragment may call it.
+def blockRan = false
+repositories { jcenter { blockRan = true } }
+if (!blockRan) guardFailed("jcenter {}", "its block did not run")
+rootProject.allprojects { repositories { jcenter() } }
+
+// exec {} and javaexec {}: run the build's own Java while configuring and in a task, and must capture what it prints.
+// javaexec runs Groovy's command line from the jar Gradle itself runs Groovy from, named with "main", the older name of
+// mainClass.
 def javaName = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java"
 def javaBin = new File(System.getProperty("java.home"), "bin/$javaName").path
+def groovyJar = new File(GroovySystem.protectionDomain.codeSource.location.toURI())
 def checkExec = { String when ->
     def output = new ByteArrayOutputStream()
     exec { commandLine javaBin, "-version"; errorOutput = output }
     if (!output.toString().contains("version")) guardFailed("exec {}", "java -version printed nothing $when")
+    output = new ByteArrayOutputStream()
+    javaexec {
+        classpath groovyJar
+        main = "groovy.ui.GroovyMain"
+        args "-e", "print 'javaexec ran'"
+        standardOutput = output
+    }
+    if (output.toString() != "javaexec ran") guardFailed("javaexec {}", "it printed '$output' $when")
 }
 checkExec("while configuring")
 tasks.named("preBuild") { doLast { checkExec("in a task") } }
