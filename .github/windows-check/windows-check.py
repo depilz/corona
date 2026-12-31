@@ -13,6 +13,7 @@ Modes:
                     Each RECORDED file is also printed into the log, between two marker lines:
                         windows-check: file: <name>: <n> lines, sha256 <hex>
                         |<line>|                (each line framed by |, so none starts with :: or ##[)
+                        |hex <hex>|             (a line with what GitHub's log would mask as a password)
                         windows-check: file end: <name>
     from-log <log> [--golden <dir>]
                     write the files a saved job log prints, after checking each one's line count and SHA-256. It takes
@@ -1284,9 +1285,10 @@ def simulator_result(code, output):
     renderer = re.search(r"^simulator-try: renderer (.*)$", output, re.M)
     renderer = renderer.group(1).strip() if renderer else ""
     frame = "simulator-try: frame" in output
-    drew = frame and renderer not in ("", "nil")
+    # "GDI Generic" is Windows' own OpenGL 1.1, which cannot draw what the engine asks for.
+    drew = frame and renderer not in ("", "nil", "GDI Generic")
     return code == 7 and drew, f"{ended(code)}; " + (
-        f"it drew a frame with {renderer}" if drew else "it ran frames, but OpenGL names no renderer" if frame else
+        f"it drew a frame with {renderer}" if drew else "it ran frames, but OpenGL has no renderer for them" if frame else
         "the project printed but drew no frame" if "simulator-try:" in output else "the project printed nothing")
 
 
@@ -1314,7 +1316,7 @@ def simulator(args):
         env = dict(os.environ, GALLIUM_DRIVER="llvmpipe", LIBGL_ALWAYS_SOFTWARE="1", CORONA_PATH=copy + os.sep)
         started = time.monotonic()
 
-        def watch(process):
+        def look(process):
             after = f"after {time.monotonic() - started:.0f} s"
             for window, handles in windows_of(process.pid):
                 if window not in seen:
@@ -1328,6 +1330,13 @@ def simulator(args):
             if len(facts) < 3 and time.monotonic() - started > (5, 20, SIMULATOR_SECONDS - 5)[len(facts)]:
                 facts.append(os.path.join(out, f"screen-{len(facts) + 1}.png"))
                 take_screenshot(facts[-1], work)
+
+        def watch(process):
+            # An error in looking must not end the try: the program would stay behind and its output would be lost.
+            try:
+                look(process)
+            except Exception as error:  # noqa: BLE001
+                print(f"windows-check: info: the windows cannot be read: {type(error).__name__}: {error}", flush=True)
 
         # 0 there means "the last run crashed" and opens a dialog; a run ended by os.exit leaves 0 behind.
         with preference("lastRunSucceeded", 1), preference("ShowRuntimeErrors", 0):
@@ -1620,9 +1629,11 @@ def selftest_simulator(wrong):
     line, frame = "simulator-try: renderer llvmpipe (LLVM)\n", "simulator-try: frame\n"
     for what, code, output, wanted in (
             ("drew", 7, line + frame, (True, "exit 7; it drew a frame with llvmpipe (LLVM)")),
-            ("drew nowhere", 7, "simulator-try: renderer \n" + frame, (False, "exit 7; it ran frames, but OpenGL names no renderer")),
+            ("drew nowhere", 7, "simulator-try: renderer \n" + frame, (False, "exit 7; it ran frames, but OpenGL has no renderer for them")),
             ("drew nowhere, nil", 7, "simulator-try: renderer nil\n" + frame,
-             (False, "exit 7; it ran frames, but OpenGL names no renderer")),
+             (False, "exit 7; it ran frames, but OpenGL has no renderer for them")),
+            ("drew with Windows' own", 7, "simulator-try: renderer GDI Generic\n" + frame,
+             (False, "exit 7; it ran frames, but OpenGL has no renderer for them")),
             ("no frame", 7, line, (False, "exit 7; the project printed but drew no frame")),
             ("another exit", 0, line + frame, (False, "exit 0; it drew a frame with llvmpipe (LLVM)")),
             ("nothing", 1, "", (False, "exit 1; the project printed nothing"))):
