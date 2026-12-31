@@ -1455,6 +1455,14 @@
             <sha256 value="76028751680c64901fefac32379026b4d0bd237add7f0f3bdee8ed5c7e752c6e" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
          </artifact>
       </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-reflect" version="1.9.24">
+         <artifact name="kotlin-reflect-1.9.24.jar">
+            <sha256 value="a65166445bb85ef816cde127279fe0017d2b7cc439b3b972390e1b736d64e94c" origin="printed by the first Windows run; equal to the copy in an older Gradle cache on a Mac"/>
+         </artifact>
+         <artifact name="kotlin-reflect-1.9.24.pom">
+            <sha256 value="0a085c30051bd6d4ab765ad5a0c5179c413b35f7418f2883172fbd9ba1abccc9" origin="printed by the first Windows run; equal to the copy in an older Gradle cache on a Mac"/>
+         </artifact>
+      </component>
       <component group="org.jetbrains.kotlin" name="kotlin-reflect" version="2.0.21">
          <artifact name="kotlin-reflect-2.0.21.jar">
             <sha256 value="3ad2fcad0c09ddc0922debab4444d612144b7b465b75a8bb7587e20ddfafd799" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
@@ -1498,6 +1506,17 @@
       <component group="org.jetbrains.kotlin" name="kotlin-stdlib" version="1.6.21">
          <artifact name="kotlin-stdlib-1.6.21.pom">
             <sha256 value="ce42725ba01bd836cdaa667d974df684bf6f8f15e7839263320ada7ffaae1f34" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-stdlib" version="1.9.24">
+         <artifact name="kotlin-stdlib-1.9.24.jar">
+            <sha256 value="858b902696da9cf585ab9d98ffc1c2712269828354dfe9107e3711b084a36468" origin="printed by the first Windows run; equal to the copy in an older Gradle cache on a Mac"/>
+         </artifact>
+         <artifact name="kotlin-stdlib-1.9.24.module">
+            <sha256 value="f2e2a6573b5b5265c412d5c581fbf8ea00c62b10b9c92d5674c9e97f2f3335b3" origin="printed by the first Windows run; equal to the copy in an older Gradle cache on a Mac"/>
+         </artifact>
+         <artifact name="kotlin-stdlib-1.9.24.pom">
+            <sha256 value="b9cead4c222dee90c74f6f013d316a9e50f811a0293313c3351aecb2f7cced5f" origin="printed by the first Windows run; equal to the copy in an older Gradle cache on a Mac"/>
          </artifact>
       </component>
       <component group="org.jetbrains.kotlin" name="kotlin-stdlib" version="2.0.21">

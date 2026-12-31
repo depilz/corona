@@ -1453,7 +1453,7 @@ def selftest_pins(wrong):
     with open(PINS, "rb") as f:
         pins = f.read()
     listed = read_pins(pins)
-    expect("the list: files, and the planted one is in it", (len(listed), PLANTED_PIN in listed), (403, True), wrong)
+    expect("the list: files, and the planted one is in it", (len(listed), PLANTED_PIN in listed), (408, True), wrong)
     planted = read_pins(planted_pins(pins, PLANTED_PIN))
     expect("one planted sum", [key for key in listed if listed[key] != planted[key]], [PLANTED_PIN], wrong)
 
