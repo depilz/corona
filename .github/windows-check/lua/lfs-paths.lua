@@ -94,9 +94,14 @@ local function checkName(label, name)
 	local listed, parents = pcall(listing, ROOT)
 	suite.check(label .. ".dir.parent", listed and parents == ".|..|" .. name or normalized(parents))
 
+	-- A touch that fails leaves the times the file was made with. They differ at every run, so "unchanged" stands for them.
+	local made = { modification = lfs.attributes(file, "modification"), access = lfs.attributes(file, "access") }
+	local function checkTime(which, ok, value, ...)
+		check("touch." .. which, ok, value ~= nil and value == made[which] and "unchanged" or value, ...)
+	end
 	check("touch", pcall(lfs.touch, file, 1000000001, 1000000003))
-	check("touch.modification", pcall(lfs.attributes, file, "modification"))
-	check("touch.access", pcall(lfs.attributes, file, "access"))
+	checkTime("modification", pcall(lfs.attributes, file, "modification"))
+	checkTime("access", pcall(lfs.attributes, file, "access"))
 	check("touch.now", pcall(lfs.touch, file))
 	suite.check(label .. ".touch.now.isNow", math.abs((lfs.attributes(file, "modification") or 0) - os.time()) <= 5)
 
