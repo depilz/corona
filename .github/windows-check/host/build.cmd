@@ -46,8 +46,9 @@ exit /b %ERRORLEVEL%
 
 :markdown
 rem The Simulator compiles these eight files into itself; no library holds them.
+rem render.c is not called markdown.c: both objects would be markdown.obj, and the second would replace the first.
 set "SUNDOWN=%ENGINE%\external\sundown\Project"
-cl %CL_COMMON% /I "%SUNDOWN%" "%HOST%markdown.c" "%SUNDOWN%\sundown\autolink.c" "%SUNDOWN%\sundown\buffer.c" ^
+cl %CL_COMMON% /I "%SUNDOWN%" "%HOST%render.c" "%SUNDOWN%\sundown\autolink.c" "%SUNDOWN%\sundown\buffer.c" ^
  "%SUNDOWN%\sundown\houdini_href_e.c" "%SUNDOWN%\sundown\houdini_html_e.c" "%SUNDOWN%\sundown\html.c" ^
  "%SUNDOWN%\sundown\html_smartypants.c" "%SUNDOWN%\sundown\markdown.c" "%SUNDOWN%\sundown\stack.c"
 exit /b %ERRORLEVEL%
