@@ -860,8 +860,8 @@ namespace Rtt
 				restY += w.preciseY * 100;
 				int scrollWheelDeltaX = (int)lroundf(restX);
 				int scrollWheelDeltaY = (int)lroundf(restY);
-				restX -= roundf(restX);
-				restY -= roundf(restY);
+				restX = isfinite(restX) ? restX - roundf(restX) : 0;
+				restY = isfinite(restY) ? restY - roundf(restY) : 0;
 				int x = scrollWheelDeltaX;
 				int y = scrollWheelDeltaY;
 
