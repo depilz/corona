@@ -42,6 +42,7 @@ settings =
 		supportsTV = true,
 		isGame = true,
 		supportsFoldables = true,
+		usesGoogleLicensing = false,
 		allowAppsReadOnlyAccessToFiles = false,
 		minSdkVersion = "",
 		resources = "",

@@ -146,6 +146,10 @@ val coronaAndroidResourcesDir = file(coronaSrcDir).resolve(
                 ?.takeIf { it.isNotBlank() }?.replace('\\', '/') ?: "AndroidResources"
 ).normalize()
 
+// build.settings android.usesGoogleLicensing = false leaves out Google's licensing library and the "google"
+// provider of the Lua "licensing" library, its expansion file helpers included.
+val usesGoogleLicensing = parsedBuildProperties.lookup<Any?>("buildSettings.android.usesGoogleLicensing").firstOrNull() != false
+
 
 val coronaBuilder = if (windows) {
     "$nativeDir/Corona/win/bin/CoronaBuilder.exe"
@@ -1157,7 +1161,9 @@ tasks.register<Zip>("createExpansionFile") {
 dependencies {
     if (coronaBuiltFromSource) {
         implementation(project(":Corona"))
-        implementation(files("$rootDir/../../plugins/build/licensing-google/android/bin/classes.jar"))
+        if (usesGoogleLicensing) {
+            implementation(files("$rootDir/../../plugins/build/licensing-google/android/bin/classes.jar"))
+        }
     } else {
         val coronaLocal = file("libs/Corona.aar")
         if (coronaLocal.exists()) {
@@ -1165,10 +1171,15 @@ dependencies {
         } else {
             checkCoronaNativeInstallation()
             implementation(":Corona@aar")
-            implementation(":licensing-google@jar")
+            if (usesGoogleLicensing) {
+                implementation(":licensing-google@jar")
+            }
         }
         implementation(fileTree("libs") {
             include("**/*.jar")
+            if (!usesGoogleLicensing) {
+                exclude("licensing-google.jar")
+            }
         })
     }
     if (file(generatedPluginMegaJar).exists()) {

@@ -18,3 +18,18 @@ plugin, `require` fails with a runtime error. One line in the plugin's or the ap
 ```
 dependencies { implementation("androidx.multidex:multidex:2.0.1") }
 ```
+
+## Licensing
+
+Google's licensing library and the "google" provider of the Lua `licensing` library are in every app by default. An
+app that never checks its licence can leave them out with one key in `build.settings`:
+
+```
+settings = { android = { usesGoogleLicensing = false } }
+```
+
+Only the boolean `false` leaves them out. Any other value, the string `"false"` and `0` included, keeps them, and the
+Simulator warns about a value that is not a boolean. In an app without them, `licensing.init("google")` raises a Lua
+error that `pcall` catches; the engine's own call at start is already wrapped, so the app starts as before. Apps that
+use expansion files (`usesExpansionFile`) must not set the key: the helpers that download those files are part of the
+library left out. Removing the line, or setting it to `true`, brings both back.
