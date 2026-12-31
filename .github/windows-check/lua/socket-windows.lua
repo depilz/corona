@@ -127,6 +127,8 @@ local function checkUdp()
 	local receiver, sender = assert(socket.udp()), assert(socket.udp())
 	results("udp.setsockname", receiver:setsockname(LOOPBACK, 0))
 	receiver:settimeout(TIMEOUT)
+	-- 3.0-rc1 cannot send from a socket without an address of its own; socket-changed.lua asks for that alone.
+	assert(sender:setsockname(LOOPBACK, 0))
 	local _, port = receiver:getsockname()
 	results("udp.sendto", sender:sendto("", LOOPBACK, port))
 	local data, host = receiver:receivefrom()
