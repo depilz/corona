@@ -25,7 +25,8 @@ ifeq ($(config),Debug)
   TARGETDIR  = obj/Debug
   TARGET     = $(TARGETDIR)/libz.a
 #  DEFINES   += -DRtt_DEBUG -DLUA_USE_APICHECK
-  INCLUDES  += -I../../../external/zlib123
+  DEFINES   += -DHAVE_UNISTD_H
+  INCLUDES  += -I../../../external/zlib-1.4
   ALL_CPPFLAGS  += $(CPPFLAGS) -MMD -MP $(DEFINES) $(INCLUDES)
   ALL_CFLAGS    += $(CFLAGS) $(ALL_CPPFLAGS) $(ARCH) -g
   ALL_CXXFLAGS  += $(CXXFLAGS) $(ALL_CFLAGS) -fno-exceptions -fno-rtti
@@ -48,8 +49,8 @@ ifeq ($(config),Release)
   # TARGETDIR  = ../../../Build/gmake/bin/Release
   TARGETDIR  = obj/Release
   TARGET     = $(TARGETDIR)/libz.a
-  DEFINES   += -DNDEBUG
-  INCLUDES  += -I../../../external/zlib123
+  DEFINES   += -DNDEBUG -DHAVE_UNISTD_H
+  INCLUDES  += -I../../../external/zlib-1.4
   ALL_CPPFLAGS  += $(CPPFLAGS) -MMD -MP $(DEFINES) $(INCLUDES)
   ALL_CFLAGS    += $(CFLAGS) $(ALL_CPPFLAGS) $(ARCH) -O2
   ALL_CXXFLAGS  += $(CXXFLAGS) $(ALL_CFLAGS) -fno-exceptions -fno-rtti
@@ -72,7 +73,10 @@ OBJECTS := \
 	$(OBJDIR)/compress.o \
 	$(OBJDIR)/crc32.o \
 	$(OBJDIR)/deflate.o \
-	$(OBJDIR)/gzio.o \
+	$(OBJDIR)/gzclose.o \
+	$(OBJDIR)/gzlib.o \
+	$(OBJDIR)/gzread.o \
+	$(OBJDIR)/gzwrite.o \
 	$(OBJDIR)/infback.o \
 	$(OBJDIR)/inffast.o \
 	$(OBJDIR)/inflate.o \
@@ -139,51 +143,63 @@ $(GCH): $(PCH)
 	$(SILENT) $(CXX) -x c++-header $(ALL_CXXFLAGS) -MMD -MP $(DEFINES) $(INCLUDES) -o "$@" -MF "$(@:%.gch=%.d)" -c "$<"
 endif
 
-$(OBJDIR)/adler32.o: ../../../external/zlib123/adler32.c
+$(OBJDIR)/adler32.o: ../../../external/zlib-1.4/adler32.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 	
-$(OBJDIR)/compress.o: ../../../external/zlib123/compress.c
+$(OBJDIR)/compress.o: ../../../external/zlib-1.4/compress.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/crc32.o: ../../../external/zlib123/crc32.c
+$(OBJDIR)/crc32.o: ../../../external/zlib-1.4/crc32.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/deflate.o: ../../../external/zlib123/deflate.c
+$(OBJDIR)/deflate.o: ../../../external/zlib-1.4/deflate.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/gzio.o: ../../../external/zlib123/gzio.c
+$(OBJDIR)/gzclose.o: ../../../external/zlib-1.4/gzclose.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/infback.o: ../../../external/zlib123/infback.c
+$(OBJDIR)/gzlib.o: ../../../external/zlib-1.4/gzlib.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/inffast.o: ../../../external/zlib123/inffast.c
+$(OBJDIR)/gzread.o: ../../../external/zlib-1.4/gzread.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/inflate.o: ../../../external/zlib123/inflate.c
+$(OBJDIR)/gzwrite.o: ../../../external/zlib-1.4/gzwrite.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/inftrees.o: ../../../external/zlib123/inftrees.c
+$(OBJDIR)/infback.o: ../../../external/zlib-1.4/infback.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/trees.o: ../../../external/zlib123/trees.c
+$(OBJDIR)/inffast.o: ../../../external/zlib-1.4/inffast.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/uncompr.o: ../../../external/zlib123/uncompr.c
+$(OBJDIR)/inflate.o: ../../../external/zlib-1.4/inflate.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/zutil.o: ../../../external/zlib123/zutil.c
+$(OBJDIR)/inftrees.o: ../../../external/zlib-1.4/inftrees.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/trees.o: ../../../external/zlib-1.4/trees.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/uncompr.o: ../../../external/zlib-1.4/uncompr.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/zutil.o: ../../../external/zlib-1.4/zutil.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
