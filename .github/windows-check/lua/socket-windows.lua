@@ -140,7 +140,8 @@ local function checkUdp()
 	-- A buffer shorter than the packet: Windows calls that an error, other systems cut the packet.
 	results("udp.cut", receiver:receive(4))
 	results("udp.tooLong", sender:sendto(("x"):rep(70000), LOOPBACK, port))
-	-- The answer to a packet sent to a closed port reaches the next receive as an error on Windows.
+	-- The answer to a packet sent to a closed port reaches the next receive as an error on Windows. LuaSocket takes that
+	-- as news of the packet and goes on waiting, so the call ends as a timeout.
 	local closed = assert(socket.udp())
 	closed:setsockname(LOOPBACK, 0)
 	local _, closedPort = closed:getsockname()
