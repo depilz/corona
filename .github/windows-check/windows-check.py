@@ -1186,7 +1186,8 @@ def plant_wrapper(sdk, work, env, checks):
 # ---------------------------------------------------------------- the Simulator, a try
 
 def windows_of(pid):
-    """The titles and texts of a process's visible windows: what a dialog says, without a picture."""
+    """What a process's visible windows say, without a picture: per window its class, its title and the texts in it,
+    and the handle of each text."""
     import ctypes
     from ctypes import wintypes
     user32 = ctypes.WinDLL("user32")
@@ -1203,7 +1204,8 @@ def windows_of(pid):
     def on_child(window, _):
         text = text_of(window)
         if text and user32.IsWindowVisible(window):
-            found[-1].append(text)
+            found[-1][0].append(text)
+            found[-1][1][text] = window
         return True
 
     @callback
@@ -1213,12 +1215,45 @@ def windows_of(pid):
         if owner.value == pid and user32.IsWindowVisible(window):
             kind = ctypes.create_unicode_buffer(256)
             user32.GetClassNameW(window, kind, 256)
-            found.append([kind.value, text_of(window)])
+            found.append(([kind.value, text_of(window)], {}))
             user32.EnumChildWindows(window, on_child, 0)
         return True
 
     user32.EnumWindows(on_window, 0)
     return found
+
+
+def press(button):
+    """Click a dialog's button: the message the button itself sends to its dialog."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32")
+    button = wintypes.HWND(button)
+    user32.GetParent.restype = wintypes.HWND
+    user32.PostMessageW(wintypes.HWND(user32.GetParent(button)), 0x0111, user32.GetDlgCtrlID(button), button)  # WM_COMMAND
+
+
+def opengl_files(pid):
+    """The OpenGL files a process has loaded: Mesa's beside the program, or the system's."""
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    process = wintypes.HANDLE(kernel32.OpenProcess(0x0410, False, pid))  # to ask about it and to read its memory
+    if not process.value:
+        return [f"cannot be read: error {ctypes.get_last_error()}"]
+    try:
+        modules, needed, path = (wintypes.HMODULE * 1024)(), wintypes.DWORD(), ctypes.create_unicode_buffer(1024)
+        # 3: the 32-bit files too, although this program is a 64-bit one.
+        if not kernel32.K32EnumProcessModulesEx(process, modules, ctypes.sizeof(modules), ctypes.byref(needed), 3):
+            return [f"cannot be read: error {ctypes.get_last_error()}"]
+        names = []
+        for module in modules[:needed.value // ctypes.sizeof(wintypes.HMODULE)]:
+            if kernel32.K32GetModuleFileNameExW(process, wintypes.HMODULE(module), path, 1024):
+                names.append(path.value)
+        return [name for name in names if re.search(r"opengl|gallium|vulkan", os.path.basename(name), re.I)]
+    finally:
+        kernel32.CloseHandle(process)
 
 
 SCREENSHOT = """
@@ -1236,11 +1271,31 @@ def take_screenshot(path, work):
     run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, path], 60)
 
 
+IGNORE = "Ignore"
+
+
+def video_warning(texts):
+    """Whether a window is the Simulator's own warning about the video hardware, which offers to go on."""
+    return texts[0] == "#32770" and IGNORE in texts and any("minimum supported video hardware" in text for text in texts)
+
+
+def simulator_result(code, output):
+    """(whether a project ran and drew, in words). A frame without a renderer was drawn nowhere."""
+    renderer = re.search(r"^simulator-try: renderer (.*)$", output, re.M)
+    renderer = renderer.group(1).strip() if renderer else ""
+    frame = "simulator-try: frame" in output
+    drew = frame and renderer not in ("", "nil")
+    return code == 7 and drew, f"{ended(code)}; " + (
+        f"it drew a frame with {renderer}" if drew else "it ran frames, but OpenGL names no renderer" if frame else
+        "the project printed but drew no frame" if "simulator-try:" in output else "the project printed nothing")
+
+
 def simulator(args):
-    """Copy the SDK, put Mesa's two DLLs beside the Simulator, start a project that prints a line and exits 7."""
+    """Copy the SDK, put Mesa's two DLLs beside the Simulator, start a project that prints a line and exits 7. The
+    warning about the video hardware is answered as a user can: Ignore."""
     sdk, out = find_release(args.sdk), os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
-    seen, facts = [], []
+    seen, facts, pressed = [], [], []
     with work_folder() as work:
         copy = os.path.join(work, "sdk")
         shutil.copytree(sdk, copy, ignore=shutil.ignore_patterns("Native", "jre", "Sample Code"))
@@ -1254,16 +1309,22 @@ def simulator(args):
         os.makedirs(project)
         write_text(os.path.join(project, "main.lua"),
                    'print("simulator-try: " .. system.getInfo("platform") .. " " .. system.getInfo("build"))\n'
-                   'print("simulator-try: " .. tostring(system.getInfo("GL_RENDERER")))\n'
+                   'print("simulator-try: renderer " .. tostring(system.getInfo("GL_RENDERER")))\n'
                    'Runtime:addEventListener("enterFrame", function() print("simulator-try: frame") os.exit(7) end)\n')
         env = dict(os.environ, GALLIUM_DRIVER="llvmpipe", LIBGL_ALWAYS_SOFTWARE="1", CORONA_PATH=copy + os.sep)
         started = time.monotonic()
 
         def watch(process):
-            for window in windows_of(process.pid):
+            after = f"after {time.monotonic() - started:.0f} s"
+            for window, handles in windows_of(process.pid):
                 if window not in seen:
                     seen.append(window)
-                    print(f"windows-check: info: window after {time.monotonic() - started:.0f} s: {window}", flush=True)
+                    print(f"windows-check: info: window {after}: {window}", flush=True)
+                    print(f"windows-check: info: OpenGL files loaded: {opengl_files(process.pid)}", flush=True)
+                if video_warning(window) and not pressed:
+                    pressed.append(IGNORE)
+                    press(handles[IGNORE])
+                    print(f"windows-check: info: pressed {IGNORE} {after}", flush=True)
             if len(facts) < 3 and time.monotonic() - started > (5, 20, SIMULATOR_SECONDS - 5)[len(facts)]:
                 facts.append(os.path.join(out, f"screen-{len(facts) + 1}.png"))
                 take_screenshot(facts[-1], work)
@@ -1274,11 +1335,11 @@ def simulator(args):
                                args.seconds, env=env, cwd=copy, on_wait=watch)
     write_text(os.path.join(out, "simulator.log"), output)
     print("\n".join(f"    {line}" for line in output.splitlines()[-OUTPUT_TAIL_LINES:]))
-    worked = code == 7 and "simulator-try: frame" in output
-    reason = f"{ended(code)}; " + ("it drew a frame" if "simulator-try: frame" in output else
-                                   "the project printed but drew no frame" if "simulator-try:" in output else
-                                   "the project printed nothing") + \
-             (f"; windows seen: {[w[:3] for w in seen]}" if seen and not worked else "")
+    worked, reason = simulator_result(code, output)
+    if pressed:
+        reason += "; its warning about the video hardware was ignored"
+    if seen and not worked:
+        reason += f"; windows seen: {[window[:3] for window in seen]}"
     print(f"windows-check: {'the Simulator ran a project' if worked else 'UNTESTED: the Simulator did not run'}: {reason}")
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
@@ -1370,6 +1431,7 @@ def selftest(args):
     selftest_log(wrong)
     selftest_pins(wrong)
     selftest_pack(wrong)
+    selftest_simulator(wrong)
     expect("every case file is there", [case for case, (path, _) in CASES.items() if not os.path.isfile(path)], [],
            wrong)
     cases = read_crypto_cases()
@@ -1551,6 +1613,26 @@ def selftest_pins(wrong):
                                        (1, "Could not install Gradle distribution from 'file:/C:/wc/small.zip'.\n",
                                         "small.zip", False)):
         expect(f"refused: exit {code}, {output.splitlines()[0][:40]!r}", refused(code, output, name), wanted, wrong)
+
+
+def selftest_simulator(wrong):
+    """What a try is called, and which window is answered."""
+    line, frame = "simulator-try: renderer llvmpipe (LLVM)\n", "simulator-try: frame\n"
+    for what, code, output, wanted in (
+            ("drew", 7, line + frame, (True, "exit 7; it drew a frame with llvmpipe (LLVM)")),
+            ("drew nowhere", 7, "simulator-try: renderer \n" + frame, (False, "exit 7; it ran frames, but OpenGL names no renderer")),
+            ("drew nowhere, nil", 7, "simulator-try: renderer nil\n" + frame,
+             (False, "exit 7; it ran frames, but OpenGL names no renderer")),
+            ("no frame", 7, line, (False, "exit 7; the project printed but drew no frame")),
+            ("another exit", 0, line + frame, (False, "exit 0; it drew a frame with llvmpipe (LLVM)")),
+            ("nothing", 1, "", (False, "exit 1; the project printed nothing"))):
+        expect(f"Simulator: {what}", simulator_result(code, output), wanted, wrong)
+    warning = "WARNING: This machine does not meet the Solar2D Simulator's minimum supported video hardware requirements"
+    for what, texts, wanted in (("the warning", ["#32770", "Warning", "Cancel", warning, IGNORE], True),
+                                ("another dialog", ["#32770", "Error", "Abort", IGNORE], False),
+                                ("no such button", ["#32770", "Warning", "OK", warning], False),
+                                ("the main window", ["Afx:1", "Simulator", warning, IGNORE], False)):
+        expect(f"Simulator: {what} is answered: {wanted}", video_warning(texts), wanted, wrong)
 
 
 def selftest_pack(wrong):

@@ -10,7 +10,9 @@ Windows runner with no secret, then uses what it built:
 4. `windows-check.py pack` packs `.github/smoke-build/project` for Win32, the web and Android with that SDK's
    CoronaBuilder.
 5. `windows-check.py simulator` tries to start the Simulator with Mesa's software OpenGL. It is a try: it cannot fail
-   the job, and the step "NOT TESTED - the Simulator did not start here" shows when it did not run.
+   the job, and the step "NOT TESTED - the Simulator did not start here" shows when it did not run. When the Simulator
+   warns about the video hardware, the try answers "Ignore" as a user can, and it names the OpenGL files that were
+   loaded. A project that ran without an OpenGL renderer does not count.
 
 ## How to run it
 
@@ -55,7 +57,11 @@ python3 .github/windows-check/windows-check.py from-log <saved log>
 ```
 
 writes those files into `golden/`, and writes none if one of them does not match its first line. Commit them, and
-take `--record` out of the workflow.
+take `--record` out of the workflow once no answer is missing. The option only covers what has no file yet: an answer
+that differs from a committed file fails with it too.
+
+GitHub puts asterisks in its log in place of what looks like a password, so a line with such a text is printed as
+`hex` and its bytes in hexadecimal. `from-log` turns it back.
 
 ## Android downloads
 
