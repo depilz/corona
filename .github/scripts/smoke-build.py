@@ -5,8 +5,11 @@ Modes:
 
     run <dmg or dir>       copy `Corona Simulator.app` and `Native/` out of the Simulator DMG (or out of a
                            dir that holds both, such as an installed engine), then package
-                           .github/smoke-build/project as an Android APK and AAB and as an iOS simulator
-                           app with the copied CoronaBuilder, and check each package's contents.
+                           .github/smoke-build/project as an Android APK and AAB, as an iOS simulator
+                           app and as a web app (with the engine's webtemplate.zip) with the copied
+                           CoronaBuilder, and check each package's contents.
+        --browser PROGRAM  also open the web app's debug page in that Chrome, headless and muted, from a
+                           server on 127.0.0.1, and wait for the line the smoke project prints.
         --expect-java V    also check the engine's bundled Java: its `release` names version V, bin/java
                            and bin/jlink hold arm64 and x86_64, it has no CDS archive (.jsa), and
                            `jlink --version` prints one line under each architecture this Mac runs.
@@ -14,7 +17,8 @@ Modes:
         --project DIR      package DIR instead of .github/smoke-build/project, with the plugin archives
                            of ~/Solar2DPlugins when there is one.
     selftest <dmg or dir>  plant broken templates in copies of that layout (the iOS simulator template
-                           without its executable, Corona.aar without libcorona.so or without one ABI)
+                           without its executable, Corona.aar without libcorona.so or without one ABI,
+                           a webtemplate.zip whose JavaScript has a broken loadPackage definition)
                            and check that `run` fails on each and passes on the unbroken layout.
         --expect-java V    also pass that check on the unbroken layout, and fail it on copies whose
                            Java has another version, a single-arch bin/java, a .jsa, no bin/jlink, or a
@@ -29,15 +33,20 @@ Exit: 0 every check passed, 1 a check failed (or a selftest expectation was wron
 """
 
 import argparse
+import functools
+import http.server
 import json
 import os
 import plistlib
 import re
+import select
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+import time
 import zipfile
 
 PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "smoke-build", "project")
@@ -50,6 +59,8 @@ CORONA_BUILDER = os.path.join(NATIVE, "Corona", "mac", "bin", "CoronaBuilder.app
 ENGINE_JAVA_HOME = os.path.join(SIMULATOR_APP, "Contents", "jre", "jdk", "Contents", "Home")
 ENGINE_JAVA = os.path.join(ENGINE_JAVA_HOME, "bin", "java")
 CORONA_AAR = os.path.join(NATIVE, "Corona", "android", "lib", "gradle", "Corona.aar")
+WEB_TEMPLATE = os.path.join(RESOURCES, "webtemplate.zip")
+WEB_TEMPLATE_JS = "html/coronaHtml5App.js"
 MACHO_MAGICS = {
     bytes.fromhex(m) for m in ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "cafebabf")
 }
@@ -57,6 +68,18 @@ ANDROID_ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 IOS_SIMULATOR_ARCHS = {"arm64", "x86_64"}
 JAVA_ARCHS = {"arm64", "x86_64"}
 OUTPUT_TAIL_LINES = 40
+HTML5_FILES = ("index.html", "index-debug.html", "index-nosplash.html", f"{APP_NAME}.data", f"{APP_NAME}.bin")
+WASM_MARK = b"\0asm"
+# The packager fills the loadPackage call; a packager that matches the definition instead leaves it broken.
+# Older templates define it as `var loadPackage=function(metadata){`, newer ones as `function loadPackage(metadata){`.
+LOAD_PACKAGE_HEAD = r"(function loadPackage|loadPackage\s*=\s*function)\s*\("
+LOAD_PACKAGE_DEFINITION = re.compile(LOAD_PACKAGE_HEAD + r"\s*[A-Za-z_$][\w$]*\s*\)\s*\{")
+PLACEHOLDER = re.compile(r"CORONA_\w*PLACEHOLDER")
+PAGE = "index-debug.html"
+PAGE_LINE = "smoke-build: the project runs"
+PAGE_WAIT_SECONDS = 60
+BROWSER_FLAGS = ("--headless=new", "--mute-audio", "--disable-background-networking", "--disable-component-update",
+                 "--no-first-run", "--disable-sync", "--use-mock-keychain", "--remote-debugging-pipe")
 
 
 class SmokeError(Exception):
@@ -203,6 +226,7 @@ def package(platform, spec, layout, work, env, checks):
     params_path = os.path.join(work, f"params-{platform}.lua")
     params = dict(spec["params"], appName=APP_NAME, appVersion="1.0",
                   projectPath=os.path.join(work, "project"), dstPath=out_dir)
+    params.update({key: os.path.join(layout, path) for key, path in spec.get("layout_params", {}).items()})
     write_params(params_path, params)
     done = subprocess.run([os.path.join(layout, CORONA_BUILDER), "build", "--lua", params_path],
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
@@ -284,6 +308,132 @@ def verify_app(app, layout, checks):
     checks.record("ios codesign", codesign.returncode == 0, codesign.stderr.strip())
 
 
+def verify_html5(app, layout, checks):
+    for name in HTML5_FILES:
+        checks.record(f"html5 {name}", os.path.isfile(os.path.join(app, name)))
+    try:
+        with zipfile.ZipFile(os.path.join(app, f"{APP_NAME}.bin")) as archive:
+            wasm = archive.read(f"{APP_NAME}.wasm")
+            js = archive.read(f"{APP_NAME}.js").decode("utf-8", "replace")
+    except (OSError, KeyError, zipfile.BadZipFile) as e:
+        checks.record(f"html5 {APP_NAME}.bin readable", False, str(e))
+        return
+    checks.record(f"html5 {APP_NAME}.wasm", wasm.startswith(WASM_MARK), "starts with the WebAssembly mark")
+    checks.record(f"html5 {APP_NAME}.js names /resource.car", '"filename":"/resource.car"' in js)
+    placeholders = sorted(set(PLACEHOLDER.findall(js)))
+    checks.record(f"html5 {APP_NAME}.js no placeholder", not placeholders, ", ".join(placeholders))
+    checks.record(f"html5 {APP_NAME}.js defines loadPackage", bool(LOAD_PACKAGE_DEFINITION.search(js)))
+
+
+# ---------------------------------------------------------------- the web app in a browser
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+class DevTools:
+    """Chrome's DevTools protocol over --remote-debugging-pipe: Chrome reads fd 3, writes fd 4, NUL ends a message."""
+
+    def __init__(self, browser, profile):
+        commands_read, self.commands = os.pipe()
+        self.events, events_write = os.pipe()
+
+        def wire():
+            ends = os.dup(commands_read), os.dup(events_write)
+            os.dup2(ends[0], 3)
+            os.dup2(ends[1], 4)
+
+        self.process = subprocess.Popen([browser, *BROWSER_FLAGS, f"--user-data-dir={profile}", "about:blank"],
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL, pass_fds=(3, 4), preexec_fn=wire)
+        os.close(commands_read)
+        os.close(events_write)
+        self.buffer = b""
+        self.last_id = 0
+
+    def send(self, method, params=None, session=None):
+        self.last_id += 1
+        message = {"id": self.last_id, "method": method, "params": params or {}}
+        if session:
+            message["sessionId"] = session
+        os.write(self.commands, json.dumps(message).encode() + b"\0")
+        return self.last_id
+
+    def messages(self, deadline):
+        """Every message Chrome sends until the deadline, or until it closes the pipe."""
+        while True:
+            while b"\0" in self.buffer:
+                message, _nul, self.buffer = self.buffer.partition(b"\0")
+                yield json.loads(message)
+            left = deadline - time.monotonic()
+            if left <= 0 or not select.select([self.events], [], [], left)[0]:
+                return
+            chunk = os.read(self.events, 65536)
+            if not chunk:
+                return
+            self.buffer += chunk
+
+    def call(self, method, params=None, session=None, deadline=0):
+        sent = self.send(method, params, session)
+        for message in self.messages(deadline):
+            if message.get("id") == sent:
+                if "error" in message:
+                    raise SmokeError(f"{method}: {message['error'].get('message')}")
+                return message.get("result", {})
+        raise SmokeError(f"no answer to {method}")
+
+    def close(self):
+        """End the Chrome this object started, by its process id."""
+        self.process.terminate()
+        try:
+            self.process.wait(10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+        os.close(self.commands)
+        os.close(self.events)
+
+
+def wait_for_page(devtools, url, deadline):
+    """Open url in a new tab; return Chrome's version, whether PAGE_LINE was printed, and the first exception."""
+    version = devtools.call("Browser.getVersion", deadline=deadline).get("product", "Chrome")
+    target = devtools.call("Target.createTarget", {"url": "about:blank"}, deadline=deadline)["targetId"]
+    session = devtools.call("Target.attachToTarget", {"targetId": target, "flatten": True},
+                            deadline=deadline)["sessionId"]
+    devtools.call("Runtime.enable", session=session, deadline=deadline)
+    devtools.send("Page.navigate", {"url": url}, session)
+    exception = ""
+    for message in devtools.messages(deadline):
+        params = message.get("params", {})
+        if message.get("method") == "Runtime.consoleAPICalled":
+            if PAGE_LINE in " ".join(str(arg.get("value", "")) for arg in params.get("args", [])):
+                return version, True, exception
+        elif message.get("method") == "Runtime.exceptionThrown" and not exception:
+            details = params.get("exceptionDetails", {})
+            exception = details.get("exception", {}).get("description") or details.get("text", "")
+    return version, False, exception
+
+
+def open_page(app, browser, work, checks):
+    """Serve the web app on 127.0.0.1 and wait, with a limit, for its debug page to print PAGE_LINE."""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=app))
+    devtools = DevTools(browser, os.path.join(work, "chrome-profile"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}/{PAGE}"
+    try:
+        version, printed, exception = wait_for_page(devtools, url, time.monotonic() + PAGE_WAIT_SECONDS)
+        detail = f"{version}, {PAGE}, " + (f"printed {PAGE_LINE!r}" if printed else
+                                           f"did not print {PAGE_LINE!r} within {PAGE_WAIT_SECONDS} s")
+        checks.record("html5 page", printed, detail + (f"; first exception: {exception}" if exception else ""))
+    except SmokeError as e:
+        checks.record("html5 page", False, f"{browser}: {e}")
+    finally:
+        devtools.close()
+        server.shutdown()
+        server.server_close()
+
+
 # ---------------------------------------------------------------- the engine's Java
 
 def java_release_versions(home):
@@ -329,17 +479,20 @@ def check_java(layout, expected, checks):
 # The packages the smoke builds: CoronaBuilder params beyond the common ones, the output, its checks.
 # Android has no certificatePath: CoronaBuilder signs with the engine's shipped debug.keystore.
 # iOS targets the simulator: with no signing identity CoronaBuilder signs it ad hoc.
+# The web app is packed with the engine's own template, not with one CoronaBuilder might find elsewhere.
 PACKS = {
     "android": {"params": {"platform": "android", "androidAppPackage": "com.example.smoke"},
                 "output": f"{APP_NAME}.apk", "verify": verify_apk},
     "ios": {"params": {"platform": "ios", "targetDevice": "ios-simulator"},
             "output": f"{APP_NAME}.app", "verify": verify_app},
+    "html5": {"params": {"platform": "html5"}, "layout_params": {"webtemplate": WEB_TEMPLATE},
+              "output": f"{APP_NAME}.html5", "verify": verify_html5},
 }
 
 
 # ---------------------------------------------------------------- run
 
-def smoke(layout, work, expect_java=None, project=None):
+def smoke(layout, work, expect_java=None, project=None, browser=None):
     """Package and check every entry of PACKS from a copied layout; return the failed check names."""
     checks = Checks()
     # CoronaBuilder falls back to JAVA_HOME when the engine has no Java of its own, which hides the loss.
@@ -359,33 +512,42 @@ def smoke(layout, work, expect_java=None, project=None):
         output = package(platform, spec, layout, work, env, checks)
         if output:
             spec["verify"](output, layout, checks)
+    web_app = os.path.join(work, "out", "html5", PACKS["html5"]["output"])
+    if not browser:
+        print(f"smoke-build: not opened: html5 {PAGE} in a browser (no --browser)", flush=True)
+    elif os.path.isdir(web_app):
+        open_page(web_app, browser, work, checks)
     return checks.failed
 
 
-def check_run_options(expect_java, keep, project):
+def check_run_options(expect_java, keep, project, browser=None):
     if expect_java is not None and not expect_java:
         raise SmokeError("--expect-java needs a version")
     if keep and os.path.exists(keep) and (not os.path.isdir(keep) or os.listdir(keep)):
         raise SmokeError(f"--keep {keep} exists and is not an empty dir")
     if project and not os.path.isdir(project):
         raise SmokeError(f"no such project dir: {project}")
+    if browser and not os.access(browser, os.X_OK):
+        raise SmokeError(f"--browser {browser} is not a program")
+    if browser and project:
+        raise SmokeError("--browser waits for the line the smoke's own project prints: it cannot go with --project")
 
 
 def keep_packages(work, keep):
-    """Copy out/<platform>/ (the APK and AAB, the iOS app) into keep: what was made, also after a failed check."""
+    """Copy out/<platform>/ (APK and AAB, iOS app, web app) into keep: what was made, also after a failed check."""
     out = os.path.join(work, "out")
     if os.path.isdir(out):
         copy_tree(out, keep)
         print(f"smoke-build: packages kept in {keep}")
 
 
-def run(source, expect_java=None, keep=None, project=None):
-    check_run_options(expect_java, keep, project)
+def run(source, expect_java=None, keep=None, project=None, browser=None):
+    check_run_options(expect_java, keep, project, browser)
     work = tempfile.mkdtemp(prefix="smoke-build-")
     try:
         layout = os.path.join(work, "layout")
         copy_engine(source, layout, work)
-        failed = smoke(layout, work, expect_java, project)
+        failed = smoke(layout, work, expect_java, project, browser)
         if keep:
             keep_packages(work, keep)
     finally:
@@ -431,6 +593,21 @@ def remove_one_abi(layout):
     remove_from_aar(layout, r"jni/arm64-v8a/.*")
 
 
+def break_template_js(layout):
+    """Give the template's loadPackage definition an object for a parameter, as a packager that matches it leaves it."""
+    path = os.path.join(layout, WEB_TEMPLATE)
+    broken = path + ".broken"
+    with zipfile.ZipFile(path) as src, zipfile.ZipFile(broken, "w", zipfile.ZIP_DEFLATED) as dst:
+        for info in src.infolist():
+            data = src.read(info)
+            if info.filename == WEB_TEMPLATE_JS:
+                data, count = re.subn(LOAD_PACKAGE_HEAD.encode() + rb"[^)]*\)", rb'\1({"files":[]})', data, 1)
+                if not count:
+                    raise SmokeError(f"no loadPackage definition in {WEB_TEMPLATE_JS} of {path}")
+            dst.writestr(info, data)
+    os.replace(broken, path)
+
+
 def java_bin(layout, tool):
     return os.path.join(layout, ENGINE_JAVA_HOME, "bin", tool)
 
@@ -470,6 +647,8 @@ SELFTEST_CASES = [
     ("iOS simulator template without its executable fails", remove_template_executable, "ios executable"),
     ("Corona.aar without libcorona.so fails", remove_libcorona, "android lib/"),
     ("Corona.aar without one ABI fails", remove_one_abi, "android lib/arm64-v8a/"),
+    ("webtemplate.zip whose JavaScript has a broken loadPackage definition fails", break_template_js,
+     f"html5 {APP_NAME}.js defines loadPackage"),
 ]
 
 # Checked with check_java alone: a planted Java changes nothing the packs check.
@@ -552,12 +731,14 @@ def main(argv):
                                  help="the version the engine's bundled Java must be, e.g. 21.0.13.1 or 21.0.13.1+2")
     modes.choices["run"].add_argument("--keep", metavar="DIR", help="copy the packages out into DIR")
     modes.choices["run"].add_argument("--project", metavar="DIR", help="the project to package instead of the smoke's own")
+    modes.choices["run"].add_argument("--browser", metavar="PROGRAM",
+                                      help="a Chrome program to open the web app's debug page in, headless and muted")
     args = parser.parse_args(argv)
     source = os.path.abspath(args.source)
     if args.mode == "selftest":
         return selftest(source, args.expect_java)
     return run(source, args.expect_java, args.keep and os.path.abspath(args.keep),
-               args.project and os.path.abspath(args.project))
+               args.project and os.path.abspath(args.project), args.browser)
 
 
 if __name__ == "__main__":

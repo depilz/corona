@@ -423,10 +423,11 @@ jobs:
         with:
           name: Simulator-macOS
           path: Simulator-macOS
-      - name: Package and check an Android APK and an iOS simulator app
+      - name: Package and check an Android APK, an iOS simulator app and a web app
         run: |
           BUNDLED_JAVA="$(awk '$1 == "temurin-jdk-mac-aarch64" { print $6 }' .github/pins/downloads.txt)"
-          JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME_17_arm64}" ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" python3 .github/scripts/smoke-build.py run --expect-java "$BUNDLED_JAVA" Simulator-macOS/*.dmg
+          CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+          JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME_17_arm64}" ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" python3 .github/scripts/smoke-build.py run --expect-java "$BUNDLED_JAVA" --browser "$CHROME" Simulator-macOS/*.dmg
 
   check-notarization:
     runs-on: xcode-27
