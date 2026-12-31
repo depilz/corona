@@ -142,6 +142,9 @@
          </artifact>
       </component>
       <component group="com.android.tools.build" name="aapt2" version="8.8.0-12006047">
+         <artifact name="aapt2-8.8.0-12006047-windows.jar">
+            <sha256 value="712a75b3260114573b075d54eb112751513acc6b14fdd3cb10f988812c0683e3" origin="printed by the second Windows run; no second source; from dl.google.com"/>
+         </artifact>
          <artifact name="aapt2-8.8.0-12006047.pom">
             <sha256 value="ee7f64dcc4f4821904da646db020220232a9ebe7c9ec698b9c37f3cbbc121730" origin="copied from a Gradle cache; from dl.google.com"/>
          </artifact>
