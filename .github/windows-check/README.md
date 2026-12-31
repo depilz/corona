@@ -58,8 +58,8 @@ python3 .github/windows-check/windows-check.py from-log <saved log>
 ```
 
 writes those files into `golden/`, and writes none if one of them does not match its first line. Read them, then commit
-them. The workflow runs the libraries without `--record`. The option lets a run with a missing answer pass, for a run by
-hand; an answer that differs from a committed file fails with it too.
+them. No step of the workflow uses `--record`. The option lets a run with a missing answer pass, for a run by hand; an
+answer that differs from a committed file fails with it too.
 
 To replace answers that are meant to change, delete their file in `golden/`: the next run fails and prints the new ones.
 
@@ -76,9 +76,10 @@ the machine is used unchecked.
 
 Gradle refuses any file that is not in the list or differs from it, at every run. The pack then hashes what Gradle
 fetched: a listed file that differs is a FAIL, and the files outside the list are printed between two
-`windows-check: pins` lines and are PINS NEEDED. Gradle stops at the first files it refuses, so files it asks for after
-them show only in a later run. Each run also plants two refusals: the pack with one wrong sum in the list, which must
-stop and name that file, and the wrapper given a small local zip with a wrong sum, which it must refuse.
+`windows-check: pins` lines and are PINS NEEDED, which fails the job. Gradle stops at the first files it refuses, so
+files it asks for after them show only in a later run. Each run also plants two refusals: the pack with one wrong sum in
+the list, which must stop and name that file, and the wrapper given a small local zip with a wrong sum, which it must
+refuse.
 
 **The list moves with Android's build tool.** Whoever changes the template's Gradle, its Android Gradle plugin or a
 library it fetches changes the list in the same pull request, together with `GRADLE_ZIP` and `GRADLE_SHA256` in

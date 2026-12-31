@@ -215,12 +215,10 @@ jobs:
         timeout-minutes: 7
         run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built win32 html5
 
-      # --record until Gradle asks for no file outside the list: it stops at the first group with one, and prints them all
-      # as PINS NEEDED only over several runs.
       - name: Package an Android app
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         timeout-minutes: 20
-        run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built --android-sdk "$env:ANDROID_HOME" --record android
+        run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built --android-sdk "$env:ANDROID_HOME" android
 
       # A try, not a check: the machine has no graphics card. It cannot fail the job; the next step says whether it ran.
       - name: Try to start the Simulator
