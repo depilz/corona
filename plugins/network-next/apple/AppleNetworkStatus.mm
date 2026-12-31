@@ -66,6 +66,16 @@ static NSData* numericAddress( const char *name )
 	}
 
 	NSData *address = [NSData dataWithBytes:info->ai_addr length:info->ai_addrlen];
+	const struct sockaddr_in6 *ipv6 = (const struct sockaddr_in6*)info->ai_addr;
+	if ( AF_INET6 == info->ai_family && IN6_IS_ADDR_V4MAPPED( &ipv6->sin6_addr ) )
+	{
+		// "::ffff:127.0.0.1" is another way to write 127.0.0.1.
+		struct sockaddr_in ipv4 = {};
+		ipv4.sin_len = sizeof( ipv4 );
+		ipv4.sin_family = AF_INET;
+		memcpy( &ipv4.sin_addr, &ipv6->sin6_addr.s6_addr[12], sizeof( ipv4.sin_addr ) );
+		address = [NSData dataWithBytes:&ipv4 length:sizeof( ipv4 )];
+	}
 	freeaddrinfo( info );
 	return address;
 }
@@ -80,8 +90,9 @@ static bool isOnInterfaceNetwork( const struct sockaddr *address, const struct i
 	}
 
 	bool isIPv4 = ( AF_INET == address->sa_family );
+	const struct sockaddr_in6 *ipv6 = (const struct sockaddr_in6*)address;
 	// A link-local address belongs to one interface; without its interface it cannot be reached.
-	if ( ! isIPv4 && ( (const struct sockaddr_in6*)address )->sin6_scope_id != ( (const struct sockaddr_in6*)interface->ifa_addr )->sin6_scope_id )
+	if ( ! isIPv4 && IN6_IS_ADDR_LINKLOCAL( &ipv6->sin6_addr ) && ipv6->sin6_scope_id != ( (const struct sockaddr_in6*)interface->ifa_addr )->sin6_scope_id )
 	{
 		return false;
 	}
