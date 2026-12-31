@@ -10,7 +10,9 @@ Files:
 - `../scripts/smoke-build.py`: the script.
 - `../scripts/package-diff.py`: compares two APKs or two AABs by content, for example the packages two engines made of
   one project (see "Comparing packages" below).
-- `project/`: the project it packages (a `main.lua` that prints one line, and a `build.settings` with no plugins).
+- `project/`: the project it packages (a `main.lua` that prints one line, and a `build.settings` with no plugins). In the
+  web app it first loads `old_names.js`, a JS plugin that uses each name an older Emscripten gave to plugins; when one is
+  missing or answers wrong, the line is not printed.
 
 ## What `run` does
 
