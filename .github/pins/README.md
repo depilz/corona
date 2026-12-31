@@ -207,5 +207,5 @@ of the following has run on a GitHub runner yet; each stays untested until the r
   the .NET runtime at 8.0.34, and each install in its own step;
 - the Android jobs on the runner: Gradle 8.14.9 fetched and checked by the wrapper, dependency verification on the
   runner's first build, and the NDK and CMake that the Android Gradle Plugin fetches there;
-- the smoke job with `--expect-java`;
+- the smoke job with `--expect-java`, and with `--browser` and the runner's own Chrome;
 - ImageMagick without Ghostscript (see above).
