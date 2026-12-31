@@ -74,7 +74,8 @@ SMOKE_PROJECT = os.path.join(GITHUB, "smoke-build", "project")
 GOLDEN = os.path.join(HERE, "golden")
 CRYPTO_CASES = os.path.join(HERE, "vectors", "crypto.txt")
 WINDOWS = os.name == "nt"
-CASE_SECONDS = 180
+CASE_SECONDS = 90
+HOST_SECONDS = 90
 PACK_SECONDS = {"win32": 150, "html5": 150, "android": 780}
 PLANTED_PACK_SECONDS = 150
 PLANTED_WRAPPER_SECONDS = 60
@@ -233,15 +234,19 @@ class Goldens:
 
     def is_known(self, case, name, problem):
         """Say KNOWN for a listed failure, and FAIL for a listed one that passes, so the list cannot go stale. With
-        --record a listed case that passes is compared too, so that its answers are there when the file goes."""
+        --record a listed case that passes is recorded instead, so that its answers are there when the file goes."""
         known = self.known_failure(case)
         if not known:
             return False
         if problem:
             self.checks.say("KNOWN", name, f"{problem}; {known}")
             return True
-        self.checks.record(name, False, f"passed, but {case}.known-failure.txt says it fails: delete the file")
-        return not self.recording
+        passed = f"passed, but {case}.known-failure.txt says it fails: delete the file"
+        if self.recording:
+            self.checks.say("info", name, passed)
+            return False
+        self.checks.record(name, False, passed)
+        return True
 
     def compare(self, case, program, values):
         text = "".join(f"{name}={value}\n" for name, value in sorted(values.items()))
@@ -714,7 +719,7 @@ def build_host(args):
     os.makedirs(host, exist_ok=True)
     for name in ("crypto", "markdown", "lua"):
         code, output = run(["cmd", "/d", "/c", os.path.join(HERE, "host", "build.cmd"), name,
-                            os.path.abspath(args.engine), host], 600)
+                            os.path.abspath(args.engine), host], HOST_SECONDS)
         made = os.path.isfile(os.path.join(host, f"check-{name}.exe"))
         checks.record(f"build check-{name}.exe", code == 0 and made, ended(code))
         if code != 0 or not made:
@@ -1094,7 +1099,8 @@ def pack_one(target, args, sdk, builder, project, work, out, env, checks):
         if outside and code == 0:
             checks.record("android pack", False, "Gradle used files outside the list without refusing them")
             return
-        if outside and code is not None:
+        # Any other failure falls through to the FAIL below, whatever else is in the cache.
+        if outside and code is not None and REFUSED.search(output):
             checks.say("PINS NEEDED", "android pack", f"stopped by Gradle at files outside the list, {seconds} s")
             checks.tail(output)
             return
@@ -1322,7 +1328,7 @@ def selftest(args):
         expect("a listed change did not happen", words(text, [("compare_release", one)], "b\n"), (["FAIL"], 1), wrong)
         for listed, problem, recording, wanted in ((True, "exit 1", False, (True, ["KNOWN"])),
                                                    (True, "", False, (True, ["FAIL"])),
-                                                   (True, "", True, (False, ["FAIL"])),
+                                                   (True, "", True, (False, [])),
                                                    (False, "exit 1", False, (False, []))):
             known = os.path.join(folder, "k.known-failure.txt")
             write_text(known, "a reason\n" if listed else "")
@@ -1350,6 +1356,7 @@ def selftest(args):
 
     selftest_log(wrong)
     selftest_pins(wrong)
+    selftest_pack(wrong)
     expect("every case file is there", [case for case, (path, _) in CASES.items() if not os.path.isfile(path)], [],
            wrong)
     cases = read_crypto_cases()
@@ -1528,6 +1535,51 @@ def selftest_pins(wrong):
                                        (1, "Could not install Gradle distribution from 'file:/C:/wc/small.zip'.\n",
                                         "small.zip", False)):
         expect(f"refused: exit {code}, {output.splitlines()[0][:40]!r}", refused(code, output, name), wanted, wrong)
+
+
+def selftest_pack(wrong):
+    """What an Android pack is called when it fails, and that both refusals are planted, with stand-ins for the rest."""
+    kept = {name: globals()[name] for name in ("android_template", "template_is_pinned", "build_app", "check_downloads",
+                                               "find_release", "pack_environment", "pack_one", "plant_wrong_sum",
+                                               "plant_wrapper")}
+    drive = os.environ.get("SystemDrive")
+    refusal = "Dependency verification failed for configuration ':app:x'\nOne artifact failed verification: a.jar\n"
+    with tempfile.TemporaryDirectory() as folder:
+        def words(code, output, outside):
+            checks = Checks(quiet=True)
+            globals().update(build_app=lambda *_: (code, output, os.path.join(folder, "none.apk"), 1),
+                             check_downloads=lambda *_, **__: outside)
+            pack_one("android", argparse.Namespace(label="x"), folder, "", "", folder, folder,
+                     {"GRADLE_USER_HOME": folder}, checks)
+            return {word: names for word, names in checks.names.items() if names and word != "ok"}
+
+        try:
+            globals().update(android_template=lambda sdk: "", template_is_pinned=lambda *_: True)
+            for what, got, wanted in (
+                    ("stopped at a new file", words(1, refusal, True), {"PINS NEEDED": ["android pack"]}),
+                    ("a new file, but another failure", words(1, "failed to find target android-36\n", True),
+                     {"FAIL": ["android pack"]}),
+                    ("a new file, stopped at its limit", words(None, refusal, True), {"FAIL": ["android pack"]}),
+                    ("a new file that was not refused", words(0, "", True), {"FAIL": ["android pack"]}),
+                    ("a failure with every file listed", words(1, refusal, False), {"FAIL": ["android pack"]})):
+                expect(f"android pack: {what}", got, wanted, wrong)
+
+            ran = []
+            os.environ["SystemDrive"] = folder
+            globals().update(find_release=lambda sdk: folder, pack_environment=lambda *_: {},
+                             pack_one=lambda target, *_: ran.append(target),
+                             plant_wrong_sum=lambda *_: ran.append("wrong sum"),
+                             plant_wrapper=lambda *_: ran.append("wrapper"))
+            with contextlib.redirect_stdout(None):
+                pack(argparse.Namespace(sdk="", out=folder, android_sdk=None, label="x", record=False,
+                                        targets=["android"]))
+            expect("an android pack plants both refusals", ran, ["android", "wrong sum", "wrapper"], wrong)
+        finally:
+            globals().update(kept)
+            if drive is None:
+                os.environ.pop("SystemDrive", None)
+            else:
+                os.environ["SystemDrive"] = drive
 
 
 def main():
