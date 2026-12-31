@@ -178,12 +178,22 @@ two("lock.range", lfs.lock(file, "w", 1, 2))
 two("unlock.range", lfs.unlock(file, 1, 2))
 results("lock.badMode", (pcall(lfs.lock, file, "x")))
 if case.windows then
-	-- Windows locks belong to the handle: a second handle of the same program is refused.
-	lfs.lock(file, "w", 0, 1)
-	local other = assert(io.open(path("file"), "r+b"))
+	-- Lua opens with _wfopen_s here, which shares a file only between readers: one open for writing cannot be opened again.
+	local second, refusal = io.open(path("file"), "r+b")
+	results("open.second", second, tostring(refusal):match("[^:]*$"))
+	if second then second:close() end
+	-- So the lock is held by one reader and asked for by another. Windows locks belong to the handle, not to the program.
+	file:close()
+	file = assert(io.open(path("file"), "rb"))
+	local other = assert(io.open(path("file"), "rb"))
+	two("lock.reader", lfs.lock(file, "w", 0, 1))
 	two("lock.held", lfs.lock(other, "w", 0, 1))
+	two("unlock.reader", lfs.unlock(file, 0, 1))
+	two("lock.freed", lfs.lock(other, "w", 0, 1))
+	lfs.unlock(other, 0, 1)
 	other:close()
-	lfs.unlock(file, 0, 1)
+	file:close()
+	file = assert(io.open(path("file"), "r+b"))
 	two("unlock.notLocked", lfs.unlock(file, 0, 1))
 	results("setmode.text", lfs.setmode(file, "text"))
 	results("setmode.binary", lfs.setmode(file, "binary"))
