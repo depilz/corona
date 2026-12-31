@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/windows-check.yml"
       - ".github/scripts/windows-*.py"
+      - ".github/windows-check/**"
       - ".gitmodules"
       - "bin/lua2c.lua"
       - "bin/rcc.lua"
@@ -60,6 +61,7 @@ jobs:
       - name: Look up every file the Windows projects name
         run: |
           python3 .github/scripts/windows-build.py selftest
+          python3 .github/windows-check/windows-check.py selftest
           python3 .github/scripts/windows-files.py .
 
   build:
@@ -160,6 +162,45 @@ jobs:
             echo "::error title=Tree changed::The build changed or left files that git sees. The list is in this step's log."
             exit 1
           fi
+
+      # The three programs of host/ link the libraries the solutions left in the tree.
+      - name: Build the test programs
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 5
+        run: python .github/windows-check/windows-check.py build-host --engine . --host "$env:RUNNER_TEMP\host"
+
+      # The last public Windows release, unpacked by an administrative install: the answers to compare with.
+      - name: Unpack the released SDK
+        id: release
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          $msi = "$env:RUNNER_TEMP\release.msi"
+          curl.exe --fail --location --silent --show-error --retry 3 --output $msi https://github.com/coronalabs/corona/releases/download/3740/Solar2D-Windows-2026.3740.msi
+          if ($LASTEXITCODE -ne 0) { throw "curl ended with $LASTEXITCODE" }
+          if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne '228f52656f63684a733a90b25662476e03e0340d33e342932bd4c1da464f2be9') { throw 'The download is not the expected file' }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\run-logs" | Out-Null
+          $arguments = '/a', "`"$msi`"", '/qn', '/l*v', "`"$env:RUNNER_TEMP\run-logs\msi.log`"", "TARGETDIR=`"$env:RUNNER_TEMP\release`""
+          $code = (Start-Process msiexec.exe -ArgumentList $arguments -Wait -PassThru).ExitCode
+          if ($code -ne 0) { Get-Content "$env:RUNNER_TEMP\run-logs\msi.log" -Tail 40; throw "msiexec ended with $code" }
+          Remove-Item $msi
+
+      # No answers are committed yet: this run records them and prints each file for windows-check.py from-log.
+      - name: Check the libraries
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          $release = @(if ('${{ steps.release.outcome }}' -eq 'success') { '--release', "$env:RUNNER_TEMP\release" })
+          python .github/windows-check/windows-check.py libraries --engine . --host "$env:RUNNER_TEMP\host" --out "$env:RUNNER_TEMP\run-logs\libraries" --record @release
+
+      - name: Upload the answers
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-answers
+          path: ${{ runner.temp }}/run-logs
+          retention-days: 14
+          if-no-files-found: warn
 
       - name: Upload the logs
         if: ${{ !cancelled() }}
