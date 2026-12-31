@@ -1,0 +1,171 @@
+name: Windows check
+
+# Builds the Windows app template, Simulator and CoronaBuilder with no secret: nothing is signed and no installer is made.
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/windows-check.yml"
+      - ".github/scripts/windows-*.py"
+      - ".gitmodules"
+      - "bin/lua2c.lua"
+      - "bin/rcc.lua"
+      - "external/**"
+      - "librtt/**"
+      - "modules/**"
+      - "platform/android/AntLiveManifest/**"
+      - "platform/android/*AndroidAppPackager*"
+      - "platform/android/create_build_properties.lua"
+      - "platform/android/project/**"
+      - "platform/android/resources/**"
+      - "platform/iphone/Rtt_IPhoneGLVideoTexture.h"
+      - "platform/resources/**"
+      - "platform/shared/**"
+      - "platform/windows/**"
+      - "plugins/**"
+      - "sdk/dmg/**"
+      - "simulator-extensions/**"
+      - "subrepos/**"
+      - "tools/CoronaBuilder/**"
+      - "tools/car/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+env:
+  # The Visual C++ tools and Windows SDK the engine's projects are written for.
+  VC_TOOLS_VERSION: "14.29"
+  WINDOWS_SDK_VERSION: "10.0.19041.0"
+  # The submodules the three solutions read; windows-files.py fails when one of them is left out.
+  SUBMODULES: >-
+    external/Box2D external/CryptoPP external/live-libs external/luafilesystem external/luasocket
+    plugins/gameNetwork plugins/licensing plugins/network simulator-extensions/welcomescreen
+    subrepos/composer subrepos/easing subrepos/timer subrepos/transition subrepos/widget
+
+jobs:
+  files:
+    name: Windows project files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Get the submodules
+        run: git submodule update --init --depth 1 --jobs 8 -- $SUBMODULES
+      - name: Look up every file the Windows projects name
+        run: |
+          python3 .github/scripts/windows-build.py selftest
+          python3 .github/scripts/windows-files.py .
+
+  build:
+    name: Windows build
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      # The release builds the repository's own bytes, so no line ends are converted here either.
+      - name: Set up git
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Get the submodules
+        shell: bash
+        timeout-minutes: 5
+        run: git submodule update --init --depth 1 --jobs 8 -- $SUBMODULES
+
+      # The release build signs each program with credentials this check does not have.
+      - name: Turn code signing off
+        shell: bash
+        run: |
+          script=platform/windows/Build.Tools/CoronaLabsInc.Sign.bat
+          git update-index --skip-worktree "$script"
+          printf '@echo Not signed: %%1\r\n@exit /b 0\r\n' > "$script"
+
+      # The image has the v142 compiler but not its MFC and ATL; 16.11 is the Visual Studio release of the 14.29 tools.
+      - name: Install MFC for the v142 tools
+        id: mfc
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:VC_TOOLS_VERSION -or -not $env:WINDOWS_SDK_VERSION) { Write-Host '::error title=Versions::VC_TOOLS_VERSION and WINDOWS_SDK_VERSION must be set'; exit 1 }
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\Include\$env:WINDOWS_SDK_VERSION\um\Windows.h")) { Write-Host "::error title=Windows SDK::Windows SDK $env:WINDOWS_SDK_VERSION was not found"; exit 1 }
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vs = & "$installer\vswhere.exe" -latest -version '[17.0,18.0)' -products * -property installationPath
+          if (-not $vs) { Write-Host '::error title=Visual Studio::Visual Studio 2022 was not found'; exit 1 }
+          function Find-Mfc {
+            Get-ChildItem "$vs\VC\Tools\MSVC" -Directory -Filter "$env:VC_TOOLS_VERSION.*" | Where-Object {
+              (Test-Path "$($_.FullName)\atlmfc\include\afxwin.h") -and
+              (Test-Path "$($_.FullName)\atlmfc\include\atlstr.h") -and
+              (Test-Path "$($_.FullName)\atlmfc\lib\x86\mfc140u.lib") -and
+              (Test-Path "$($_.FullName)\bin\Hostx86\x86\cl.exe") }
+          }
+          if (-not (Find-Mfc)) {
+            $start = Get-Date
+            $arguments = 'modify', '--installPath', "`"$vs`"", '--add', "Microsoft.VisualStudio.Component.VC.$env:VC_TOOLS_VERSION.16.11.MFC", '--quiet', '--norestart'
+            $process = Start-Process "$installer\vs_installer.exe" -ArgumentList $arguments -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
+            $code = $process.ExitCode
+            Write-Host "Installer ended with $code after $([int]((Get-Date) - $start).TotalSeconds) s"
+            if (@(0, 3010) -notcontains $code -or -not (Find-Mfc)) {
+              $logs = "$env:RUNNER_TEMP\windows-logs\installer"
+              New-Item -ItemType Directory -Force $logs | Out-Null
+              Get-ChildItem $env:TEMP -Filter 'dd_*' -File | Where-Object LastWriteTime -ge $start | Copy-Item -Destination $logs
+              Get-ChildItem $logs -Filter 'dd_*errors.log' | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+              Write-Host "::error title=MFC is missing::The Visual Studio installer ended with $code and the $env:VC_TOOLS_VERSION MFC files are not there. Its logs are in the artifact."
+              exit 1
+            }
+          }
+          Write-Host "MFC found in $((Find-Mfc).FullName)"
+          exit 0
+
+      # Each solution builds even after another one failed, so that one run shows every error.
+      - name: Build Corona.Shell.sln
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 15
+        run: python .github/scripts/windows-build.py build Corona.Shell.sln --out "$env:RUNNER_TEMP\windows-logs"
+
+      - name: Build Corona.Simulator.sln
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 20
+        run: python .github/scripts/windows-build.py build Corona.Simulator.sln --out "$env:RUNNER_TEMP\windows-logs"
+
+      - name: Build CoronaBuilder.sln
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 10
+        run: python .github/scripts/windows-build.py build CoronaBuilder.sln --out "$env:RUNNER_TEMP\windows-logs"
+
+      - name: Report
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 2
+        run: python .github/scripts/windows-build.py report --out "$env:RUNNER_TEMP\windows-logs"
+
+      - name: The build changed no tracked file
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          changed=$(git status --porcelain --ignore-submodules=none)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error title=Tree changed::The build changed or left files that git sees. The list is in this step's log."
+            exit 1
+          fi
+
+      - name: Upload the logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-logs
+          path: ${{ runner.temp }}/windows-logs
+          retention-days: 14
+          if-no-files-found: warn
