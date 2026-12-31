@@ -9,6 +9,7 @@ Files:
 
 - `downloads.txt`: the manifest, one row per pinned item.
 - `../scripts/fetch-pinned.sh`: the helper that downloads a `file` row and checks it.
+- `../scripts/setup-emscripten.sh`: installs the HTML5 build's compiler from three `file` rows.
 
 ## The manifest
 
@@ -54,6 +55,27 @@ Exit codes:
 `selftest` runs every case above against a scratch manifest of `file://` addresses, with no network, and checks that
 every row of `downloads.txt` is well formed and named once. `PINS_MANIFEST` points the helper at another manifest.
 
+## The Emscripten toolchain
+
+```
+.github/scripts/setup-emscripten.sh <folder>
+.github/scripts/setup-emscripten.sh selftest
+```
+
+It fetches the rows `emscripten-mac-arm64`, `emscripten-node-mac-arm64` and `emscripten-python-mac-arm64` with the
+helper, unpacks them into `<folder>/toolchain`, `<folder>/node` and `<folder>/python`, writes the compiler's config
+file, and prints the path of `<folder>/env.sh`. Source that file to put `emcc`, `node` and `python3` first in the `PATH`:
+
+```
+. "$(.github/scripts/setup-emscripten.sh "$HOME/emscripten")"
+```
+
+It needs nothing else: no emsdk script, npm or pip (the toolchain archive carries the JavaScript packages the compiler
+runs on). `<folder>` must be empty or missing; `env.sh` is written only when everything else is in place. The rows are
+builds for macOS on arm64. Exit codes are the helper's, with 2 also for an archive that does not unpack into one top
+folder holding the expected program. `selftest` runs on small archives with no network. `toolchain-check.py` checks that
+each row it names is a `file` row.
+
 ## Bumping a pin
 
 1. Download the new file once and compare it with the checksum its publisher gives. Where there is none, say so in the
@@ -74,6 +96,10 @@ Where some hashes come from:
 
 - `emsdk.tar.xz`: its publisher gives no checksum. The hash was computed from an older copy of the same size
   (238481477 bytes; the release file has not changed since 2021). The first fetch on a runner confirms it.
+- `emscripten-mac-arm64` and `emscripten-python-mac-arm64`: their publisher gives no sha256, only an MD5 in the
+  storage's object metadata. Each was downloaded once, its MD5 compared with that one, and its sha256 computed.
+- `emscripten-node-mac-arm64`: Node 24.7.0 as Emscripten's storage serves it. Its sha256 is the one nodejs.org lists in
+  `SHASUMS256.txt` for v24.7.0, and the downloaded file matched it.
 - `jre.win32.7z` and `redist.win32.7z`: no checksum is published. Each was downloaded once and its hash computed. The
   Java inside `jre.win32.7z` is JetBrains Runtime 17.0.6 (its `release` file). `redist.win32.7z` holds Microsoft's
   Visual C++ runtime DLLs.
@@ -153,8 +179,8 @@ Seven installs keep no checksum of ours. Each is checked by its own installer, o
 
 Two more fetches are not in the manifest:
 
-- The SDL2 port (`version_24`, from GitHub) of the HTML5 build: the pinned Emscripten SDK fetches it and checks it
-  against a hash of its own.
+- The SDL2 port of the HTML5 build, from GitHub: the pinned Emscripten fetches it and checks it against a hash of its
+  own (`version_24` with `emsdk.tar.xz`, release 2.32.10 with the toolchain of `setup-emscripten.sh`).
 - The Android Gradle Plugin and the libraries that the smoke job's test app resolves: nobody checks them, because the
   app template carries no verification file. They are never shipped.
 

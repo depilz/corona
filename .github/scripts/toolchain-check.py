@@ -9,6 +9,7 @@ Modes:
                           gradle-wrapper.jar agree with the manifest's record rows;
                         - bundle-jdk.sh: each Java row it fetches is a file row of the manifest, and
                           the rows share one version;
+                        - setup-emscripten.sh: each row it fetches is a file row of the manifest;
                         - .github/workflows/*.yml: every `uses:` names a full 40-hex commit SHA, and
                           no line runs curl or wget, except a POST whose first URL is one of the
                           chat services in CHAT_POSTS, with no output file and no second curl or
@@ -44,6 +45,7 @@ import tempfile
 DEFAULT_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 MANIFEST = ".github/pins/downloads.txt"
 BUNDLE_JDK = ".github/scripts/bundle-jdk.sh"
+SETUP_EMSCRIPTEN = ".github/scripts/setup-emscripten.sh"
 WORKFLOWS = ".github/workflows"
 ANDROID = "platform/android"
 ROOT_GRADLE = f"{ANDROID}/build.gradle.kts"
@@ -160,22 +162,32 @@ def check_wrapper(root, rows):
     return failures
 
 
-def check_java(root, rows):
-    for n, line in enumerate(read_lines(root, BUNDLE_JDK), 1):
+def fetched_rows(root, script, rows):
+    """The ROWS="..." line of script: its line number, the names it lists, and a failure per name that is not a
+    file row of the manifest."""
+    for n, line in enumerate(read_lines(root, script), 1):
         match = ROWS_LINE.match(line)
         if not match:
             continue
         names = match.group(1).split()
         if not names:
-            raise CheckError(f"{where(BUNDLE_JDK, n)}: ROWS names no Java row")
-        failures = [f"{where(BUNDLE_JDK, n)}: {name} is not a file row of {MANIFEST}"
-                    for name in names if rows.get(name, {}).get("kind") != "file"]
-        versions = sorted({rows[name]["version"] for name in names if name in rows})
-        if len(versions) > 1:
-            failures.append(f"{where(BUNDLE_JDK, n)}: the Java rows it merges have different versions in "
-                            f"{MANIFEST}: {', '.join(versions)}")
-        return failures
-    raise CheckError(f"{BUNDLE_JDK}: no ROWS=\"...\" line naming the Java rows")
+            raise CheckError(f"{where(script, n)}: ROWS names no row")
+        return n, names, [f"{where(script, n)}: {name} is not a file row of {MANIFEST}"
+                          for name in names if rows.get(name, {}).get("kind") != "file"]
+    raise CheckError(f"{script}: no ROWS=\"...\" line naming the rows it fetches")
+
+
+def check_java(root, rows):
+    n, names, failures = fetched_rows(root, BUNDLE_JDK, rows)
+    versions = sorted({rows[name]["version"] for name in names if name in rows})
+    if len(versions) > 1:
+        failures.append(f"{where(BUNDLE_JDK, n)}: the Java rows it merges have different versions in "
+                        f"{MANIFEST}: {', '.join(versions)}")
+    return failures
+
+
+def check_emscripten(root, rows):
+    return fetched_rows(root, SETUP_EMSCRIPTEN, rows)[2]
 
 
 def workflow_files(root):
@@ -344,7 +356,8 @@ def check_template(root):
 def check(root):
     rows = load_manifest(root)
     failures = (check_android_plugin(root, rows) + check_wrapper(root, rows) + check_java(root, rows)
-                + check_workflows(root) + check_verification_file(root) + check_jcenter(root) + check_template(root))
+                + check_emscripten(root, rows) + check_workflows(root) + check_verification_file(root)
+                + check_jcenter(root) + check_template(root))
     for failure in failures:
         print(f"toolchain-check: {failure}")
     print(f"toolchain-check: {len(failures)} failures")
@@ -356,7 +369,7 @@ def check(root):
 def copy_inputs(source, base, name):
     """A copy of the files the check reads, under base/name."""
     root = os.path.join(base, name)
-    paths = [MANIFEST, BUNDLE_JDK, WRAPPER_PROPERTIES, WRAPPER_JAR, VERIFICATION_FILE]
+    paths = [MANIFEST, BUNDLE_JDK, SETUP_EMSCRIPTEN, WRAPPER_PROPERTIES, WRAPPER_JAR, VERIFICATION_FILE]
     paths += workflow_files(source) + gradle_files(source)
     for path in paths:
         os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
@@ -438,6 +451,11 @@ def selftest_cases(source, base):
         case("Java rows with different versions fail", "java-version", MANIFEST,
              f"{java['url']} {java['version']}", f"{java['url']} 0.0+0",
              "ROWS=", BUNDLE_JDK),
+        case("a row setup-emscripten.sh fetches missing from the manifest fails", "emscripten-row",
+             SETUP_EMSCRIPTEN, "emscripten-node-mac-arm64 ", "emscripten-node-mac-x64 ", "emscripten-node-mac-x64"),
+        case("a record row setup-emscripten.sh fetches fails", "emscripten-record", MANIFEST,
+             "emscripten-python-mac-arm64 file sha256", "emscripten-python-mac-arm64 record sha256",
+             "ROWS=", SETUP_EMSCRIPTEN),
         case("a uses: by tag fails", "uses", f"{WORKFLOWS}/build.yml",
              "\n      - uses: actions/checkout@", "\n      - uses: actions/checkout@v4\n      - uses: x/y@",
              "actions/checkout@v4"),
