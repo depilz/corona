@@ -615,6 +615,32 @@ var platformLibrary =
 			}
 		});
 
+		// SDL reads only a key event's `code`. Events made by a script, and some keyboards on a screen, give just `keyCode`.
+		var codes = {
+			8: 'Backspace', 9: 'Tab', 13: 'Enter', 16: 'Shift', 17: 'Control', 18: 'Alt', 19: 'Pause', 20: 'CapsLock', 27: 'Escape',
+			32: 'Space', 33: 'PageUp', 34: 'PageDown', 35: 'End', 36: 'Home', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight',
+			40: 'ArrowDown', 45: 'Insert', 46: 'Delete', 59: 'Semicolon', 61: 'Equal', 91: 'Meta', 93: 'ContextMenu',
+			106: 'NumpadMultiply', 107: 'NumpadAdd', 109: 'NumpadSubtract', 110: 'NumpadDecimal', 111: 'NumpadDivide',
+			144: 'NumLock', 145: 'ScrollLock', 173: 'Minus', 186: 'Semicolon', 187: 'Equal', 188: 'Comma', 189: 'Minus',
+			190: 'Period', 191: 'Slash', 192: 'Backquote', 219: 'BracketLeft', 220: 'Backslash', 221: 'BracketRight', 222: 'Quote'
+		};
+		var i;
+		for (i = 0; i < 10; i++) { codes[48 + i] = 'Digit' + i; codes[96 + i] = 'Numpad' + i; }
+		for (i = 65; i <= 90; i++) { codes[i] = 'Key' + String.fromCharCode(i); }
+		for (i = 1; i <= 24; i++) { codes[111 + i] = 'F' + i; }
+
+		var addKeyCode = function (e) {
+			var code = codes[e.keyCode];
+			if (e.code || !code) {
+				return;
+			}
+			if (code == 'Shift' || code == 'Control' || code == 'Alt' || code == 'Meta') {
+				code += (e.location == 2) ? 'Right' : 'Left';
+			}
+			Object.defineProperty(e, 'code', { value: code });
+		};
+		window.addEventListener('keydown', addKeyCode, true);
+		window.addEventListener('keyup', addKeyCode, true);
 	},
 
 	jsContextConfig: function(w, h)	{

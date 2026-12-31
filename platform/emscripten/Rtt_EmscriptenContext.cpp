@@ -853,9 +853,15 @@ namespace Rtt
 			const SDL_MouseWheelEvent& w = event.wheel;
 			if (w.which != SDL_TOUCH_MOUSEID)
 			{
-				// SDL counts 100 pixels as one step; Lua gets pixels.
-				int scrollWheelDeltaX = (int)lroundf(w.preciseX * 100);
-				int scrollWheelDeltaY = (int)lroundf(w.preciseY * 100);
+				// SDL counts 100 pixels as one step; Lua gets whole pixels, and what is left waits for the next event.
+				static float restX = 0;
+				static float restY = 0;
+				restX += w.preciseX * 100;
+				restY += w.preciseY * 100;
+				int scrollWheelDeltaX = (int)lroundf(restX);
+				int scrollWheelDeltaY = (int)lroundf(restY);
+				restX -= roundf(restX);
+				restY -= roundf(restY);
 				int x = scrollWheelDeltaX;
 				int y = scrollWheelDeltaY;
 
