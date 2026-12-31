@@ -299,6 +299,19 @@ FILE_END = re.compile(r"windows-check: file end: ([A-Za-z0-9][A-Za-z0-9._-]*)")
 LOG_STAMP = re.compile(r"(?:[^\t]*\t[^\t]*\t)?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ")
 
 
+# GitHub's log puts *** in place of what looks like a password, also in an answer about an address such as
+# http://user:secret@example.com. A line with such a text is printed as "hex " and its bytes in hexadecimal.
+MASKED = re.compile(r"password|passwd|secret|token|://[^/\s]*@|^hex ", re.I)
+
+
+def log_line(line):
+    return "hex " + line.encode("utf-8").hex() if MASKED.search(line) else line
+
+
+def from_log_line(line):
+    return bytes.fromhex(line[4:]).decode("utf-8") if re.fullmatch("hex (?:[0-9a-f]{2})+", line) else line
+
+
 def print_file(name, data, word="file"):
     """Print a file, which ends with a line end, so that from-log can write it back byte for byte. from-log reads only
     the word "file"."""
@@ -307,7 +320,7 @@ def print_file(name, data, word="file"):
         raise CannotCheck(f"{name} does not end with a line end")
     lines = text.split("\n")[:-1]
     sys.stdout.write(f"windows-check: {word}: {name}: {len(lines)} lines, sha256 {hashlib.sha256(data).hexdigest()}\n" +
-                     "".join(f"|{line}|\n" for line in lines) + f"windows-check: {word} end: {name}\n")
+                     "".join(f"|{log_line(line)}|\n" for line in lines) + f"windows-check: {word} end: {name}\n")
     sys.stdout.flush()
 
 
@@ -328,7 +341,7 @@ def files_in_log(text):
             continue
         name, count, digest, lines = block
         if len(line) >= 2 and line[0] == "|" and line[-1] == "|":
-            lines.append(line[1:-1])
+            lines.append(from_log_line(line[1:-1]))
             continue
         end = FILE_END.fullmatch(line)
         if not end or end.group(1) != name:
@@ -1386,14 +1399,17 @@ def selftest_log(wrong):
             goldens = Goldens(os.path.join(folder, "none"), folder, Checks(), recording=True)
             goldens.compare("c", "p", {"a": "1", "b": "\u03b5\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac \u65e5\u672c",
                                        "c": "trailing  "})
-            goldens.compare("d", "p", {"x": "y"})
-            print_file("e.txt", "::error::x\n##[group]y\n\n|z|\n".encode())
+            goldens.compare("d", "p", {"x": "y", "url.build": "http://user:secret@example.com:8080/a",
+                                       "url.parse.password": "secret"})
+            print_file("e.txt", "::error::x\n##[group]y\n\n|z|\nhex 61\nhex x\n".encode())
         recorded = {}
         for name in os.listdir(os.path.join(folder, "golden")):
             with open(os.path.join(folder, "golden", name), "rb") as f:
                 recorded[name] = f.read()
-        recorded["e.txt"] = "::error::x\n##[group]y\n\n|z|\n".encode()
+        recorded["e.txt"] = "::error::x\n##[group]y\n\n|z|\nhex 61\nhex x\n".encode()
         log = "noise\n" + printed.getvalue() + "more noise"
+        expect("no line of a recording looks like a password",
+               [line for line in log.split("\n") if "secret" in line or "password" in line], [], wrong)
         expect("a recording comes back from a stamped log", back(stamped(log)), recorded, wrong)
         expect("and from gh run view --log", back(stamped(log, "build\tCheck the libraries\t")), recorded, wrong)
         alone = log[log.index("windows-check: file: e.txt"):log.index("more noise")]
