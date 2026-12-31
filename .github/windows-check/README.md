@@ -49,16 +49,19 @@ was RECORDED or PINS NEEDED without `--record`; 2: cannot check; 3: the Simulato
 
 ## Recording answers
 
-A run with `--record` prints each answer file it records into the job log, between two lines that carry the file's
-name, line count and SHA-256. Save the job's log, then:
+A case with no file in `golden/` is RECORDED: nothing says what is right, so the check fails. Its answers are still
+printed into the job log, between two lines that carry the file's name, line count and SHA-256. Save the job's log,
+then:
 
 ```
 python3 .github/windows-check/windows-check.py from-log <saved log>
 ```
 
-writes those files into `golden/`, and writes none if one of them does not match its first line. Commit them, and
-take `--record` out of the workflow once no answer is missing. The option only covers what has no file yet: an answer
-that differs from a committed file fails with it too.
+writes those files into `golden/`, and writes none if one of them does not match its first line. Read them, then commit
+them. The workflow runs the libraries without `--record`. The option lets a run with a missing answer pass, for a run by
+hand; an answer that differs from a committed file fails with it too.
+
+To replace answers that are meant to change, delete their file in `golden/`: the next run fails and prints the new ones.
 
 GitHub puts asterisks in its log in place of what looks like a password, so a line with such a text is printed as
 `hex` and its bytes in hexadecimal. `from-log` turns it back.

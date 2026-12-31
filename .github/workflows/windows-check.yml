@@ -194,14 +194,14 @@ jobs:
           if ($code -ne 0) { Get-Content "$env:RUNNER_TEMP\run-logs\msi.log" -Tail 40; throw "msiexec ended with $code" }
           Remove-Item $msi
 
-      # --record only for the answers that are not committed yet: they are printed for windows-check.py from-log. A committed
-      # answer that differs still fails.
+      # Every answer is in golden/: one that differs fails, and so does a case with no file there. The log then prints the
+      # answers of that case, for windows-check.py from-log.
       - name: Check the libraries
         if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           $release = @(if ('${{ steps.release.outcome }}' -eq 'success') { '--release', "$env:RUNNER_TEMP\release" })
-          python .github/windows-check/windows-check.py libraries --engine . --host "$env:RUNNER_TEMP\host" --out "$env:RUNNER_TEMP\run-logs\libraries" --record @release
+          python .github/windows-check/windows-check.py libraries --engine . --host "$env:RUNNER_TEMP\host" --out "$env:RUNNER_TEMP\run-logs\libraries" @release
 
       # The release gives the parts this job does not build; the Android template gets the list of pinned downloads.
       - name: Put an SDK folder together
