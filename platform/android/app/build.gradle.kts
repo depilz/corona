@@ -288,6 +288,29 @@ android {
     }
 }
 
+// From Android 5.0 (API 21) on the system loads every dex file itself, so the multidex library is left out,
+// together with the Application class that Corona.aar's manifest names.
+abstract class RemoveMultiDexApplication : DefaultTask() {
+    @get:InputFile
+    abstract val mergedManifest: RegularFileProperty
+    @get:OutputFile
+    abstract val updatedManifest: RegularFileProperty
+
+    @TaskAction
+    fun remove() = updatedManifest.get().asFile.writeText(mergedManifest.get().asFile.readText()
+            .replace(Regex("""\s+android:name="androidx\.multidex\.MultiDexApplication""""), ""))
+}
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        if (variant.minSdk.apiLevel >= 21) {
+            val task = tasks.register<RemoveMultiDexApplication>("removeMultiDexApplication${variant.name.replaceFirstChar(Char::titlecase)}")
+            variant.artifacts.use(task)
+                    .wiredWithFiles(RemoveMultiDexApplication::mergedManifest, RemoveMultiDexApplication::updatedManifest)
+                    .toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+        }
+    }
+}
+
 //<editor-fold desc="Packaging Corona App" defaultstate="collapsed">
 val apkFilesSet = mutableSetOf<String>()
 file("$buildDirectory/intermediates/corona_manifest_gen/CopyToApk.txt").takeIf { it.exists() }?.readLines()?.forEach {
@@ -1163,7 +1186,9 @@ dependencies {
     if (file("../plugin").exists()) {
         implementation(project(":plugin"))
     }
-    implementation("androidx.multidex:multidex:2.0.1")
+    if ((android.defaultConfig.minSdk ?: 1) < 21) {
+        implementation("androidx.multidex:multidex:2.0.1")
+    }
     if (supportsFoldables) {
         implementation("androidx.window:window-java:1.5.1")
     }
