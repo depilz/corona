@@ -12,7 +12,7 @@ Windows runner with no secret, then uses what it built:
 5. `windows-check.py simulator` tries to start the Simulator with Mesa's software OpenGL. It is a try: it cannot fail
    the job, and the step "NOT TESTED - the Simulator did not start here" shows when it did not run. When the Simulator
    warns about the video hardware, the try answers "Ignore" as a user can, and it names the OpenGL files that were
-   loaded. A project that ran without an OpenGL renderer does not count.
+   loaded. The project covers the screen with one colour and reads a pixel back; only the right colour counts.
 
 ## How to run it
 

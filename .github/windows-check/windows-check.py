@@ -1282,21 +1282,52 @@ def video_warning(texts):
     return texts[0] == "#32770" and IGNORE in texts and any("minimum supported video hardware" in text for text in texts)
 
 
+# The try's project: it covers the screen with one colour, lets three frames pass, reads a pixel back and exits 7.
+# display.colorSample draws the scene again, into a texture of its own, and calls its listener before it returns. So the
+# right colour shows that the engine draws with this OpenGL and reads it back, not that the window showed it.
+SIMULATOR_PROJECT = """
+print("simulator-try: " .. system.getInfo("platform") .. " " .. system.getInfo("build"))
+print("simulator-try: renderer " .. tostring(system.getInfo("GL_RENDERER")))
+local x, y = display.contentCenterX, display.contentCenterY
+display.newRect(x, y, 2 * display.actualContentWidth, 2 * display.actualContentHeight):setFillColor(0.2, 0.6, 0.4)
+local frames = 0
+Runtime:addEventListener("enterFrame", function()
+	frames = frames + 1
+	if frames == 1 then
+		print("simulator-try: frame")
+	elseif frames == 4 then
+		display.colorSample(x, y, function(event)
+			print(("simulator-try: pixel %.2f %.2f %.2f"):format(event.r, event.g, event.b))
+		end)
+		os.exit(7)
+	end
+end)
+"""
+SIMULATOR_PIXEL = (0.2, 0.6, 0.4)
+
+
 def simulator_result(code, output):
-    """(whether a project ran and drew, in words). A frame without a renderer was drawn nowhere."""
+    """(whether a project ran and drew, in words). Only the colour read back shows that the engine drew: a frame event
+    comes before the drawing of its frame."""
     renderer = re.search(r"^simulator-try: renderer (.*)$", output, re.M)
     renderer = renderer.group(1).strip() if renderer else ""
     frame = "simulator-try: frame" in output
+    pixel = re.search(r"^simulator-try: pixel ([0-9.]+) ([0-9.]+) ([0-9.]+)\s*$", output, re.M)
+    right = bool(pixel) and all(abs(float(got) - wanted) < 0.02 for got, wanted in zip(pixel.groups(), SIMULATOR_PIXEL))
     # "GDI Generic" is Windows' own OpenGL 1.1, which cannot draw what the engine asks for.
-    drew = frame and renderer not in ("", "nil", "GDI Generic")
-    return code == 7 and drew, f"{ended(code)}; " + (
-        f"it drew a frame with {renderer}" if drew else "it ran frames, but OpenGL has no renderer for them" if frame else
-        "the project printed but drew no frame" if "simulator-try:" in output else "the project printed nothing")
+    has_renderer = renderer not in ("", "nil", "GDI Generic")
+    return code == 7 and right and has_renderer, f"{ended(code)}; " + (
+        "the project printed nothing" if "simulator-try:" not in output else
+        "the project printed but ran no frame" if not frame else
+        "it ran frames, but OpenGL has no renderer for them" if not has_renderer else
+        f"it ran frames with {renderer}, but no colour was read back" if not pixel else
+        f"it drew the project's colour with {renderer}" if right else
+        f"it ran frames with {renderer}, but the colour read back is {' '.join(pixel.groups())}")
 
 
 def simulator(args):
-    """Copy the SDK, put Mesa's two DLLs beside the Simulator, start a project that prints a line and exits 7. The
-    warning about the video hardware is answered as a user can: Ignore."""
+    """Copy the SDK, put Mesa's two DLLs beside the Simulator, start a project that draws, reads a pixel back and
+    exits 7. The warning about the video hardware is answered as a user can: Ignore."""
     sdk, out = find_release(args.sdk), os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
     seen, facts, pressed = [], [], []
@@ -1311,10 +1342,7 @@ def simulator(args):
                 raise CannotCheck(f"no {name} in {args.mesa}")
         project = os.path.join(work, "project")
         os.makedirs(project)
-        write_text(os.path.join(project, "main.lua"),
-                   'print("simulator-try: " .. system.getInfo("platform") .. " " .. system.getInfo("build"))\n'
-                   'print("simulator-try: renderer " .. tostring(system.getInfo("GL_RENDERER")))\n'
-                   'Runtime:addEventListener("enterFrame", function() print("simulator-try: frame") os.exit(7) end)\n')
+        write_text(os.path.join(project, "main.lua"), SIMULATOR_PROJECT)
         env = dict(os.environ, GALLIUM_DRIVER="llvmpipe", LIBGL_ALWAYS_SOFTWARE="1", CORONA_PATH=copy + os.sep)
         started = time.monotonic()
 
@@ -1629,15 +1657,19 @@ def selftest_pins(wrong):
 def selftest_simulator(wrong):
     """What a try is called, and which window is answered."""
     line, frame = "simulator-try: renderer llvmpipe (LLVM)\n", "simulator-try: frame\n"
+    pixel, black = "simulator-try: pixel 0.20 0.60 0.40\n", "simulator-try: pixel 0.00 0.00 0.00\n"
     for what, code, output, wanted in (
-            ("drew", 7, line + frame, (True, "exit 7; it drew a frame with llvmpipe (LLVM)")),
-            ("drew nowhere", 7, "simulator-try: renderer \n" + frame, (False, "exit 7; it ran frames, but OpenGL has no renderer for them")),
-            ("drew nowhere, nil", 7, "simulator-try: renderer nil\n" + frame,
+            ("drew", 7, line + frame + pixel, (True, "exit 7; it drew the project's colour with llvmpipe (LLVM)")),
+            ("drew nothing", 7, line + frame, (False, "exit 7; it ran frames with llvmpipe (LLVM), but no colour was read back")),
+            ("drew black", 7, line + frame + black,
+             (False, "exit 7; it ran frames with llvmpipe (LLVM), but the colour read back is 0.00 0.00 0.00")),
+            ("drew nowhere", 7, "simulator-try: renderer \n" + frame + pixel, (False, "exit 7; it ran frames, but OpenGL has no renderer for them")),
+            ("drew nowhere, nil", 7, "simulator-try: renderer nil\n" + frame + pixel,
              (False, "exit 7; it ran frames, but OpenGL has no renderer for them")),
-            ("drew with Windows' own", 7, "simulator-try: renderer GDI Generic\n" + frame,
+            ("drew with Windows' own", 7, "simulator-try: renderer GDI Generic\n" + frame + pixel,
              (False, "exit 7; it ran frames, but OpenGL has no renderer for them")),
-            ("no frame", 7, line, (False, "exit 7; the project printed but drew no frame")),
-            ("another exit", 0, line + frame, (False, "exit 0; it drew a frame with llvmpipe (LLVM)")),
+            ("no frame", 7, line, (False, "exit 7; the project printed but ran no frame")),
+            ("another exit", 0, line + frame + pixel, (False, "exit 0; it drew the project's colour with llvmpipe (LLVM)")),
             ("nothing", 1, "", (False, "exit 1; the project printed nothing"))):
         expect(f"Simulator: {what}", simulator_result(code, output), wanted, wrong)
     warning = "WARNING: This machine does not meet the Solar2D Simulator's minimum supported video hardware requirements"
