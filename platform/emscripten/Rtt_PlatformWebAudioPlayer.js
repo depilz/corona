@@ -806,4 +806,6 @@ autoAddDeps(audioLibrary, '$audioChannel');
 autoAddDeps(audioLibrary, '$audioChannels');
 autoAddDeps(audioLibrary, '$audioContextResumed');
 autoAddDeps(audioLibrary, '$ensureAudioContext');
+autoAddDeps(audioLibrary, '$UTF8ToString');
+autoAddDeps(audioLibrary, '$getValue');
 mergeInto(LibraryManager.library, audioLibrary);

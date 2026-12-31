@@ -89,13 +89,15 @@ Gradle is bumped in `platform/android`: take the `-all` checksum from gradle.org
 second run writes the new version's own jar and scripts). Check the jar against the page's wrapper checksum and write
 both hashes in the `record` rows. The Android Gradle Plugin row follows `build.gradle.kts`.
 
+Emscripten is pinned at a version that still builds for the oldest browsers the HTML5 build keeps (the `MIN_*`
+flags in `platform/emscripten/gmake/build_app.sh`). A newer Emscripten drops some of those browsers, so moving to one
+is first a question for the maintainers: which players it leaves behind. Then bump the three rows together.
+
 An action is bumped by its SHA: write the full commit SHA that the new tag names, with the tag in the trailing
 comment.
 
 Where some hashes come from:
 
-- `emsdk.tar.xz`: its publisher gives no checksum. The hash was computed from an older copy of the same size
-  (238481477 bytes; the release file has not changed since 2021). The first fetch on a runner confirms it.
 - `emscripten-mac-arm64` and `emscripten-python-mac-arm64`: their publisher gives no sha256, only an MD5 in the
   storage's object metadata. Each was downloaded once, its MD5 compared with that one, and its sha256 computed.
 - `emscripten-node-mac-arm64`: Node 24.7.0 as Emscripten's storage serves it. Its sha256 is the one nodejs.org lists in
@@ -180,12 +182,12 @@ Seven installs keep no checksum of ours. Each is checked by its own installer, o
 Two more fetches are not in the manifest:
 
 - The SDL2 port of the HTML5 build, from GitHub: the pinned Emscripten fetches it and checks it against a hash of its
-  own (`version_24` with `emsdk.tar.xz`, release 2.32.10 with the toolchain of `setup-emscripten.sh`).
+  own (release 2.32.10).
 - The Android Gradle Plugin and the libraries that the smoke job's test app resolves: nobody checks them, because the
   app template carries no verification file. They are never shipped.
 
 If one of these publishers were compromised, this build would not notice, except for the SDL2 port, whose hash is
-inside the pinned SDK.
+inside the pinned toolchain.
 
 Ghostscript (`gs`) is no longer installed: no script calls it. Whether ImageMagick needs it is untested until a runner
 builds the DMG; to put it back, add `gs` to the `brew install imagemagick` line.
@@ -196,8 +198,9 @@ The scripts here were run on a Mac, and the workflow steps were run outside GitH
 of the following has run on a GitHub runner yet; each stays untested until the release workflow runs there once:
 
 - every edit of `build.yml` and `public-text-selftest.yml`: the action SHAs, the steps that fetch through the helper,
-  the `emsdk` step's new place after the source is unpacked, and the `toolchain-check.py` step of the source-code job;
-- the first fetch of `emsdk.tar.xz`, which confirms its hash;
+  and the `toolchain-check.py` step of the source-code job;
+- the `webtemplate` job: `setup-emscripten.sh` on the runner, the first fetch of its three rows, and the template built
+  with Emscripten 5.0.7 there;
 - the macOS Java step (`bundle-jdk.sh` on the runner's own `lipo`) and the DMG built with it;
 - appdmg from its lockfile on the runner's Node;
 - the Windows steps: `nxtemplate`, `jre.win32.7z`, `redist.win32.7z`, the NuGet packages installed from a local folder,

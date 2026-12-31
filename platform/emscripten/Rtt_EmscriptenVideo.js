@@ -318,4 +318,6 @@ var videoLibrary =
 }
 
 //autoAddDeps(videoLibrary, '$jsLanguage');
+autoAddDeps(videoLibrary, '$UTF8ToString');
+autoAddDeps(videoLibrary, '$FS');
 mergeInto(LibraryManager.library, videoLibrary);

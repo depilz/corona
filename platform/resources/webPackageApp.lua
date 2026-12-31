@@ -771,7 +771,7 @@ function webPackageApp( options )
 
 	-- seek loadPackage({"files":[{"audio":0,"start":0,"crunched":0,"end":359,"filename":"/main.lua"},{"audio":0,"start":359,"crunched":0,"end":718,"filename":"/zzz/main.lua"}],"remote_package_size":718,"package_uuid":"be67bd33-1e30-46ab-85c8-ab4d3f06cf1d"})
 	local count
- 	src, count = src:gsub('loadPackage%b()', loadPackage, 1)
+ 	src, count = src:gsub('loadPackage%(%b{}%)', loadPackage, 1)
  	if count < 1 then
 		return 'Source .js file does not contain loadPackage(...)';
  	end

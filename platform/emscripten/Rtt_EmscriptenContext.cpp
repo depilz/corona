@@ -589,7 +589,7 @@ namespace Rtt
 #if defined(EMSCRIPTEN)
 
 	// iOS Web Audio Unlocker
-	int CoronaAppContext::mouseupCallback(int eventType, const EmscriptenMouseEvent *mouseEvent, void * userData) 
+	EM_BOOL CoronaAppContext::mouseupCallback(int eventType, const EmscriptenMouseEvent *mouseEvent, void * userData) 
 	{
 		CoronaAppContext* ctx = (CoronaAppContext*) userData;
 		jsContextUnlockAudio();
@@ -605,12 +605,12 @@ namespace Rtt
 	  return 0;
 	}
 
-	int CoronaAppContext::touchCallback(int eventType, const EmscriptenTouchEvent *touchEvent, void *userData)
+	EM_BOOL CoronaAppContext::touchCallback(int eventType, const EmscriptenTouchEvent *touchEvent, void *userData)
 	{
 		return mouseupCallback(0, 0, 0);
 	}
 
-	int CoronaAppContext::blurCallback(int eventType, const EmscriptenFocusEvent *focusEvent, void *userData)
+	EM_BOOL CoronaAppContext::blurCallback(int eventType, const EmscriptenFocusEvent *focusEvent, void *userData)
 	{
 		// check event target, ingnore all events except #window
 		if (*focusEvent->id == 0)		// event from #window ?
@@ -621,7 +621,7 @@ namespace Rtt
 	  return 0;
 	}
 
-	int CoronaAppContext::focusCallback(int eventType, const EmscriptenFocusEvent *focusEvent, void *userData)
+	EM_BOOL CoronaAppContext::focusCallback(int eventType, const EmscriptenFocusEvent *focusEvent, void *userData)
 	{
 		// check event target, ingnore all events except #window
 		if (*focusEvent->id == 0)		// event from #window ?
@@ -632,7 +632,7 @@ namespace Rtt
 		return 0;
 	}
 
-	int CoronaAppContext::resizeCallback(int eventType, const EmscriptenUiEvent *uiEvent, void *userData)
+	EM_BOOL CoronaAppContext::resizeCallback(int eventType, const EmscriptenUiEvent *uiEvent, void *userData)
 	{
 		SDL_Event sdlevent;
 		sdlevent.type = SDL_WINDOWEVENT;
