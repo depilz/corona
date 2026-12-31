@@ -46,7 +46,7 @@ VERSION_TEXT = "corona:version-text"
 VERSION_MARK = "{version}"
 FOLDER = "corona:folder"
 
-EXTERNAL_PATH = re.compile(r"(?<![\w.-])external/[^\s\"'()\\;:]*")
+EXTERNAL_PATH = re.compile(r"(?<![\w.-])external/[^\s\"'()\\;:<]*")
 SUBMODULE_PATH = re.compile(r"^\s*path\s*=\s*(\S+)\s*$")
 
 
@@ -125,11 +125,11 @@ def build_files(root, path, bom):
 
 
 def used_folders(root, files):
-    """{external/<folder>: first file:line using it}, with each path's .. resolved."""
+    """{external/<folder>: first file:line using it}, with each path's .. resolved; a \\ separates as a / does."""
     used = {}
     for path in files:
         for n, line in enumerate(read_text(root, path).splitlines(), 1):
-            for match in EXTERNAL_PATH.finditer(line):
+            for match in EXTERNAL_PATH.finditer(line.replace("\\", "/")):
                 parts = os.path.normpath(match.group(0)).split(os.sep)
                 if len(parts) >= 2 and parts[0] == "external":
                     used.setdefault(f"external/{parts[1]}", where(path, n))
@@ -270,7 +270,8 @@ def selftest_cases(source, base):
     unreadable_run = run_check(unreadable)
     os.chmod(os.path.join(unreadable, z_make), 0o644)
     no_list = copy_inputs(source, base, "no-list")
-    os.remove(os.path.join(no_list, html5))
+    for path in list_files(no_list):
+        os.remove(os.path.join(no_list, path))
 
     return [
         ("the tree's inputs pass", run_check(copy_inputs(source, base, "clean")), 0, "0 failures"),
@@ -293,6 +294,9 @@ def selftest_cases(source, base):
              1, f"{z_make}:29: uses external/newlib, which no component", "external/newlib"),
         case("an unlisted folder reached with .. after a listed one fails", "dotdot", z_make, z_include,
              f"{z_include} -I../../../external/zlib-1.4/../newlib", 1,
+             f"{z_make}:29: uses external/newlib, which no component", "external/newlib"),
+        case("an unlisted folder written with backslashes in an XML element, as Visual Studio does, fails", "backslash",
+             z_make, z_include, rf"{z_include} <Dir>..\..\external\newlib</Dir>", 1,
              f"{z_make}:29: uses external/newlib, which no component", "external/newlib"),
         ("a symlink to a listed folder, under a name of its own, fails", run_check(linked), 1,
          f"{z_make}:29: uses external/zlib, which no component"),
