@@ -2,14 +2,15 @@
 """component-lists-check: fail when a component list in sdk/components/ no longer says what its build holds.
 
 Each list is a CycloneDX JSON file, sdk/components/<platform>.cdx.json, kept by hand. Its metadata has one or
-more `corona:build-files` properties, globs of the build files it covers. Each component has a version and a
-`corona:version-file` property, the file that states that version, and one `corona:folder` property per
-external/ folder it covers.
+more `corona:build-files` properties, globs of the build files it covers. Each component has a version, a
+`corona:version-file` property, the file that states that version, a `corona:version-text` property, the words that
+state it there with {version} in its place, and one `corona:folder` property per external/ folder it covers.
 
 Modes:
 
     check [--root DIR]  check every list in DIR/sdk/components (default: the tree this script is in):
-                        - each component's version stands, as a whole version, in its version file;
+                        - each component's version stands, as a whole version, in its version text in its
+                          version file: the same number elsewhere in that file does not count;
                         - each external/ folder that a build file uses, and that the tree holds, is covered by
                           a component of the same list;
                         - each folder a component covers is used by a build file of its list.
@@ -41,6 +42,8 @@ LISTS = "sdk/components"
 GITMODULES = ".gitmodules"
 BUILD_FILES = "corona:build-files"
 VERSION_FILE = "corona:version-file"
+VERSION_TEXT = "corona:version-text"
+VERSION_MARK = "{version}"
 FOLDER = "corona:folder"
 
 EXTERNAL_PATH = re.compile(r"(?<![\w.-])external/[^\s\"'()\\;:]*")
@@ -63,9 +66,10 @@ def where(path, line=None):
     return f"{path}:{line}" if line else path
 
 
-def whole_version(version):
-    """A version that no digit, letter or further .digit extends on either side."""
-    return re.compile(rf"(?<![0-9A-Za-z.]){re.escape(version)}(?![0-9A-Za-z]|\.[0-9])")
+def stated_version(text, version):
+    """The version text with this version in it, any run of spaces, and nothing that extends the version."""
+    before, after = (r"\s+".join(map(re.escape, re.split(r"\s+", part))) for part in text.split(VERSION_MARK))
+    return re.compile(rf"{before}(?<![0-9A-Za-z.]){re.escape(version)}(?![0-9A-Za-z]|\.[0-9]){after}")
 
 
 def properties(item, name):
@@ -139,8 +143,10 @@ def check_versions(root, path, bom, folders):
     for component in bom["components"]:
         name, version = component.get("name", "?"), component.get("version")
         files = properties(component, VERSION_FILE)
-        if not version or len(files) != 1:
-            failures.append(f"{path}: {name} needs a version and one {VERSION_FILE}")
+        texts = properties(component, VERSION_TEXT)
+        if not version or len(files) != 1 or len(texts) != 1 or texts[0].count(VERSION_MARK) != 1:
+            failures.append(f"{path}: {name} needs a version, one {VERSION_FILE} and one {VERSION_TEXT} "
+                            f"with one {VERSION_MARK}")
             continue
         file = files[0]
         submodule = submodule_of(file, folders)
@@ -149,7 +155,7 @@ def check_versions(root, path, bom, folders):
             continue
         if not os.path.isfile(os.path.join(root, file)):
             failures.append(f"{path}: {name} names {file}, which is not there")
-        elif not whole_version(version).search(read_text(root, file)):
+        elif not stated_version(texts[0], version).search(read_text(root, file)):
             failures.append(f"{path}: {name} {version}, which {file} does not state")
     return failures, skipped
 
@@ -271,6 +277,10 @@ def selftest_cases(source, base):
         ("a checked-out submodule with the listed version passes", run_check(lfs_ok), 0, "0 failures"),
         case("a wrong version fails", "version", html5, '"version": "1.4"', '"version": "1.3.2"',
              1, f"{html5}: zlib 1.3.2, which external/zlib-1.4/zlib.h does not state"),
+        case("a version that the file names elsewhere fails", "elsewhere", html5, '"version": "1.4"', '"version": "1.3"',
+             1, f"{html5}: zlib 1.3, which external/zlib-1.4/zlib.h does not state"),
+        case("a component without its version text fails", "no-text", html5, '#define ZLIB_VERSION \\"{version}\\"',
+             "1.4", 1, f"{html5}: zlib needs a version"),
         case("a version that only starts the stated one fails", "prefix", html5, '"version": "0.10"',
              '"version": "0.1"', 1, f"{html5}: LPeg 0.1, which external/lpeg/lpeg.c does not state"),
         ("a checked-out submodule with another version fails", run_check(lfs_other), 1,
