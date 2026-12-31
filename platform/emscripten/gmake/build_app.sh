@@ -76,6 +76,16 @@ then
 fi
 echo "\t CC flags = '$CC_FLAGS'"
 
+# Oldest browsers kept, at compile and link. A newer Emscripten drops some of them: moving to one is a question for the maintainers first.
+BROWSER_FLAGS="-sMIN_CHROME_VERSION=75 -sMIN_FIREFOX_VERSION=68 -sMIN_SAFARI_VERSION=120200"
+# Emscripten no longer defines EMSCRIPTEN on the command line, and the engine's sources test it.
+COMPILE_FLAGS="-DEMSCRIPTEN $BROWSER_FLAGS"
+# Names that an older Emscripten gave to the page, for the JS plugins that use them. This one still has these; the rest is in Rtt_EmscriptenPluginNames.js.
+OLD_NAMES="allocate,ALLOC_NORMAL,ALLOC_STACK,allocateUTF8,allocateUTF8OnStack,writeAsciiToMemory,stackTrace,stackAlloc,stackSave,stackRestore,getTempRet0"
+OLD_CALLS="dynCall_ji,dynCall_jiji,dynCall_iiiiij,dynCall_iiiiijj,dynCall_iiiiiijj,dynCall_viijii"
+# Exports the JS libraries and plugins call through Module; the helpers EM_ASM code uses, which the linker cannot see.
+LINK_FLAGS="-sSTACK_SIZE=5MB -sEXPORTED_FUNCTIONS=_main,_malloc,_free,$OLD_CALLS -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,writeArrayToMemory,HEAP8,HEAPU8,HEAP16,HEAPU16,HEAP32,HEAPU32,HEAPF32,HEAPF64,$OLD_NAMES --js-library ../Rtt_EmscriptenPluginNames.js -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=\$UTF8ToString,\$lengthBytesUTF8,\$stringToUTF8,\$jsOldPluginNames"
+
 if [ -z "$OUTPUT_HTML" ]
 then
 	OUTPUT_HTML=a.html
@@ -99,8 +109,8 @@ pushd $path > /dev/null
 	echo " "
 	echo "Building Corona libraries:"
 
-	echo '\t' make AR=emar CC=emcc CXX=em++ verbose=1 config="$CONFIG" CXXFLAGS="-s USE_SDL=2"
-	make AR=emar CC=emcc CXX=em++ verbose=1 config="$CONFIG" CXXFLAGS="-s USE_SDL=2 -I\"$path/hack_includes\""
+	echo '\t' make AR=emar CC=emcc CXX=em++ verbose=1 config="$CONFIG" CFLAGS="$COMPILE_FLAGS" CXXFLAGS="-s USE_SDL=2"
+	make AR=emar CC=emcc CXX=em++ verbose=1 config="$CONFIG" CFLAGS="$COMPILE_FLAGS" CXXFLAGS="-s USE_SDL=2 -I\"$path/hack_includes\""
 	checkError
 
 	echo " "
@@ -124,8 +134,8 @@ pushd $path > /dev/null
 
 	echo " "
 	echo "Building HTML:"
-	echo '\t' emcc obj/"$CONFIG"/libratatouille.a obj/"$CONFIG"/librtt.a $CC_FLAGS obj/"$CONFIG"/libBox2D.a $CC_FLAGS obj/"$CONFIG"/liblua.a $CC_FLAGS obj/"$CONFIG"/libpng.a $CC_FLAGS obj/"$CONFIG"/libjpeg.a $CC_FLAGS obj/"$CONFIG"/libz.a $CC_FLAGS obj/"$CONFIG"/liblfs.a $CC_FLAGS obj/"$CONFIG"/liblpeg.a $CC_FLAGS obj/"$CONFIG"/libRenderer.a -s EXTRA_EXPORTED_RUNTIME_METHODS='["ccall", "cwrap"]' -O3 -s USE_SDL=2 -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=128MB --js-library ../Rtt_PlatformWebAudioPlayer.js --js-library ../Rtt_EmscriptenPlatform.js --js-library ../Rtt_EmscriptenVideo.js --preload-file "$TMP_DIR"@/ -o "$OUTPUT_HTML"
-	emcc obj/"$CONFIG"/libratatouille.a obj/"$CONFIG"/librtt.a $CC_FLAGS obj/"$CONFIG"/libBox2D.a $CC_FLAGS obj/"$CONFIG"/liblua.a $CC_FLAGS obj/"$CONFIG"/libpng.a $CC_FLAGS obj/"$CONFIG"/libjpeg.a $CC_FLAGS obj/"$CONFIG"/libz.a $CC_FLAGS obj/"$CONFIG"/liblfs.a $CC_FLAGS obj/"$CONFIG"/liblpeg.a $CC_FLAGS obj/"$CONFIG"/libRenderer.a -s EXTRA_EXPORTED_RUNTIME_METHODS='["ccall", "cwrap"]' -O3 -s USE_SDL=2 -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=128MB --js-library ../Rtt_PlatformWebAudioPlayer.js --js-library ../Rtt_EmscriptenPlatform.js --js-library ../Rtt_EmscriptenVideo.js -lidbfs.js --preload-file "$TMP_DIR"@/ -o "$OUTPUT_HTML"
+	echo '\t' emcc obj/"$CONFIG"/libratatouille.a obj/"$CONFIG"/librtt.a $CC_FLAGS obj/"$CONFIG"/libBox2D.a $CC_FLAGS obj/"$CONFIG"/liblua.a $CC_FLAGS obj/"$CONFIG"/libpng.a $CC_FLAGS obj/"$CONFIG"/libjpeg.a $CC_FLAGS obj/"$CONFIG"/libz.a $CC_FLAGS obj/"$CONFIG"/liblfs.a $CC_FLAGS obj/"$CONFIG"/liblpeg.a $CC_FLAGS obj/"$CONFIG"/libRenderer.a $BROWSER_FLAGS $LINK_FLAGS -O3 -s USE_SDL=2 -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=128MB --js-library ../Rtt_PlatformWebAudioPlayer.js --js-library ../Rtt_EmscriptenPlatform.js --js-library ../Rtt_EmscriptenVideo.js --preload-file "$TMP_DIR"@/ -o "$OUTPUT_HTML"
+	emcc obj/"$CONFIG"/libratatouille.a obj/"$CONFIG"/librtt.a $CC_FLAGS obj/"$CONFIG"/libBox2D.a $CC_FLAGS obj/"$CONFIG"/liblua.a $CC_FLAGS obj/"$CONFIG"/libpng.a $CC_FLAGS obj/"$CONFIG"/libjpeg.a $CC_FLAGS obj/"$CONFIG"/libz.a $CC_FLAGS obj/"$CONFIG"/liblfs.a $CC_FLAGS obj/"$CONFIG"/liblpeg.a $CC_FLAGS obj/"$CONFIG"/libRenderer.a $BROWSER_FLAGS $LINK_FLAGS -O3 -s USE_SDL=2 -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=128MB --js-library ../Rtt_PlatformWebAudioPlayer.js --js-library ../Rtt_EmscriptenPlatform.js --js-library ../Rtt_EmscriptenVideo.js -lidbfs.js --preload-file "$TMP_DIR"@/ -o "$OUTPUT_HTML"
 	checkError
 
 

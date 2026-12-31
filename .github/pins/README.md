@@ -9,6 +9,7 @@ Files:
 
 - `downloads.txt`: the manifest, one row per pinned item.
 - `../scripts/fetch-pinned.sh`: the helper that downloads a `file` row and checks it.
+- `../scripts/setup-emscripten.sh`: installs the HTML5 build's compiler from three `file` rows.
 
 ## The manifest
 
@@ -54,6 +55,27 @@ Exit codes:
 `selftest` runs every case above against a scratch manifest of `file://` addresses, with no network, and checks that
 every row of `downloads.txt` is well formed and named once. `PINS_MANIFEST` points the helper at another manifest.
 
+## The Emscripten toolchain
+
+```
+.github/scripts/setup-emscripten.sh <folder>
+.github/scripts/setup-emscripten.sh selftest
+```
+
+It fetches the rows `emscripten-mac-arm64`, `emscripten-node-mac-arm64` and `emscripten-python-mac-arm64` with the
+helper, unpacks them into `<folder>/toolchain`, `<folder>/node` and `<folder>/python`, writes the compiler's config
+file, and prints the path of `<folder>/env.sh`. Source that file to put `emcc`, `node` and `python3` first in the `PATH`:
+
+```
+. "$(.github/scripts/setup-emscripten.sh "$HOME/emscripten")"
+```
+
+It needs nothing else: no emsdk script, npm or pip (the toolchain archive carries the JavaScript packages the compiler
+runs on). `<folder>` must be empty or missing; `env.sh` is written only when everything else is in place. The rows are
+builds for macOS on arm64. Exit codes are the helper's, with 2 also for an archive that does not unpack into one top
+folder holding the expected program. `selftest` runs on small archives with no network. `toolchain-check.py` checks that
+each row it names is a `file` row.
+
 ## Bumping a pin
 
 1. Download the new file once and compare it with the checksum its publisher gives. Where there is none, say so in the
@@ -67,13 +89,19 @@ Gradle is bumped in `platform/android`: take the `-all` checksum from gradle.org
 second run writes the new version's own jar and scripts). Check the jar against the page's wrapper checksum and write
 both hashes in the `record` rows. The Android Gradle Plugin row follows `build.gradle.kts`.
 
+Emscripten is pinned at a version that still builds for the oldest browsers the HTML5 build keeps (the `MIN_*`
+flags in `platform/emscripten/gmake/build_app.sh`). A newer Emscripten drops some of those browsers, so moving to one
+is first a question for the maintainers: which players it leaves behind. Then bump the three rows together.
+
 An action is bumped by its SHA: write the full commit SHA that the new tag names, with the tag in the trailing
 comment.
 
 Where some hashes come from:
 
-- `emsdk.tar.xz`: its publisher gives no checksum. The hash was computed from an older copy of the same size
-  (238481477 bytes; the release file has not changed since 2021). The first fetch on a runner confirms it.
+- `emscripten-mac-arm64` and `emscripten-python-mac-arm64`: their publisher gives no sha256, only an MD5 in the
+  storage's object metadata. Each was downloaded once, its MD5 compared with that one, and its sha256 computed.
+- `emscripten-node-mac-arm64`: Node 24.7.0 as Emscripten's storage serves it. Its sha256 is the one nodejs.org lists in
+  `SHASUMS256.txt` for v24.7.0, and the downloaded file matched it.
 - `jre.win32.7z` and `redist.win32.7z`: no checksum is published. Each was downloaded once and its hash computed. The
   Java inside `jre.win32.7z` is JetBrains Runtime 17.0.6 (its `release` file). `redist.win32.7z` holds Microsoft's
   Visual C++ runtime DLLs.
@@ -153,13 +181,13 @@ Seven installs keep no checksum of ours. Each is checked by its own installer, o
 
 Two more fetches are not in the manifest:
 
-- The SDL2 port (`version_24`, from GitHub) of the HTML5 build: the pinned Emscripten SDK fetches it and checks it
-  against a hash of its own.
+- The SDL2 port of the HTML5 build, from GitHub: the pinned Emscripten fetches it and checks it against a hash of its
+  own (release 2.32.10).
 - The Android Gradle Plugin and the libraries that the smoke job's test app resolves: nobody checks them, because the
   app template carries no verification file. They are never shipped.
 
 If one of these publishers were compromised, this build would not notice, except for the SDL2 port, whose hash is
-inside the pinned SDK.
+inside the pinned toolchain.
 
 Ghostscript (`gs`) is no longer installed: no script calls it. Whether ImageMagick needs it is untested until a runner
 builds the DMG; to put it back, add `gs` to the `brew install imagemagick` line.
@@ -170,13 +198,14 @@ The scripts here were run on a Mac, and the workflow steps were run outside GitH
 of the following has run on a GitHub runner yet; each stays untested until the release workflow runs there once:
 
 - every edit of `build.yml` and `public-text-selftest.yml`: the action SHAs, the steps that fetch through the helper,
-  the `emsdk` step's new place after the source is unpacked, and the `toolchain-check.py` step of the source-code job;
-- the first fetch of `emsdk.tar.xz`, which confirms its hash;
+  and the `toolchain-check.py` step of the source-code job;
+- the `webtemplate` job: `setup-emscripten.sh` on the runner, the first fetch of its three rows, and the template built
+  with Emscripten 5.0.7 there;
 - the macOS Java step (`bundle-jdk.sh` on the runner's own `lipo`) and the DMG built with it;
 - appdmg from its lockfile on the runner's Node;
 - the Windows steps: `nxtemplate`, `jre.win32.7z`, `redist.win32.7z`, the NuGet packages installed from a local folder,
   the .NET runtime at 8.0.34, and each install in its own step;
 - the Android jobs on the runner: Gradle 8.14.9 fetched and checked by the wrapper, dependency verification on the
   runner's first build, and the NDK and CMake that the Android Gradle Plugin fetches there;
-- the smoke job with `--expect-java`;
+- the smoke job with `--expect-java`, and with `--browser` and the runner's own Chrome;
 - ImageMagick without Ghostscript (see above).

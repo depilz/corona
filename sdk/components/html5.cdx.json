@@ -1,0 +1,190 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "framework",
+      "bom-ref": "webtemplate",
+      "name": "webtemplate",
+      "description": "The engine compiled to WebAssembly with its HTML pages, which the Simulator and CoronaBuilder put each web app into."
+    },
+    "properties": [
+      { "name": "corona:build-files", "value": "platform/emscripten/gmake/*.make" }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "zlib",
+      "name": "zlib",
+      "version": "1.4",
+      "licenses": [{ "license": { "id": "Zlib" } }],
+      "cpe": "cpe:2.3:a:zlib:zlib:1.4:*:*:*:*:*:*:*",
+      "purl": "pkg:github/madler/zlib@v1.4",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/zlib-1.4/zlib.h" },
+        { "name": "corona:version-text", "value": "#define ZLIB_VERSION \"{version}\"" },
+        { "name": "corona:folder", "value": "external/zlib-1.4" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "libjpeg-turbo",
+      "name": "libjpeg-turbo",
+      "version": "3.2.2",
+      "licenses": [{ "expression": "IJG AND BSD-3-Clause" }],
+      "cpe": "cpe:2.3:a:libjpeg-turbo:libjpeg-turbo:3.2.2:*:*:*:*:*:*:*",
+      "purl": "pkg:github/libjpeg-turbo/libjpeg-turbo@3.2.2",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/libjpeg-turbo-3.2.2/src/jconfig.h" },
+        { "name": "corona:version-text", "value": "#define LIBJPEG_TURBO_VERSION {version}" },
+        { "name": "corona:folder", "value": "external/libjpeg-turbo-3.2.2" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "libpng",
+      "name": "libpng",
+      "version": "1.2.43beta01",
+      "licenses": [{ "license": { "id": "Libpng" } }],
+      "cpe": "cpe:2.3:a:libpng:libpng:1.2.43:beta01:*:*:*:*:*:*",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/libpng1243b01/png.h" },
+        { "name": "corona:version-text", "value": "#define PNG_LIBPNG_VER_STRING \"{version}\"" },
+        { "name": "corona:folder", "value": "external/libpng1243b01" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "lua",
+      "name": "Lua",
+      "version": "5.1.5",
+      "description": "The folder's name says 5.1.3; its sources are those of 5.1.5.",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "cpe": "cpe:2.3:a:lua:lua:5.1.5:*:*:*:*:*:*:*",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/lua-5.1.3/src/lua.h" },
+        { "name": "corona:version-text", "value": "#define LUA_RELEASE \"Lua {version}\"" },
+        { "name": "corona:folder", "value": "external/lua-5.1.3" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "luafilesystem",
+      "name": "LuaFileSystem",
+      "version": "1.5.0",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/luafilesystem/src/lfs.c" },
+        { "name": "corona:version-text", "value": "\"LuaFileSystem {version}\"" },
+        { "name": "corona:folder", "value": "external/luafilesystem" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "lpeg",
+      "name": "LPeg",
+      "version": "0.10",
+      "description": "Its re.lua module is compiled in too.",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/lpeg/lpeg.c" },
+        { "name": "corona:version-text", "value": "#define VERSION \"{version}\"" },
+        { "name": "corona:folder", "value": "external/lpeg" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "box2d",
+      "name": "Box2D",
+      "version": "2.3.0",
+      "description": "A modified copy, with particles.",
+      "licenses": [{ "license": { "id": "Zlib" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/Box2D/CMakeLists.txt" },
+        { "name": "corona:version-text", "value": "BOX2D_VERSION {version}" },
+        { "name": "corona:folder", "value": "external/Box2D" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "b2separator-cpp",
+      "name": "b2Separator-cpp",
+      "version": "5fb6c547cca4cc25c7ca235c4ce9bbcb2f2c3fd5",
+      "description": "A modified copy of this upstream commit.",
+      "purl": "pkg:github/delorenj/b2Separator-cpp@5fb6c547cca4cc25c7ca235c4ce9bbcb2f2c3fd5",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/b2Separator-cpp/CORONA_LABS_IMPORTANT_NOTES.txt" },
+        { "name": "corona:version-text", "value": "commit {version}" },
+        { "name": "corona:folder", "value": "external/b2Separator-cpp" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "smoothpolygon",
+      "name": "smoothpolygon",
+      "version": "ba08a7c39189b8ca3b6dd754db90156db77d3ee8",
+      "description": "A modified copy of this upstream commit.",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "purl": "pkg:github/zx9597446/smoothpolygon@ba08a7c39189b8ca3b6dd754db90156db77d3ee8",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/smoothpolygon/CORONA_LABS_IMPORTANT_NOTES.txt" },
+        { "name": "corona:version-text", "value": "commit {version}" },
+        { "name": "corona:folder", "value": "external/smoothpolygon" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "luasocket",
+      "name": "LuaSocket",
+      "version": "3.0-rc1",
+      "scope": "excluded",
+      "description": "The web build reads its headers and converts its Lua files, but links none of it.",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/luasocket/src/luasocket.h" },
+        { "name": "corona:version-text", "value": "\"LuaSocket {version}\"" },
+        { "name": "corona:folder", "value": "external/luasocket" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "dkjson",
+      "name": "dkjson",
+      "version": "2.5",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "platform/resources/dkjson.lua" },
+        { "name": "corona:version-text", "value": "version = \"dkjson {version}\"" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "sdl2",
+      "name": "SDL2",
+      "version": "2.32.10",
+      "description": "The compiler's SDL2 port, which it fetches and checks against a hash of its own.",
+      "licenses": [{ "license": { "id": "Zlib" } }],
+      "cpe": "cpe:2.3:a:libsdl:simple_directmedia_layer:2.32.10:*:*:*:*:*:*:*",
+      "purl": "pkg:github/libsdl-org/SDL@release-2.32.10",
+      "properties": [
+        { "name": "corona:version-file", "value": ".github/pins/README.md" },
+        { "name": "corona:version-text", "value": "(release {version})" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "emscripten",
+      "name": "Emscripten",
+      "version": "5.0.7",
+      "description": "The compiler's own runtime and the C and C++ libraries it links in, each under its own licence too.",
+      "licenses": [{ "expression": "MIT OR NCSA" }],
+      "purl": "pkg:github/emscripten-core/emscripten@5.0.7",
+      "properties": [
+        { "name": "corona:version-file", "value": ".github/pins/downloads.txt" },
+        { "name": "corona:version-text", "value": "wasm-binaries-arm64.tar.xz {version}" }
+      ]
+    }
+  ]
+}

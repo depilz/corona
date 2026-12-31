@@ -5,8 +5,10 @@
 temurin-jdk-mac-aarch64 file sha256 48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14 https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz 21.0.13.1+2
 temurin-jdk-mac-x64 file sha256 1b5eff1741bb83d32e2e19aade71452bb42e40f047c01d3e178d438304c9a26d https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_mac_hotspot_21.0.13.1_2.tar.gz 21.0.13.1+2
 
-# Emscripten SDK for the HTML5 build.
-emsdk.tar.xz file sha256 7a5d2d975ef9fed6b094c2ed0b451b390f02c39b354dbc4390df921e2b515186 https://github.com/coronalabs/emsdk/releases/download/e2.0.34/emsdk.tar.xz e2.0.34
+# Emscripten toolchain for macOS arm64 with the Node and Python it runs on, unpacked by setup-emscripten.sh.
+emscripten-mac-arm64 file sha256 37554ed4c36abb1c802aa280f2c1ef9702e19e832a66c2fe6d940b65a2049b2c https://storage.googleapis.com/webassembly/emscripten-releases-builds/mac/6cd98e86d7749ff98b82b7f2ae78eb4f01942788/wasm-binaries-arm64.tar.xz 5.0.7
+emscripten-node-mac-arm64 file sha256 ff8298faaf82c85444aad7f1e12a4882496286ea9008702029b359d7fac7f8b3 https://storage.googleapis.com/webassembly/emscripten-releases-builds/deps/node-v24.7.0-darwin-arm64.tar.gz 24.7.0
+emscripten-python-mac-arm64 file sha256 2b0899d7ade9463b0c909ef23aeea27546a4f412637998d817a49718bc2bac19 https://storage.googleapis.com/webassembly/emscripten-releases-builds/deps/python-3.13.3-0-macos-arm64.tar.gz 3.13.3
 
 # Windows installer.
 nxtemplate file sha256 64cf35867bd7f73f2bea109194716d91e12216972dea38a732b3f683892cd94a https://github.com/coronalabs/binary-data/releases/download/1.0/nxtemplate 1.0

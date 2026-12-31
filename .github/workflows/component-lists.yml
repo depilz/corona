@@ -1,0 +1,31 @@
+name: Component lists
+
+# Checks that each list in sdk/components/ still states the versions of the libraries its build holds, and that
+# no build file of a list uses an external/ folder the list leaves out.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Component lists
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Check out the submodules that hold a version file
+        run: |
+          folders="$(python3 .github/scripts/component-lists-check.py submodules)"
+          if [ -n "$folders" ]; then git submodule update --init --depth 1 -- $folders; fi
+
+      - name: Self-test
+        run: python3 .github/scripts/component-lists-check.py selftest
+
+      - name: Check the lists
+        run: python3 .github/scripts/component-lists-check.py check

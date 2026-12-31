@@ -589,7 +589,7 @@ namespace Rtt
 #if defined(EMSCRIPTEN)
 
 	// iOS Web Audio Unlocker
-	int CoronaAppContext::mouseupCallback(int eventType, const EmscriptenMouseEvent *mouseEvent, void * userData) 
+	EM_BOOL CoronaAppContext::mouseupCallback(int eventType, const EmscriptenMouseEvent *mouseEvent, void * userData) 
 	{
 		CoronaAppContext* ctx = (CoronaAppContext*) userData;
 		jsContextUnlockAudio();
@@ -605,12 +605,12 @@ namespace Rtt
 	  return 0;
 	}
 
-	int CoronaAppContext::touchCallback(int eventType, const EmscriptenTouchEvent *touchEvent, void *userData)
+	EM_BOOL CoronaAppContext::touchCallback(int eventType, const EmscriptenTouchEvent *touchEvent, void *userData)
 	{
 		return mouseupCallback(0, 0, 0);
 	}
 
-	int CoronaAppContext::blurCallback(int eventType, const EmscriptenFocusEvent *focusEvent, void *userData)
+	EM_BOOL CoronaAppContext::blurCallback(int eventType, const EmscriptenFocusEvent *focusEvent, void *userData)
 	{
 		// check event target, ingnore all events except #window
 		if (*focusEvent->id == 0)		// event from #window ?
@@ -621,7 +621,7 @@ namespace Rtt
 	  return 0;
 	}
 
-	int CoronaAppContext::focusCallback(int eventType, const EmscriptenFocusEvent *focusEvent, void *userData)
+	EM_BOOL CoronaAppContext::focusCallback(int eventType, const EmscriptenFocusEvent *focusEvent, void *userData)
 	{
 		// check event target, ingnore all events except #window
 		if (*focusEvent->id == 0)		// event from #window ?
@@ -632,7 +632,7 @@ namespace Rtt
 		return 0;
 	}
 
-	int CoronaAppContext::resizeCallback(int eventType, const EmscriptenUiEvent *uiEvent, void *userData)
+	EM_BOOL CoronaAppContext::resizeCallback(int eventType, const EmscriptenUiEvent *uiEvent, void *userData)
 	{
 		SDL_Event sdlevent;
 		sdlevent.type = SDL_WINDOWEVENT;
@@ -853,10 +853,17 @@ namespace Rtt
 			const SDL_MouseWheelEvent& w = event.wheel;
 			if (w.which != SDL_TOUCH_MOUSEID)
 			{
-				int scrollWheelDeltaX = w.x;
-				int scrollWheelDeltaY = w.y;
-				int x = w.x;
-				int y = w.y;
+				// SDL counts 100 pixels as one step; Lua gets whole pixels, and what is left waits for the next event.
+				static float restX = 0;
+				static float restY = 0;
+				restX += w.preciseX * 100;
+				restY += w.preciseY * 100;
+				int scrollWheelDeltaX = (int)lroundf(restX);
+				int scrollWheelDeltaY = (int)lroundf(restY);
+				restX = isfinite(restX) ? restX - roundf(restX) : 0;
+				restY = isfinite(restY) ? restY - roundf(restY) : 0;
+				int x = scrollWheelDeltaX;
+				int y = scrollWheelDeltaY;
 
 				// Fetch the mouse's current up/down buttons states.
 				bool isPrimaryDown = SDL_GetMouseState(NULL, NULL) & SDL_BUTTON(SDL_BUTTON_LEFT);

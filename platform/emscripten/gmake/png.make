@@ -25,7 +25,7 @@ ifeq ($(config),Debug)
   TARGETDIR  = obj/Debug
   TARGET     = $(TARGETDIR)/libpng.a
   DEFINES   += -DRtt_DEBUG -Dpng_USE_APICHECK
-  INCLUDES  += -I../../../external/libpng1243b01 -I../../../external/zlib123
+  INCLUDES  += -I../../../external/libpng1243b01 -I../../../external/zlib-1.4
   ALL_CPPFLAGS  += $(CPPFLAGS) -MMD -MP $(DEFINES) $(INCLUDES)
   ALL_CFLAGS    += $(CFLAGS) $(ALL_CPPFLAGS) $(ARCH) -g
   ALL_CXXFLAGS  += $(CXXFLAGS) $(ALL_CFLAGS) -fno-exceptions -fno-rtti
@@ -49,7 +49,7 @@ ifeq ($(config),Release)
   TARGETDIR  = obj/Release
   TARGET     = $(TARGETDIR)/libpng.a
   DEFINES   += -DNDEBUG
-  INCLUDES  += -I../../../external/libpng1243b01 -I../../../external/zlib123
+  INCLUDES  += -I../../../external/libpng1243b01 -I../../../external/zlib-1.4
   ALL_CPPFLAGS  += $(CPPFLAGS) -MMD -MP $(DEFINES) $(INCLUDES)
   ALL_CFLAGS    += $(CFLAGS) $(ALL_CPPFLAGS) $(ARCH) -O2
   ALL_CXXFLAGS  += $(CXXFLAGS) $(ALL_CFLAGS) -fno-exceptions -fno-rtti
