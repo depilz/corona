@@ -469,6 +469,8 @@ def check_lua_cases(programs, goldens, checks, work, plant=True):
                     continue
                 values, problem, output = run_lua_case(program, case, work, port)
                 if goldens.is_known(case, name, problem):
+                    # The list only says that it fails: what it said this time has to be in the log.
+                    checks.tail(output)
                     continue
                 if problem:
                     checks.record(name, False, problem)

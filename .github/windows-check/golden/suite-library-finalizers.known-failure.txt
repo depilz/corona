@@ -1,1 +1,1 @@
-fails with LuaSocket 3.0-rc1 and LuaFileSystem 1.5.0, passes with 3.1.0 and 1.9.0
+fails with LuaSocket 3.0-rc1 and LuaFileSystem 1.5.0; with LuaSocket 3.1.0 and LuaFileSystem 1.9.0 it passes on macOS and has not run on Windows

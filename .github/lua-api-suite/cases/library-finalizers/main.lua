@@ -6,7 +6,9 @@ local lfs = require("lfs")
 local socket = require("socket")
 
 local FOLDER = system.pathForFile("", system.TemporaryDirectory):gsub("/+$", "") .. "/library-finalizers-case"
-local LOCK_FILE = FOLDER .. "/lockfile.lfs"
+-- A folder of its own for each lock: on Windows a lock's file cannot be removed while the lock is open.
+local lockFolders = {}
+local lockFile
 
 local create = {
 	tcp = function()
@@ -16,7 +18,12 @@ local create = {
 		return assert(socket.udp())
 	end,
 	lock = function()
-		return assert(lfs.lock_dir(FOLDER))
+		local folder = FOLDER .. "/" .. #lockFolders + 1
+		lockFolders[#lockFolders + 1] = folder
+		lockFile = folder .. "/lockfile.lfs"
+		lfs.mkdir(folder)
+		os.remove(lockFile)
+		return assert(lfs.lock_dir(folder))
 	end,
 }
 local KINDS = { "tcp", "udp", "lock" }
@@ -25,10 +32,6 @@ local KINDS = { "tcp", "udp", "lock" }
 -- every object of the kind, is not touched.
 local function damage(object)
 	debug.setmetatable(object, { __gc = getmetatable(object).__gc })
-end
-
-local function removeLockFile()
-	os.remove(LOCK_FILE)
 end
 
 -- Makes an object, damages it and lets go of it. Returns a table with the object as its only key, a weak one: the table
@@ -54,9 +57,9 @@ local function checkHealthy()
 	server:close()
 
 	create.lock()
-	suite.check("healthy.lock.file", lfs.symlinkattributes(LOCK_FILE, "mode"))
+	suite.check("healthy.lock.file", lfs.symlinkattributes(lockFile, "mode"))
 	collectgarbage()
-	suite.check("healthy.lock.fileAfter", lfs.symlinkattributes(LOCK_FILE, "mode") == nil)
+	suite.check("healthy.lock.fileAfter", lfs.symlinkattributes(lockFile, "mode") == nil)
 
 	-- More sockets than a process may have open by default (256): the finalizer closes them.
 	for i = 1, 600 do
@@ -75,7 +78,6 @@ local function checkProtected(kind)
 	suite.check("damaged." .. kind .. ".message", not ok and message or nil)
 	collectgarbage()
 	suite.check("damaged." .. kind .. ".gone", next(seen) == nil)
-	removeLockFile()
 	-- The next object of the kind works.
 	local object = create[kind]()
 	suite.check("damaged." .. kind .. ".next", tostring(object):match("^%a+"))
@@ -101,12 +103,10 @@ local function checkEngineCollect(kind)
 	collectgarbage("restart")
 	collectgarbage()
 	suite.check("engineCollect." .. kind .. ".gone", next(seen) == nil)
-	removeLockFile()
 end
 
 suite.run(function()
 	lfs.mkdir(FOLDER)
-	removeLockFile()
 	checkHealthy()
 	for _, kind in ipairs(KINDS) do
 		checkProtected(kind)
@@ -115,5 +115,10 @@ suite.run(function()
 	for _, kind in ipairs(KINDS) do
 		checkEngineCollect(kind)
 	end
+	for _, folder in ipairs(lockFolders) do
+		os.remove(folder .. "/lockfile.lfs")
+		lfs.rmdir(folder)
+	end
+	-- On Windows a lock that is still open keeps its folder.
 	suite.check("folder.removed", lfs.rmdir(FOLDER))
 end)

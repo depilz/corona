@@ -40,7 +40,7 @@ Each line is `windows-check: <word>: <name>: <detail>`.
 | ok | passed |
 | FAIL | failed |
 | RECORDED | there was no answer to compare with; allowed only with `--record` |
-| KNOWN | fails, and `golden/<case>.known-failure.txt` says why; if it passes, the run fails until that file goes, or records its answers with `--record` |
+| KNOWN | fails, and `golden/<case>.known-failure.txt` says why; the end of its output is printed, so read there that it still fails for that reason; if it passes, the run fails until that file goes, or records its answers with `--record` |
 | PINS NEEDED | Gradle fetched files that are not in the list of Android downloads; allowed only with `--record` |
 | UNTESTED | could not run here |
 
