@@ -111,6 +111,9 @@ local function checkName(label, name)
 		suite.check(label .. ".lock_dir.file", lfs.symlinkattributes(folder .. "/lockfile.lfs", "mode") ~= nil)
 		check("lock_dir.again", pcall(lfs.lock_dir, folder))
 		lock:free()
+		-- 1.5.0 closes a freed lock's handle once more when it is collected: now, before another file has that handle.
+		lock = nil
+		collectgarbage()
 		suite.check(label .. ".lock_dir.freed", lfs.symlinkattributes(folder .. "/lockfile.lfs", "mode") == nil)
 	end
 
@@ -156,6 +159,7 @@ local function checkHandles()
 	results("setmode.text", pcall(lfs.setmode, handle, "text"))
 	handle:seek("end")
 	handle:write("\n")
+	handle:flush() -- a line end still in the buffer would be written in the next mode
 	results("setmode.binary", pcall(lfs.setmode, handle, "binary"))
 	handle:write("\n")
 	results("setmode.bad", pcall(lfs.setmode, handle, "other"))
