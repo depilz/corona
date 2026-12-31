@@ -1,0 +1,6 @@
+m001=legacy=off fk=0 CREATE TABLE child(id INTEGER PRIMARY KEY, p REFERENCES parent(id), x)
+m002=legacy=off fk=1 19 FOREIGN KEY constraint failed DROP TABLE parent_old
+m003=legacy=off fk=1 CREATE TABLE child(id INTEGER PRIMARY KEY, p REFERENCES "parent_old"(id), x)
+m004=legacy=on fk=0 CREATE TABLE child(id INTEGER PRIMARY KEY, p REFERENCES parent(id), x)
+m005=legacy=on fk=1 19 FOREIGN KEY constraint failed DROP TABLE parent_old
+m006=legacy=on fk=1 CREATE TABLE child(id INTEGER PRIMARY KEY, p REFERENCES "parent_old"(id), x)
