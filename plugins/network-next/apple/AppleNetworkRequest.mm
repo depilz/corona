@@ -286,6 +286,48 @@ static Boolean isCancelledError( NSError *error )
 	[self cancel];
 }
 
+// Moves the download into place in the same turn as its last event: a request cancelled before that leaves the target as it was.
+-(void)finishDownload
+{
+	if ( fIsFinished )
+	{
+		[self discardTempFile];
+		return;
+	}
+
+	// Overwrite possible existing file with temp file contents (mostly) atomically...
+	//
+	NSString *targetPath = self.fRequestParameters.fResponse.fFullPath;
+	debug(@"Moving file at path %@ to path %@", self.fTempFilePath, targetPath);
+	NSError *error = nil;
+	if ( [[NSFileManager defaultManager] fileExistsAtPath:targetPath] )
+	{
+		[[NSFileManager defaultManager] removeItemAtPath:targetPath error: &error];
+	}
+	[[NSFileManager defaultManager] moveItemAtPath:self.fTempFilePath toPath:targetPath error: &error];
+	if ( error )
+	{
+		// Failure to rename temp file to desired output file.  Error out...
+		//
+		fNetworkRequestState.fIsError = true;
+		fNetworkRequestState.fResponse = error.localizedDescription;
+		fNetworkRequestState.fResponseType = @"text";
+		[fNetworkRequestState setDebugValue: error.localizedDescription forKey: @"errorMessage"];
+		debug(@"Temp file rename error: %@", error);
+		[self discardTempFile];
+	}
+	else
+	{
+		fNetworkRequestState.fResponse = self.fRequestParameters.fResponse;
+		fNetworkRequestState.fResponseType = @"binary";
+		self.fTempFilePath = nil;
+	}
+
+	fNetworkRequestState.fStatus = self.fResponse.statusCode;
+	fNetworkRequestState.fPhase = @"ended";
+	[self deliver:fNetworkRequestState];
+}
+
 -(void)finish
 {
 	if ( fIsFinished )
@@ -350,7 +392,7 @@ static Boolean isCancelledError( NSError *error )
 
 -(void)discardTempFile
 {
-	if ( nil == self.fTempFile )
+	if ( nil == self.fTempFilePath )
 	{
 		return;
 	}
@@ -514,36 +556,11 @@ static Boolean isCancelledError( NSError *error )
 
 	if ( nil != self.fTempFile )
 	{
-		// Overwrite possible existing file with temp file contents (mostly) atomically...
-		//
 		[self.fTempFile closeFile];
-
-		debug(@"Moving file at path %@ to path %@", self.fTempFilePath, self.fRequestParameters.fResponse.fFullPath);
-		NSError *error = nil;
-		if ( [[NSFileManager defaultManager] fileExistsAtPath:self.fRequestParameters.fResponse.fFullPath] )
-		{
-			[[NSFileManager defaultManager] removeItemAtPath:self.fRequestParameters.fResponse.fFullPath error: &error];
-		}
-		[[NSFileManager defaultManager] moveItemAtPath:self.fTempFilePath toPath:self.fRequestParameters.fResponse.fFullPath error: &error];
-		if ( error )
-		{
-			// Failure to rename temp file to desired output file.  Error out...
-			//
-			self.fNetworkRequestState.fIsError = true;
-			self.fNetworkRequestState.fResponse = error.localizedDescription;
-			self.fNetworkRequestState.fResponseType = @"text";
-			[self.fNetworkRequestState setDebugValue: error.localizedDescription forKey: @"errorMessage"];
-			debug(@"Temp file rename error: %@", error);
-			[[NSFileManager defaultManager] removeItemAtPath: self.fTempFilePath error: nil];
-		}
-		else
-		{
-			self.fNetworkRequestState.fResponse = self.fRequestParameters.fResponse;
-			self.fNetworkRequestState.fResponseType = @"binary";
-		}
-
-		self.fTempFilePath = nil;
 		self.fTempFile = nil;
+		fIsDone = true;
+		performOnMainThread( ^{ [self finishDownload]; } );
+		return;
 	}
 	else
 	{
