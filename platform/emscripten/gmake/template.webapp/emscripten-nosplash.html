@@ -175,6 +175,8 @@ k.p.toString(16)+", data=0x"+p.toString(16)))}return m};t.L=function(a){this.j=a
           if (text) Module.printErr('[post-exception status] ' + text);
         };
       };
+      // The app's data file is loaded in a promise, whose error does not reach onerror.
+      window.addEventListener('unhandledrejection', function(event) { if (!Module['calledRun']) window.onerror(event); });
     </script>
     <script>
           Module.setStatus('Downloading application...', 0, 0);
