@@ -386,15 +386,15 @@ int Rtt::EmscriptenJSPluginLoader::Loader(lua_State *L)
 		script.setAttribute('type', 'text/javascript');
 		script.setAttribute('charset', 'utf-8');
 		script.appendChild(document.createTextNode(src));
+		// Emscripten no longer leaves its assert() in the page, and JS plugins call it, even at load time.
+		window.assert = window.assert || function(condition, text) {
+			if (!condition) abort(text);
+		};
 		document.head.appendChild(script);
 		if(!window.hasOwnProperty('LuaCreateFunction')) {
 			var luaFunctionReferences = [];
 			var JSLuaFunctionRef = Module.cwrap('JSLuaFunctionRef', 'number', ['number', 'number', 'number', 'string']);
 			var JSLuaFunctionWrapper = Module.cwrap('JSLuaFunctionWrapper', 'string', ['number', 'number', 'string']);
-			// Emscripten no longer leaves its assert() in the page, and JS plugins call it.
-			window.assert = window.assert || function(condition, text) {
-				if (!condition) abort(text);
-			};
 			window.LuaIsFunction = function(fnc) {
 				var refId = (fnc || {})._refId || fnc || 0;
 				if( typeof refId == 'number' && refId !== 0) {
