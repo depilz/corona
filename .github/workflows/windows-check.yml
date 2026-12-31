@@ -1,6 +1,7 @@
 name: Windows check
 
-# Builds the Windows app template, Simulator and CoronaBuilder with no secret: nothing is signed and no installer is made.
+# Builds the Windows app template, Simulator and CoronaBuilder with no secret, tests their libraries and packs apps with
+# them: nothing is signed and no installer is made.
 
 on:
   pull_request:
@@ -8,6 +9,10 @@ on:
       - ".github/workflows/windows-check.yml"
       - ".github/scripts/windows-*.py"
       - ".github/windows-check/**"
+      - ".github/lua-api-suite/**"
+      - ".github/scripts/lua-api-suite.py"
+      - ".github/scripts/smoke-build.py"
+      - ".github/smoke-build/**"
       - ".gitmodules"
       - "bin/lua2c.lua"
       - "bin/rcc.lua"
@@ -67,16 +72,19 @@ jobs:
   build:
     name: Windows build
     runs-on: windows-2022
-    timeout-minutes: 90
+    # The limits of the steps add up to 137 minutes, so a step at its limit still leaves time to upload the logs.
+    timeout-minutes: 140
     steps:
       # The release builds the repository's own bytes, so no line ends are converted here either.
       - name: Set up git
         shell: bash
+        timeout-minutes: 1
         run: |
           git config --global core.autocrlf false
           git config --global core.longpaths true
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        timeout-minutes: 3
         with:
           persist-credentials: false
 
@@ -88,6 +96,7 @@ jobs:
       # The release build signs each program with credentials this check does not have.
       - name: Turn code signing off
         shell: bash
+        timeout-minutes: 1
         run: |
           script=platform/windows/Build.Tools/CoronaLabsInc.Sign.bat
           git update-index --skip-worktree "$script"
@@ -193,8 +202,48 @@ jobs:
           $release = @(if ('${{ steps.release.outcome }}' -eq 'success') { '--release', "$env:RUNNER_TEMP\release" })
           python .github/windows-check/windows-check.py libraries --engine . --host "$env:RUNNER_TEMP\host" --out "$env:RUNNER_TEMP\run-logs\libraries" --record @release
 
+      # The release gives the parts this job does not build; the Android template gets the list of pinned downloads.
+      - name: Put an SDK folder together
+        id: sdk
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        timeout-minutes: 5
+        run: python .github/windows-check/windows-check.py assemble --engine . --release "$env:RUNNER_TEMP\release" --sdk "$env:RUNNER_TEMP\sdk"
+
+      - name: Package a Windows app and a web app
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        timeout-minutes: 7
+        run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built win32 html5
+
+      # The Windows-only files are not pinned yet: this run prints them as PINS NEEDED, for the list.
+      - name: Package an Android app
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        timeout-minutes: 20
+        run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built --android-sdk "$env:ANDROID_HOME" --record android
+
+      # A try, not a check: the machine has no graphics card. It cannot fail the job; the next step says whether it ran.
+      - name: Try to start the Simulator
+        id: simulator
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          $mesa = "$env:RUNNER_TEMP\mesa.7z"
+          curl.exe --fail --location --silent --show-error --retry 3 --output $mesa https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
+          if ($LASTEXITCODE -ne 0) { throw "curl ended with $LASTEXITCODE" }
+          if ((Get-FileHash $mesa -Algorithm SHA256).Hash -ne '13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c') { throw 'The download is not the expected file' }
+          $unpacked = 7z x $mesa "-o$env:RUNNER_TEMP\mesa" 'x86\*' -y
+          if ($LASTEXITCODE -ne 0) { $unpacked; throw "7z ended with $LASTEXITCODE" }
+          python .github/windows-check/windows-check.py simulator --sdk "$env:RUNNER_TEMP\sdk" --mesa "$env:RUNNER_TEMP\mesa\x86" --out "$env:RUNNER_TEMP\run-logs\simulator"
+
+      # Also when the try was skipped, stopped at its limit or wrote nothing: only worked=yes counts.
+      - name: NOT TESTED - the Simulator did not start here
+        if: ${{ !cancelled() && steps.simulator.outputs.worked != 'yes' }}
+        timeout-minutes: 1
+        run: Write-Host '::warning title=Simulator not tested::The Simulator did not run on this machine, so nothing that needs it was tested. See the step before this one.'
+
       - name: Upload the answers
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-answers
@@ -204,6 +253,7 @@ jobs:
 
       - name: Upload the logs
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-logs

@@ -1,0 +1,90 @@
+# Windows check
+
+`.github/workflows/windows-check.yml` builds the Windows app template, the Simulator and CoronaBuilder on a GitHub
+Windows runner with no secret, then uses what it built:
+
+1. `windows-check.py build-host` links three small test programs (`host/`) with the libraries the solutions left.
+2. `windows-check.py libraries` checks digests, markdown, LuaFileSystem, LuaSocket and SQLite in every built program
+   and in the programs of the last public release (3740), against the answers in `golden/`.
+3. `windows-check.py assemble` lays the build over the release into one SDK folder.
+4. `windows-check.py pack` packs `.github/smoke-build/project` for Win32, the web and Android with that SDK's
+   CoronaBuilder.
+5. `windows-check.py simulator` tries to start the Simulator with Mesa's software OpenGL. It is a try: it cannot fail
+   the job, and the step "NOT TESTED - the Simulator did not start here" shows when it did not run.
+
+## How to run it
+
+- **On GitHub:** it runs by itself on every push to a pull request that touches one of the `paths` of the workflow.
+- **On any machine with Python 3**, no Windows needed:
+
+  ```
+  python3 .github/scripts/windows-build.py selftest
+  python3 .github/windows-check/windows-check.py selftest
+  python3 .github/scripts/windows-files.py .
+  ```
+
+  The last one needs the submodules the workflow names in `SUBMODULES`.
+- **On a Windows machine** with Visual Studio 2022, the v142 tools and their MFC: run the `run:` lines of the
+  workflow's build job in their order, from the root of the repository.
+
+`python3 .github/windows-check/windows-check.py --help` lists every mode and its options.
+
+## Words and exit codes
+
+Each line is `windows-check: <word>: <name>: <detail>`.
+
+| Word | Meaning |
+|---|---|
+| ok | passed |
+| FAIL | failed |
+| RECORDED | there was no answer to compare with; allowed only with `--record` |
+| KNOWN | fails, and `golden/<case>.known-failure.txt` says why; if it passes, the run fails until that file goes |
+| PINS NEEDED | Gradle fetched files that are not in the list of Android downloads; allowed only with `--record` |
+| UNTESTED | could not run here |
+
+RECORDED, KNOWN, PINS NEEDED and UNTESTED never count as passed. Exit 0: every check passed; 1: a check failed, or
+was RECORDED or PINS NEEDED without `--record`; 2: cannot check; 3: the Simulator did not run a project.
+
+## Recording answers
+
+A run with `--record` prints each answer file it records into the job log, between two lines that carry the file's
+name, line count and SHA-256. Save the job's log, then:
+
+```
+python3 .github/windows-check/windows-check.py from-log <saved log>
+```
+
+writes those files into `golden/`, and writes none if one of them does not match its first line. Commit them, and
+take `--record` out of the workflow.
+
+## Android downloads
+
+`android/verification-metadata.xml` is Gradle's dependency verification file: the SHA-256 of every file the Android
+pack may download. `assemble` adds it to the SDK folder's copy of `android-template.zip`, as
+`gradle/verification-metadata.xml`, with the sum of Gradle's own distribution in the wrapper's properties. The
+template that developers get does not change. The pack gives Gradle a new, empty home folder, so nothing already on
+the machine is used unchecked.
+
+Gradle refuses any file that is not in the list or differs from it, at every run. The pack then hashes what Gradle
+fetched: a listed file that differs is a FAIL, and the files outside the list are printed between two
+`windows-check: pins` lines and are PINS NEEDED. Gradle stops at the first files it refuses, so files it asks for after
+them show only in a later run. Each run also plants two refusals: the pack with one wrong sum in the list, which must
+stop and name that file, and the wrapper given a small local zip with a wrong sum, which it must refuse.
+
+**The list moves with Android's build tool.** Whoever changes the template's Gradle, its Android Gradle plugin or a
+library it fetches changes the list in the same pull request, together with `GRADLE_ZIP` and `GRADLE_SHA256` in
+`windows-check.py` when the distribution changes. Without that the Android pack fails and names the files. New sums go
+in a commit of their own that says where they come from.
+
+## Files
+
+| Folder | What |
+|---|---|
+| `host/` | the three test programs and `build.cmd`, which builds them with the workflow's toolset and SDK versions |
+| `lua/` | the Lua cases and the runner they share |
+| `vectors/crypto.txt` | the digest cases; `make-crypto-cases.py` writes and checks them |
+| `markdown/` | the markdown texts; `golden/markdown.json` holds what they render to |
+| `golden/` | the recorded answers and the known failures |
+| `android/` | the list of Android downloads |
+
+`.gitattributes` turns off line-end conversion for this whole folder: the files keep their exact bytes.

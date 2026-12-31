@@ -19,23 +19,33 @@ Modes:
                     GitHub's time stamps and a byte-order mark; one file that does not match its first line, or a cut
                     block, and nothing is written. --golden defaults to golden/ beside this script.
     assemble --engine <tree> --release <sdk dir> --sdk <dir>
-                    an SDK folder as the installer lays it out: the release's files under the ones built here.
-    pack --sdk <dir> --out <dir> --label <word> [--android-sdk <dir>] [--ant-launches <n>] <target>...
+                    an SDK folder as the installer lays it out: the release's files under the ones built here. Its
+                    android-template.zip gets android/verification-metadata.xml and the sum of Gradle's distribution.
+    pack --sdk <dir> --out <dir> --label <word> [--android-sdk <dir>] [--ant-launches <n>] [--record] <target>...
                     package .github/smoke-build/project with that SDK's CoronaBuilder: win32, html5, android.
+                    android: Gradle refuses every download that is not in the list or differs from it. What it fetched
+                    is hashed; the files outside the list are PINS NEEDED and printed between two marker lines:
+                        windows-check: pins: pins-needed.txt: <n> lines, sha256 <hex>
+                        |<group>:<module>:<version> <file> <bytes> <sha256>|
+                        windows-check: pins end: pins-needed.txt
+                    Then two refusals are planted: one wrong sum in the list, and the wrapper given a wrong sum.
+                    --record    PINS NEEDED does not fail the run.
     simulator --sdk <dir> --mesa <x86 dir> --out <dir>
                     a try, not a check: start the Simulator on software OpenGL and see whether a project runs.
     selftest        plant wrong answers and see each one fail; needs no Windows.
 
 Every line is `windows-check: <word>: <name>: <detail>`. The words: ok, FAIL, RECORDED (there was nothing to compare
-with), KNOWN (fails, and golden/<case>.known-failure.txt says why), UNTESTED (could not run here), info. RECORDED,
-KNOWN and UNTESTED are never counted as ok, and the last lines name each of them.
+with), KNOWN (fails, and golden/<case>.known-failure.txt says why), PINS NEEDED (Gradle fetched files outside the
+list), UNTESTED (could not run here), info. RECORDED, KNOWN, PINS NEEDED and UNTESTED are never counted as ok, and the
+last lines name each of them.
 
-Exit: 0 every check passed; 1 a check failed, or was RECORDED without --record; 2 cannot check; 3 (simulator only) the
-Simulator did not run a project.
+Exit: 0 every check passed; 1 a check failed, or was RECORDED or PINS NEEDED without --record; 2 cannot check; 3
+(simulator only) the Simulator did not run a project.
 """
 
 import argparse
 import contextlib
+import glob
 import hashlib
 import http.server
 import importlib.util
@@ -43,6 +53,7 @@ import io
 import itertools
 import json
 import os
+import pathlib
 import re
 import shutil
 import sqlite3
@@ -53,6 +64,7 @@ import tempfile
 import threading
 import time
 import zipfile
+from xml.etree import ElementTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GITHUB = os.path.dirname(HERE)
@@ -63,12 +75,24 @@ GOLDEN = os.path.join(HERE, "golden")
 CRYPTO_CASES = os.path.join(HERE, "vectors", "crypto.txt")
 WINDOWS = os.name == "nt"
 CASE_SECONDS = 180
-PACK_SECONDS = {"win32": 300, "html5": 300, "android": 1500}
+PACK_SECONDS = {"win32": 150, "html5": 150, "android": 780}
+PLANTED_PACK_SECONDS = 150
+PLANTED_WRAPPER_SECONDS = 60
 SIMULATOR_SECONDS = 60
 OUTPUT_TAIL_LINES = 40
 CASE_RUNS = itertools.count(1)
 NATIVE_DLL = "CoronaLabs.Corona.Native.dll"
 PREFERENCES = r"Software\Ansca Corona\Corona Simulator\Preferences"
+PINS = os.path.join(HERE, "android", "verification-metadata.xml")
+PINS_XML = "{https://schema.gradle.org/dependency-verification}"
+# The distribution the template's wrapper names, and its sum as gradle.org publishes it.
+GRADLE_ZIP = "gradle-8.10.2-all.zip"
+GRADLE_SHA256 = "2ab88d6de2c23e6adae7363ae6e29cbdd2a709e992929b48b6530fd0c7133bd6"
+WRAPPER = "gradle/wrapper/gradle-wrapper.properties"
+# The settings script's own classpath: the first file Gradle checks.
+PLANTED_PIN = ("com.beust", "klaxon", "5.5", "klaxon-5.5.jar")
+REFUSED = re.compile(r"verification failed|failed verification|verification of gradle distribution failed", re.I)
+LICENCE_ASKED = re.compile(r"licen[cs]es? have not been accepted|LicenceNotAccepted", re.I)
 SUITE_LINE = re.compile(r"(?:SUITE )?(CHECK ([^\s=]+)=(.*)|DONE(?: \d+)?|INFO (.*)|START .*)")
 
 # The Lua cases: the file, and the libraries a program must have to run it. The suite's own cases need nothing changed.
@@ -97,7 +121,7 @@ class Checks:
     """Prints one line per check and counts them by word."""
 
     def __init__(self, quiet=False):
-        self.names = {word: [] for word in ("ok", "FAIL", "RECORDED", "KNOWN", "UNTESTED")}
+        self.names = {word: [] for word in ("ok", "FAIL", "RECORDED", "KNOWN", "PINS NEEDED", "UNTESTED")}
         self.quiet = quiet
 
     def say(self, word, name, detail=""):
@@ -117,12 +141,12 @@ class Checks:
     def finish(self, may_record=False):
         counts = ", ".join(f"{len(names)} {word}" for word, names in self.names.items())
         print(f"windows-check: {counts}")
-        for word in ("FAIL", "RECORDED", "KNOWN", "UNTESTED"):
+        for word in ("FAIL", "RECORDED", "KNOWN", "PINS NEEDED", "UNTESTED"):
             if self.names[word]:
                 print(f"windows-check: {word}: {', '.join(self.names[word])}")
-        if self.names["FAIL"] or (self.names["RECORDED"] and not may_record):
+        if self.names["FAIL"] or ((self.names["RECORDED"] or self.names["PINS NEEDED"]) and not may_record):
             return 1
-        if not self.names["ok"] and not self.names["RECORDED"]:
+        if not self.names["ok"] and not self.names["RECORDED"] and not self.names["PINS NEEDED"]:
             print("windows-check: nothing was checked")
             return 2
         return 0
@@ -270,14 +294,15 @@ FILE_END = re.compile(r"windows-check: file end: ([A-Za-z0-9][A-Za-z0-9._-]*)")
 LOG_STAMP = re.compile(r"(?:[^\t]*\t[^\t]*\t)?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ")
 
 
-def print_file(name, data):
-    """Print a file, which ends with a line end, so that from-log can write it back byte for byte."""
+def print_file(name, data, word="file"):
+    """Print a file, which ends with a line end, so that from-log can write it back byte for byte. from-log reads only
+    the word "file"."""
     text = data.decode("utf-8")
     if text and not text.endswith("\n"):
         raise CannotCheck(f"{name} does not end with a line end")
     lines = text.split("\n")[:-1]
-    sys.stdout.write(f"windows-check: file: {name}: {len(lines)} lines, sha256 {hashlib.sha256(data).hexdigest()}\n" +
-                     "".join(f"|{line}|\n" for line in lines) + f"windows-check: file end: {name}\n")
+    sys.stdout.write(f"windows-check: {word}: {name}: {len(lines)} lines, sha256 {hashlib.sha256(data).hexdigest()}\n" +
+                     "".join(f"|{line}|\n" for line in lines) + f"windows-check: {word} end: {name}\n")
     sys.stdout.flush()
 
 
@@ -727,6 +752,11 @@ def assemble(args):
             and same_file(os.path.join(folder, name), os.path.join(release, os.path.relpath(folder, sdk), name))]
     print(f"windows-check: info: assemble: {replaced} tools replaced; {len(kept)} programs are the release's own files")
     print("\n".join(f"    {name}" for name in sorted(kept)))
+    with open(PINS, "rb") as f:
+        pins = f.read()
+    url = pin_template(android_template(sdk), pins, GRADLE_SHA256)
+    print(f"windows-check: info: assemble: android-template.zip pins {len(read_pins(pins))} files and {GRADLE_ZIP}; "
+          f"its wrapper names {url}")
     return 0
 
 
@@ -740,6 +770,135 @@ def file_hash(path):
 
 def same_file(one, other):
     return os.path.isfile(other) and os.path.getsize(one) == os.path.getsize(other) and file_hash(one) == file_hash(other)
+
+
+# ---------------------------------------------------------------- Android downloads, pinned
+
+def android_template(sdk):
+    return os.path.join(sdk, "Native", "Corona", "android", "resource", "android-template.zip")
+
+
+def read_pins(data):
+    """{(group, module, version, file): {sha256, ...}} of Gradle's verification file."""
+    pins = {}
+    for component in ElementTree.fromstring(data).iter(f"{PINS_XML}component"):
+        module = (component.get("group"), component.get("name"), component.get("version"))
+        for artifact in component.iter(f"{PINS_XML}artifact"):
+            sums = pins.setdefault((*module, artifact.get("name")), set())
+            for pin in artifact.iter(f"{PINS_XML}sha256"):
+                sums.add(pin.get("value"))
+                sums.update(trusted.get("value") for trusted in pin.iter(f"{PINS_XML}also-trust"))
+    return pins
+
+
+def template_root(archive):
+    """The folder of the template inside its zip: where gradle/wrapper/ is."""
+    wrappers = [name for name in archive.namelist() if name.replace("\\", "/").endswith(WRAPPER)]
+    if len(wrappers) != 1:
+        raise CannotCheck(f"{archive.filename} has {len(wrappers)} {WRAPPER}, not 1")
+    return wrappers[0], wrappers[0][:-len(WRAPPER)]
+
+
+def with_distribution_sum(properties, digest):
+    lines = [line for line in properties.decode("utf-8").splitlines() if not line.startswith("distributionSha256Sum=")]
+    return "".join(f"{line}\n" for line in lines + [f"distributionSha256Sum={digest}"]).encode("utf-8")
+
+
+def pin_template(path, pins, digest):
+    """Write the list as gradle/verification-metadata.xml of the template, and the distribution's sum into its wrapper's
+    properties; return the address the wrapper names. Gradle then refuses what is not pinned, from the first run."""
+    with zipfile.ZipFile(path) as archive:
+        wrapper, root = template_root(archive)
+        entries = [(info, archive.read(info)) for info in archive.infolist()]
+    metadata = root + "gradle/verification-metadata.xml"
+    url = ""
+    with zipfile.ZipFile(path + ".new", "w", zipfile.ZIP_DEFLATED) as archive:
+        for info, data in entries:
+            if info.filename == wrapper:
+                data = with_distribution_sum(data, digest)
+                url = next((line.split("=", 1)[1] for line in data.decode("utf-8").splitlines()
+                            if line.startswith("distributionUrl=")), "")
+            if info.filename != metadata:
+                archive.writestr(info, data)
+        archive.writestr(metadata, pins)
+    os.replace(path + ".new", path)
+    return url.replace("\\:", ":")
+
+
+def template_is_pinned(path, pins):
+    """Whether the template carries this very list and the distribution's sum: without them Gradle checks nothing."""
+    with zipfile.ZipFile(path) as archive:
+        wrapper, root = template_root(archive)
+        names = set(archive.namelist())
+        metadata = root + "gradle/verification-metadata.xml"
+        return (metadata in names and archive.read(metadata) == pins and
+                f"distributionSha256Sum={GRADLE_SHA256}" in archive.read(wrapper).decode("utf-8").splitlines())
+
+
+def planted_pins(pins, pin):
+    """The list with one sum of one file changed."""
+    group, module, version, name = pin
+    text = pins.decode("utf-8")
+    start = text.index(f'<component group="{group}" name="{module}" version="{version}">')
+    start = text.index(f'<artifact name="{name}">', start)
+    start = text.index('<sha256 value="', start) + len('<sha256 value="')
+    wrong = "0" if text[start] != "0" else "1"
+    return (text[:start] + wrong + text[start + 1:]).encode("utf-8")
+
+
+def fetched_files(gradle_home):
+    """[((group, module, version, file), path)] of what Gradle downloaded: its module cache, and the distributions its
+    wrapper fetched, under the key ("gradle", "distribution", "", <zip name>)."""
+    found = []
+    cache = os.path.join(gradle_home, "caches", "modules-2", "files-2.1")
+    for folder, _, names in os.walk(cache):
+        # files-2.1/<group>/<module>/<version>/<sha1>/<file>
+        parts = os.path.relpath(folder, cache).split(os.sep)
+        for name in names:
+            found.append(((*parts[:3], name) if len(parts) == 4 else ("?", "/".join(parts), "?", name),
+                          os.path.join(folder, name)))
+    for path in glob.glob(os.path.join(gradle_home, "wrapper", "dists", "*", "*", "*.zip")):
+        found.append((("gradle", "distribution", "", os.path.basename(path)), path))
+    return sorted(found)
+
+
+def check_downloads(gradle_home, pins, checks, stopped):
+    """Hash what Gradle fetched: a listed file that differs is a FAIL, one outside the list is printed and PINS NEEDED.
+    Return whether any file was outside the list."""
+    pins = {**pins, ("gradle", "distribution", "", GRADLE_ZIP): {GRADLE_SHA256}}
+    outside, differ, size = [], 0, 0
+    files = fetched_files(gradle_home)
+    for key, path in files:
+        name = f"{':'.join(key[:3])} {key[3]}"
+        try:
+            size += os.path.getsize(path)
+            digest = file_hash(path)
+        except OSError as error:
+            checks.record(f"android download {name}", False, f"cannot be read: {error}")
+            differ += 1
+            continue
+        if key not in pins:
+            outside.append(f"{name} {os.path.getsize(path)} {digest}\n")
+        elif digest not in pins[key]:
+            checks.record(f"android download {name}", False,
+                          f"sha256 {digest}, the list says {' or '.join(sorted(pins[key]))}")
+            differ += 1
+    checks.say("info", "android downloads", f"{len(files)} files, {size} bytes fetched by Gradle; "
+                                            f"{len(outside)} outside the list, {differ} different from it")
+    if outside:
+        if not checks.quiet:
+            print_file("pins-needed.txt", "".join(outside).encode("utf-8"), word="pins")
+        checks.say("PINS NEEDED", "android downloads", f"{len(outside)} files outside the list. Gradle stops at the "
+                   "first files it refuses, so files it asks for after them show only in a later run")
+    elif stopped and not differ:
+        checks.record("android downloads", False, "the pack stopped, and Gradle fetched no file that is outside the "
+                      "list or differs from it")
+    return bool(outside)
+
+
+def refused(code, output, name):
+    """Whether a program ended by itself with an error, said that verification failed, and named that file."""
+    return code not in (0, None) and REFUSED.search(output) is not None and name in output
 
 
 # ---------------------------------------------------------------- packaging
@@ -796,9 +955,14 @@ def pack_environment(sdk, work, android_sdk):
     env = dict(os.environ, CORONA_PATH=sdk + os.sep, APPDATA=os.path.join(work, "a"), TEMP=os.path.join(work, "t"))
     env["TMP"] = env["TEMP"]
     # What the packaging picks must come from the SDK folder, not from the machine.
-    for name in ("JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "DEBUG_BUILD_PROCESS"):
+    for name in ("JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "DEBUG_BUILD_PROCESS", "GRADLE_OPTS"):
         env.pop(name, None)
     os.makedirs(env["TEMP"])
+    # A new folder, so that nothing the machine holds is used unchecked. Its properties win over the project's: the
+    # list is strict, and the Android plugin installs no SDK package (those are not in the list).
+    env["GRADLE_USER_HOME"] = os.path.join(work, "g")
+    write_text(os.path.join(env["GRADLE_USER_HOME"], "gradle.properties"),
+               "org.gradle.dependency.verification=strict\nandroid.builder.sdkDownload=false\n")
     if android_sdk:
         # The template's setup.bat fixes this place. Only the packages are linked, one by one, so that nothing is
         # written into the machine's own SDK.
@@ -883,25 +1047,57 @@ def pack(args):
         env = pack_environment(sdk, work, args.android_sdk)
         for target in args.targets:
             guarded(f"{target} pack", lambda: pack_one(target, args, sdk, builder, project, work, out, env, checks), checks)
+        if "android" in args.targets:
+            guarded("android planted wrong sum",
+                    lambda: plant_wrong_sum(sdk, builder, project, work, out, args.label, env, checks), checks)
+            guarded("android planted wrapper", lambda: plant_wrapper(sdk, work, env, checks), checks)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return checks.finish()
+    return checks.finish(args.record)
 
 
-def pack_one(target, args, sdk, builder, project, work, out, env, checks):
-    spec = PACKS[target]
-    destination = os.path.join(work, "out", target)
+def build_app(target, name, builder, project, work, env, seconds):
+    """CoronaBuilder for one target, with folders of its own; return (exit code, output, what it made, seconds)."""
+    destination, temp = os.path.join(work, "out", name), os.path.join(env["TEMP"], name)
     os.makedirs(destination)
-    params = dict(spec["params"], platform=target, appName="Smoke", appVersion="1.0", projectPath=project,
+    os.makedirs(temp)
+    params = dict(PACKS[target]["params"], platform=target, appName="Smoke", appVersion="1.0", projectPath=project,
                   dstPath=destination)
-    params_path = os.path.join(work, f"{target}.lua")
+    params_path = os.path.join(work, f"{name}.lua")
     write_text(params_path, lua_table(params))
     started = time.monotonic()
     with preference("debugBuildProcess", "2"):
-        code, output = run([builder, "build", "--lua", params_path], PACK_SECONDS[target], env=env, cwd=work)
-    seconds = round(time.monotonic() - started)
+        code, output = run([builder, "build", "--lua", params_path], seconds, env=dict(env, TEMP=temp, TMP=temp),
+                           cwd=work)
+    # Built with a window, the packager writes Gradle's output to a file in its temporary folder instead.
+    for log in glob.glob(os.path.join(temp, "*", "gradleLogFile.log")):
+        with open(log, encoding="utf-8", errors="replace") as f:
+            output += f.read()
+    return code, output, os.path.join(destination, PACKS[target]["output"]), round(time.monotonic() - started)
+
+
+def pack_one(target, args, sdk, builder, project, work, out, env, checks):
+    if target == "android":
+        with open(PINS, "rb") as f:
+            pins = f.read()
+        # Without them Gradle would fetch unchecked, so nothing is packed.
+        if not checks.record("android-template.zip carries the list and the distribution's sum",
+                             template_is_pinned(android_template(sdk), pins)):
+            return
+    code, output, made, seconds = build_app(target, target, builder, project, work, env, PACK_SECONDS[target])
     write_text(os.path.join(out, f"{args.label}-{target}.log"), output)
-    made = os.path.join(destination, spec["output"])
+    if target == "android":
+        # Before anything is cleaned up: what Gradle left is the only record of what it fetched.
+        outside = check_downloads(env["GRADLE_USER_HOME"], read_pins(pins), checks, stopped=code != 0)
+        if LICENCE_ASKED.search(output):
+            checks.record("android licences", False, "Gradle asks for an Android SDK licence; this check accepts none")
+        if outside and code == 0:
+            checks.record("android pack", False, "Gradle used files outside the list without refusing them")
+            return
+        if outside and code is not None:
+            checks.say("PINS NEEDED", "android pack", f"stopped by Gradle at files outside the list, {seconds} s")
+            checks.tail(output)
+            return
     if not checks.record(f"{target} pack", code == 0 and os.path.exists(made), f"{ended(code)}, {seconds} s"):
         checks.tail(output)
         return
@@ -919,6 +1115,53 @@ def pack_one(target, args, sdk, builder, project, work, out, env, checks):
         ant = sum("org.apache.tools.ant.launch.Launcher" in line for line in lines)
         checks.record("android ant launches", ant == args.ant_launches, f"{ant}, expected {args.ant_launches}")
         checks.record("android gradle launches", sum("gradlew.bat" in line for line in lines) == 1)
+
+
+def plant_wrong_sum(sdk, builder, project, work, out, label, env, checks):
+    """The pack again, with one sum of the list changed: Gradle must stop and name that file. It reuses what the pack
+    fetched."""
+    template = android_template(sdk)
+    kept = template + ".kept"
+    shutil.copy2(template, kept)
+    try:
+        with open(PINS, "rb") as f:
+            pin_template(template, planted_pins(f.read(), PLANTED_PIN), GRADLE_SHA256)
+        code, output, _, seconds = build_app("android", "android-planted", builder, project, work, env,
+                                             PLANTED_PACK_SECONDS)
+    finally:
+        os.replace(kept, template)
+    write_text(os.path.join(out, f"{label}-android-planted.log"), output)
+    if not checks.record("android refuses a wrong sum in the list", refused(code, output, PLANTED_PIN[3]),
+                         f"{ended(code)}, {seconds} s, {PLANTED_PIN[3]} planted"):
+        checks.tail(output)
+
+
+def plant_wrapper(sdk, work, env, checks):
+    """The template's own wrapper, pointed at a small local zip with Gradle's sum, must refuse that zip."""
+    folder, small = os.path.join(work, "wrapper"), os.path.join(work, "small.zip")
+    with zipfile.ZipFile(android_template(sdk)) as archive:
+        _, root = template_root(archive)
+        for name in archive.namelist():
+            inner = name[len(root):].replace("\\", "/")
+            if name.startswith(root) and (inner == "gradlew.bat" or inner.startswith("gradle/wrapper/")) \
+                    and not inner.endswith("/"):
+                path = os.path.join(folder, *inner.split("/"))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as f:
+                    f.write(archive.read(name))
+    with zipfile.ZipFile(small, "w") as archive:
+        archive.writestr("small/bin/gradle", "not a distribution\n")
+    properties = os.path.join(folder, *WRAPPER.split("/"))
+    with open(properties, "rb") as f:
+        lines = [line for line in f.read().decode("utf-8").splitlines() if not line.startswith("distributionUrl=")]
+    lines.append("distributionUrl=" + pathlib.Path(small).as_uri().replace(":", "\\:"))
+    with open(properties, "wb") as f:
+        f.write(with_distribution_sum("".join(f"{line}\n" for line in lines).encode("utf-8"), GRADLE_SHA256))
+    code, output = run(["cmd", "/d", "/c", os.path.join(folder, "gradlew.bat"), "--version"], PLANTED_WRAPPER_SECONDS,
+                       env=dict(env, GRADLE_USER_HOME=os.path.join(work, "gw"), JAVA_HOME=os.path.join(sdk, "jre")),
+                       cwd=folder)
+    if not checks.record("android wrapper refuses a wrong sum", refused(code, output, "small.zip"), ended(code)):
+        checks.tail(output)
 
 
 # ---------------------------------------------------------------- the Simulator, a try
@@ -1106,6 +1349,7 @@ def selftest(args):
             expect(f"resource.car {data!r}", [w for w, n in checks.names.items() if n], wanted, wrong)
 
     selftest_log(wrong)
+    selftest_pins(wrong)
     expect("every case file is there", [case for case, (path, _) in CASES.items() if not os.path.isfile(path)], [],
            wrong)
     cases = read_crypto_cases()
@@ -1181,6 +1425,111 @@ def selftest_log(wrong):
                from_saved_log(stamped(cut(last - 1)), os.path.join(folder, "cut")), (1, {}), wrong)
 
 
+def selftest_pins(wrong):
+    """The list as Gradle reads it, a template given it, and what a made-up Gradle cache folder holds."""
+    with open(PINS, "rb") as f:
+        pins = f.read()
+    listed = read_pins(pins)
+    expect("the list: files, and the planted one is in it", (len(listed), PLANTED_PIN in listed), (403, True), wrong)
+    planted = read_pins(planted_pins(pins, PLANTED_PIN))
+    expect("one planted sum", [key for key in listed if listed[key] != planted[key]], [PLANTED_PIN], wrong)
+
+    with tempfile.TemporaryDirectory() as folder:
+        template = os.path.join(folder, "android-template.zip")
+        with zipfile.ZipFile(template, "w") as archive:
+            archive.writestr("template/gradlew.bat", "@rem\r\n")
+            archive.writestr("template/" + WRAPPER, "distributionUrl=https\\://services.gradle.org/distributions/"
+                             f"{GRADLE_ZIP}\ndistributionSha256Sum={'1' * 64}\nzipStorePath=wrapper/dists\n")
+            archive.writestr("template/app/x.txt", "x\n")
+        expect("a template without the list", template_is_pinned(template, pins), False, wrong)
+        url = pin_template(template, pins, GRADLE_SHA256)
+        with zipfile.ZipFile(template) as archive:
+            properties = archive.read("template/" + WRAPPER).decode("utf-8")
+            got = (url, template_is_pinned(template, pins), properties.count("distributionSha256Sum="),
+                   archive.read("template/app/x.txt"), sorted(archive.namelist()))
+        expect("a template given the list", got,
+               (f"https://services.gradle.org/distributions/{GRADLE_ZIP}", True, 1, b"x\n",
+                ["template/app/x.txt", "template/gradle/verification-metadata.xml", "template/" + WRAPPER,
+                 "template/gradlew.bat"]), wrong)
+        pin_template(template, planted_pins(pins, PLANTED_PIN), GRADLE_SHA256)
+        expect("a template given another list", template_is_pinned(template, pins), False, wrong)
+        with zipfile.ZipFile(template, "w") as archive:
+            archive.writestr("template/app/x.txt", "x\n")
+        try:
+            pin_template(template, pins, GRADLE_SHA256)
+            got = "pinned"
+        except CannotCheck:
+            got = "refused"
+        expect("a template with no wrapper", got, "refused", wrong)
+
+        known, new = b"known\n", b"new\n"
+        own = (f'<verification-metadata xmlns="{PINS_XML[1:-1]}"><components>'
+               f'<component group="g.h" name="m" version="1"><artifact name="m-1.jar">'
+               f'<sha256 value="{hashlib.sha256(known).hexdigest()}"/></artifact></component>'
+               '</components></verification-metadata>').encode("utf-8")
+
+        def cache(files, record=False, stopped=True):
+            """Words, exit and output of check_downloads over a Gradle home that holds {key: data}."""
+            home = os.path.join(folder, "g")
+            shutil.rmtree(home, ignore_errors=True)
+            for (group, module, version, name), data in files.items():
+                path = (os.path.join(home, "wrapper", "dists", "gradle-8.10.2-all", "abc", name) if group == "gradle"
+                        else os.path.join(home, "caches", "modules-2", "files-2.1", group, module, version, "0f", name))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as f:
+                    f.write(data)
+            checks, printed = Checks(), io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                checks.say("ok", "something else")
+                check_downloads(home, read_pins(own), checks, stopped)
+                code = checks.finish(record)
+            return {word: names for word, names in checks.names.items() if names and word != "ok"}, code, \
+                printed.getvalue()
+
+        listed_file, new_file = ("g.h", "m", "1", "m-1.jar"), ("g.h", "m", "1", "m-1-windows.jar")
+        expect("downloads: every file listed and equal", cache({listed_file: known}, stopped=False)[:2], ({}, 0), wrong)
+        expect("downloads: a listed file that differs", cache({listed_file: new})[:2],
+               ({"FAIL": ["android download g.h:m:1 m-1.jar"]}, 1), wrong)
+        expect("downloads: the distribution differs", cache({("gradle", "", "", GRADLE_ZIP): new})[:2],
+               ({"FAIL": [f"android download gradle:distribution: {GRADLE_ZIP}"]}, 1), wrong)
+        words, code, printed = cache({listed_file: known, new_file: new})
+        expect("downloads: a new file fails", (words, code), ({"PINS NEEDED": ["android downloads"]}, 1), wrong)
+        line = f"g.h:m:1 m-1-windows.jar 4 {hashlib.sha256(new).hexdigest()}\n"
+        expect("downloads: a new file is printed", printed.count(
+            f"windows-check: pins: pins-needed.txt: 1 lines, sha256 {hashlib.sha256(line.encode()).hexdigest()}\n"
+            f"|{line[:-1]}|\nwindows-check: pins end: pins-needed.txt\n"), 1, wrong)
+        expect("downloads: from-log leaves the printed pins alone",
+               files_in_log(printed + "windows-check: file: a.txt: 1 lines, sha256 " +
+                            hashlib.sha256(b"a\n").hexdigest() + "\n|a|\nwindows-check: file end: a.txt\n"),
+               {"a.txt": b"a\n"}, wrong)
+        expect("downloads: a new file with --record", cache({listed_file: known, new_file: new}, record=True)[:2],
+               ({"PINS NEEDED": ["android downloads"]}, 0), wrong)
+        expect("downloads: a stop that shows neither", cache({listed_file: known})[:2],
+               ({"FAIL": ["android downloads"]}, 1), wrong)
+        loop = os.path.join(folder, "g", "caches", "modules-2", "files-2.1", "g.h", "m", "1", "0f", "m-1-loop.jar")
+        try:
+            os.symlink(loop, loop)
+        except (OSError, NotImplementedError):
+            loop = None  # Windows without the right to make links: nothing to show here
+        if loop:
+            checks = Checks(quiet=True)
+            check_downloads(os.path.join(folder, "g"), read_pins(own), checks, False)
+            expect("downloads: a file that cannot be read fails and is named",
+                   checks.names["FAIL"], ["android download g.h:m:1 m-1-loop.jar"], wrong)
+
+    refusal = ("Dependency verification failed for configuration ':classpath'\n"
+               "One artifact failed verification: klaxon-5.5.jar (com.beust:klaxon:5.5) from repository MavenRepo\n")
+    other = refusal.replace("klaxon-5.5.jar", "gradle-8.8.0.jar")
+    for code, output, name, wanted in ((1, refusal, PLANTED_PIN[3], True), (0, refusal, PLANTED_PIN[3], False),
+                                       (None, refusal, PLANTED_PIN[3], False), (1, other, PLANTED_PIN[3], False),
+                                       (1, "klaxon-5.5.jar\nBUILD FAILED\n", PLANTED_PIN[3], False),
+                                       (1, "Verification of Gradle distribution failed!\n"
+                                           " Distribution Url: file:/C:/wc/small.zip\n", "small.zip", True),
+                                       (1, "Could not install Gradle distribution from 'file:/C:/wc/small.zip'.\n",
+                                        "small.zip", False)):
+        expect(f"refused: exit {code}, {output.splitlines()[0][:40]!r}", refused(code, output, name), wanted, wrong)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     modes = parser.add_subparsers(dest="mode", required=True)
@@ -1200,6 +1549,7 @@ def main():
     sub = mode("pack", pack, "--sdk", "--out", "--label")
     sub.add_argument("--android-sdk")
     sub.add_argument("--ant-launches", type=int, default=1)
+    sub.add_argument("--record", action="store_true")
     sub.add_argument("targets", nargs="+", choices=sorted(PACKS))
     sub = mode("simulator", simulator, "--sdk", "--mesa", "--out")
     sub.add_argument("--seconds", type=int, default=SIMULATOR_SECONDS)
