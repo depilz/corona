@@ -13,6 +13,8 @@
 #include <string.h>
 #include <iostream>
 #include <string>
+// First, as in the projects' precompiled header: Rtt_Data.h and Rtt_FileSystem.h include each other through it.
+#include "Core/Rtt_Config.h"
 #include "Rtt_WinCrypto.h"
 
 // The two engine functions the class needs from outside its file.
