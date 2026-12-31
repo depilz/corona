@@ -194,7 +194,8 @@ jobs:
           if ($code -ne 0) { Get-Content "$env:RUNNER_TEMP\run-logs\msi.log" -Tail 40; throw "msiexec ended with $code" }
           Remove-Item $msi
 
-      # No answers are committed yet: this run records them and prints each file for windows-check.py from-log.
+      # --record only for the answers that are not committed yet: they are printed for windows-check.py from-log. A committed
+      # answer that differs still fails.
       - name: Check the libraries
         if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
         timeout-minutes: 10
@@ -214,7 +215,8 @@ jobs:
         timeout-minutes: 7
         run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built win32 html5
 
-      # The Windows-only files are not pinned yet: this run prints them as PINS NEEDED, for the list.
+      # --record until Gradle asks for no file outside the list: it stops at the first group with one, and prints them all
+      # as PINS NEEDED only over several runs.
       - name: Package an Android app
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         timeout-minutes: 20
