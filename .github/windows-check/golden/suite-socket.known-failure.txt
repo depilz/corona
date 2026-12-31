@@ -1,1 +1,0 @@
-fails with LuaSocket 3.0-rc1, passes with 3.1.0
