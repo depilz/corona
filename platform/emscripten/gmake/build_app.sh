@@ -81,7 +81,7 @@ BROWSER_FLAGS="-sMIN_CHROME_VERSION=75 -sMIN_FIREFOX_VERSION=68 -sMIN_SAFARI_VER
 # Emscripten no longer defines EMSCRIPTEN on the command line, and the engine's sources test it.
 COMPILE_FLAGS="-DEMSCRIPTEN $BROWSER_FLAGS"
 # Exports the JS libraries and plugins call through Module; the helpers EM_ASM code uses, which the linker cannot see.
-LINK_FLAGS="-sSTACK_SIZE=5MB -sEXPORTED_FUNCTIONS=_main,_malloc,_free -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,writeArrayToMemory -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=\$UTF8ToString,\$lengthBytesUTF8,\$stringToUTF8"
+LINK_FLAGS="-sSTACK_SIZE=5MB -sEXPORTED_FUNCTIONS=_main,_malloc,_free -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,writeArrayToMemory,HEAP8,HEAPU8,HEAP16,HEAPU16,HEAP32,HEAPU32,HEAPF32,HEAPF64 -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=\$UTF8ToString,\$lengthBytesUTF8,\$stringToUTF8"
 
 if [ -z "$OUTPUT_HTML" ]
 then

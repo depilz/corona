@@ -853,10 +853,11 @@ namespace Rtt
 			const SDL_MouseWheelEvent& w = event.wheel;
 			if (w.which != SDL_TOUCH_MOUSEID)
 			{
-				int scrollWheelDeltaX = w.x;
-				int scrollWheelDeltaY = w.y;
-				int x = w.x;
-				int y = w.y;
+				// SDL counts 100 pixels as one step; Lua gets pixels.
+				int scrollWheelDeltaX = (int)lroundf(w.preciseX * 100);
+				int scrollWheelDeltaY = (int)lroundf(w.preciseY * 100);
+				int x = scrollWheelDeltaX;
+				int y = scrollWheelDeltaY;
 
 				// Fetch the mouse's current up/down buttons states.
 				bool isPrimaryDown = SDL_GetMouseState(NULL, NULL) & SDL_BUTTON(SDL_BUTTON_LEFT);

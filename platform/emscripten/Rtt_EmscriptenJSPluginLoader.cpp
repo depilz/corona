@@ -391,6 +391,10 @@ int Rtt::EmscriptenJSPluginLoader::Loader(lua_State *L)
 			var luaFunctionReferences = [];
 			var JSLuaFunctionRef = Module.cwrap('JSLuaFunctionRef', 'number', ['number', 'number', 'number', 'string']);
 			var JSLuaFunctionWrapper = Module.cwrap('JSLuaFunctionWrapper', 'string', ['number', 'number', 'string']);
+			// Emscripten no longer leaves its assert() in the page, and JS plugins call it.
+			window.assert = window.assert || function(condition, text) {
+				if (!condition) abort(text);
+			};
 			window.LuaIsFunction = function(fnc) {
 				var refId = (fnc || {})._refId || fnc || 0;
 				if( typeof refId == 'number' && refId !== 0) {
