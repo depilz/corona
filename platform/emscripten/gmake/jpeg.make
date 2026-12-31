@@ -25,7 +25,7 @@ ifeq ($(config),Debug)
   TARGETDIR  = obj/Debug
   TARGET     = $(TARGETDIR)/libjpeg.a
   DEFINES   += -DRtt_DEBUG -Djpeg_USE_APICHECK
-  INCLUDES  += -I../../../external/jpeg-5.1.3/src
+  INCLUDES  += -I../../../external/libjpeg-turbo-3.2.2/src
   ALL_CPPFLAGS  += $(CPPFLAGS) -MMD -MP $(DEFINES) $(INCLUDES)
   ALL_CFLAGS    += $(CFLAGS) $(ALL_CPPFLAGS) $(ARCH) -g
   ALL_CXXFLAGS  += $(CXXFLAGS) $(ALL_CFLAGS) -fno-exceptions -fno-rtti
@@ -49,7 +49,7 @@ ifeq ($(config),Release)
   TARGETDIR  = obj/Release
   TARGET     = $(TARGETDIR)/libjpeg.a
   DEFINES   += -DNDEBUG
-  INCLUDES  += -I../../../external/jpeg-5.1.3/src
+  INCLUDES  += -I../../../external/libjpeg-turbo-3.2.2/src
   ALL_CPPFLAGS  += $(CPPFLAGS) -MMD -MP $(DEFINES) $(INCLUDES)
   ALL_CFLAGS    += $(CFLAGS) $(ALL_CPPFLAGS) $(ARCH) -O2
   ALL_CXXFLAGS  += $(CXXFLAGS) $(ALL_CFLAGS) -fno-exceptions -fno-rtti
@@ -68,52 +68,107 @@ ifeq ($(config),Release)
 endif
 
 OBJECTS := \
+$(OBJDIR)/jaricom.o \
 $(OBJDIR)/jcapimin.o \
-$(OBJDIR)/jcapistd.o \
-$(OBJDIR)/jccoefct.o \
-$(OBJDIR)/jccolor.o \
-$(OBJDIR)/jcdctmgr.o \
+$(OBJDIR)/jcapistd-12.o \
+$(OBJDIR)/jcapistd-16.o \
+$(OBJDIR)/jcapistd-8.o \
+$(OBJDIR)/jcarith.o \
+$(OBJDIR)/jccoefct-12.o \
+$(OBJDIR)/jccoefct-8.o \
+$(OBJDIR)/jccolor-12.o \
+$(OBJDIR)/jccolor-16.o \
+$(OBJDIR)/jccolor-8.o \
+$(OBJDIR)/jcdctmgr-12.o \
+$(OBJDIR)/jcdctmgr-8.o \
+$(OBJDIR)/jcdiffct-12.o \
+$(OBJDIR)/jcdiffct-16.o \
+$(OBJDIR)/jcdiffct-8.o \
 $(OBJDIR)/jchuff.o \
+$(OBJDIR)/jcicc.o \
 $(OBJDIR)/jcinit.o \
-$(OBJDIR)/jcmainct.o \
+$(OBJDIR)/jclhuff.o \
+$(OBJDIR)/jclossls-12.o \
+$(OBJDIR)/jclossls-16.o \
+$(OBJDIR)/jclossls-8.o \
+$(OBJDIR)/jcmainct-12.o \
+$(OBJDIR)/jcmainct-16.o \
+$(OBJDIR)/jcmainct-8.o \
 $(OBJDIR)/jcmarker.o \
 $(OBJDIR)/jcmaster.o \
 $(OBJDIR)/jcomapi.o \
 $(OBJDIR)/jcparam.o \
 $(OBJDIR)/jcphuff.o \
-$(OBJDIR)/jcprepct.o \
-$(OBJDIR)/jcsample.o \
+$(OBJDIR)/jcprepct-12.o \
+$(OBJDIR)/jcprepct-16.o \
+$(OBJDIR)/jcprepct-8.o \
+$(OBJDIR)/jcsample-12.o \
+$(OBJDIR)/jcsample-16.o \
+$(OBJDIR)/jcsample-8.o \
 $(OBJDIR)/jctrans.o \
 $(OBJDIR)/jdapimin.o \
-$(OBJDIR)/jdapistd.o \
+$(OBJDIR)/jdapistd-12.o \
+$(OBJDIR)/jdapistd-16.o \
+$(OBJDIR)/jdapistd-8.o \
+$(OBJDIR)/jdarith.o \
 $(OBJDIR)/jdatadst.o \
 $(OBJDIR)/jdatasrc.o \
-$(OBJDIR)/jdcoefct.o \
-$(OBJDIR)/jdcolor.o \
-$(OBJDIR)/jddctmgr.o \
+$(OBJDIR)/jdcoefct-12.o \
+$(OBJDIR)/jdcoefct-8.o \
+$(OBJDIR)/jdcolor-12.o \
+$(OBJDIR)/jdcolor-16.o \
+$(OBJDIR)/jdcolor-8.o \
+$(OBJDIR)/jddctmgr-12.o \
+$(OBJDIR)/jddctmgr-8.o \
+$(OBJDIR)/jddiffct-12.o \
+$(OBJDIR)/jddiffct-16.o \
+$(OBJDIR)/jddiffct-8.o \
 $(OBJDIR)/jdhuff.o \
+$(OBJDIR)/jdicc.o \
 $(OBJDIR)/jdinput.o \
-$(OBJDIR)/jdmainct.o \
+$(OBJDIR)/jdlhuff.o \
+$(OBJDIR)/jdlossls-12.o \
+$(OBJDIR)/jdlossls-16.o \
+$(OBJDIR)/jdlossls-8.o \
+$(OBJDIR)/jdmainct-12.o \
+$(OBJDIR)/jdmainct-16.o \
+$(OBJDIR)/jdmainct-8.o \
 $(OBJDIR)/jdmarker.o \
 $(OBJDIR)/jdmaster.o \
-$(OBJDIR)/jdmerge.o \
+$(OBJDIR)/jdmerge-12.o \
+$(OBJDIR)/jdmerge-8.o \
 $(OBJDIR)/jdphuff.o \
-$(OBJDIR)/jdpostct.o \
-$(OBJDIR)/jdsample.o \
+$(OBJDIR)/jdpostct-12.o \
+$(OBJDIR)/jdpostct-16.o \
+$(OBJDIR)/jdpostct-8.o \
+$(OBJDIR)/jdsample-12.o \
+$(OBJDIR)/jdsample-16.o \
+$(OBJDIR)/jdsample-8.o \
 $(OBJDIR)/jdtrans.o \
 $(OBJDIR)/jerror.o \
 $(OBJDIR)/jfdctflt.o \
-$(OBJDIR)/jfdctfst.o \
-$(OBJDIR)/jfdctint.o \
-$(OBJDIR)/jidctflt.o \
-$(OBJDIR)/jidctfst.o \
-$(OBJDIR)/jidctint.o \
-$(OBJDIR)/jidctred.o \
-$(OBJDIR)/jmemnobs.o \
+$(OBJDIR)/jfdctfst-12.o \
+$(OBJDIR)/jfdctfst-8.o \
+$(OBJDIR)/jfdctint-12.o \
+$(OBJDIR)/jfdctint-8.o \
+$(OBJDIR)/jidctflt-12.o \
+$(OBJDIR)/jidctflt-8.o \
+$(OBJDIR)/jidctfst-12.o \
+$(OBJDIR)/jidctfst-8.o \
+$(OBJDIR)/jidctint-12.o \
+$(OBJDIR)/jidctint-8.o \
+$(OBJDIR)/jidctred-12.o \
+$(OBJDIR)/jidctred-8.o \
 $(OBJDIR)/jmemmgr.o \
-$(OBJDIR)/jquant1.o \
-$(OBJDIR)/jquant2.o \
-$(OBJDIR)/jutils.o \
+$(OBJDIR)/jmemnobs.o \
+$(OBJDIR)/jpeg_nbits.o \
+$(OBJDIR)/jquant1-12.o \
+$(OBJDIR)/jquant1-8.o \
+$(OBJDIR)/jquant2-12.o \
+$(OBJDIR)/jquant2-8.o \
+$(OBJDIR)/jutils-12.o \
+$(OBJDIR)/jutils-16.o \
+$(OBJDIR)/jutils-8.o \
 
 
 RESOURCES := \
@@ -174,187 +229,407 @@ $(GCH): $(PCH)
 	$(SILENT) $(CXX) -x c++-header $(ALL_CXXFLAGS) -MMD -MP $(DEFINES) $(INCLUDES) -o "$@" -MF "$(@:%.gch=%.d)" -c "$<"
 endif
 
-$(OBJDIR)/jcapimin.o: ../../../external/libjpeg/jcapimin.c
+$(OBJDIR)/jaricom.o: ../../../external/libjpeg-turbo-3.2.2/src/jaricom.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jcapistd.o: ../../../external/libjpeg/jcapistd.c
+$(OBJDIR)/jcapimin.o: ../../../external/libjpeg-turbo-3.2.2/src/jcapimin.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jccoefct.o: ../../../external/libjpeg/jccoefct.c
+$(OBJDIR)/jcapistd-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcapistd-12.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jccolor.o: ../../../external/libjpeg/jccolor.c
+$(OBJDIR)/jcapistd-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcapistd-16.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jcdctmgr.o: ../../../external/libjpeg/jcdctmgr.c
+$(OBJDIR)/jcapistd-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcapistd-8.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jchuff.o: ../../../external/libjpeg/jchuff.c
+$(OBJDIR)/jcarith.o: ../../../external/libjpeg-turbo-3.2.2/src/jcarith.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jcinit.o: ../../../external/libjpeg/jcinit.c
+$(OBJDIR)/jccoefct-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jccoefct-12.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jcmainct.o: ../../../external/libjpeg/jcmainct.c
+$(OBJDIR)/jccoefct-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jccoefct-8.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jcmarker.o: ../../../external/libjpeg/jcmarker.c
+$(OBJDIR)/jccolor-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jccolor-12.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jcmaster.o: ../../../external/libjpeg/jcmaster.c
+$(OBJDIR)/jccolor-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jccolor-16.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jcomapi.o: ../../../external/libjpeg/jcomapi.c
+$(OBJDIR)/jccolor-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jccolor-8.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jcparam.o: ../../../external/libjpeg/jcparam.c
+$(OBJDIR)/jcdctmgr-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcdctmgr-12.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jcphuff.o: ../../../external/libjpeg/jcphuff.c
+$(OBJDIR)/jcdctmgr-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcdctmgr-8.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jcprepct.o: ../../../external/libjpeg/jcprepct.c
+$(OBJDIR)/jcdiffct-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcdiffct-12.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jcsample.o: ../../../external/libjpeg/jcsample.c
+$(OBJDIR)/jcdiffct-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcdiffct-16.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jctrans.o: ../../../external/libjpeg/jctrans.c
+$(OBJDIR)/jcdiffct-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcdiffct-8.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdapimin.o: ../../../external/libjpeg/jdapimin.c
+$(OBJDIR)/jchuff.o: ../../../external/libjpeg-turbo-3.2.2/src/jchuff.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdapistd.o: ../../../external/libjpeg/jdapistd.c
+$(OBJDIR)/jcicc.o: ../../../external/libjpeg-turbo-3.2.2/src/jcicc.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdatadst.o: ../../../external/libjpeg/jdatadst.c
+$(OBJDIR)/jcinit.o: ../../../external/libjpeg-turbo-3.2.2/src/jcinit.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdatasrc.o: ../../../external/libjpeg/jdatasrc.c
+$(OBJDIR)/jclhuff.o: ../../../external/libjpeg-turbo-3.2.2/src/jclhuff.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdcoefct.o: ../../../external/libjpeg/jdcoefct.c
+$(OBJDIR)/jclossls-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jclossls-12.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdcolor.o: ../../../external/libjpeg/jdcolor.c
+$(OBJDIR)/jclossls-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jclossls-16.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jddctmgr.o: ../../../external/libjpeg/jddctmgr.c
+$(OBJDIR)/jclossls-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jclossls-8.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdhuff.o: ../../../external/libjpeg/jdhuff.c
+$(OBJDIR)/jcmainct-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcmainct-12.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdinput.o: ../../../external/libjpeg/jdinput.c
+$(OBJDIR)/jcmainct-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcmainct-16.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdmainct.o: ../../../external/libjpeg/jdmainct.c
+$(OBJDIR)/jcmainct-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcmainct-8.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdmarker.o: ../../../external/libjpeg/jdmarker.c
+$(OBJDIR)/jcmarker.o: ../../../external/libjpeg-turbo-3.2.2/src/jcmarker.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdmaster.o: ../../../external/libjpeg/jdmaster.c
+$(OBJDIR)/jcmaster.o: ../../../external/libjpeg-turbo-3.2.2/src/jcmaster.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdmerge.o: ../../../external/libjpeg/jdmerge.c
+$(OBJDIR)/jcomapi.o: ../../../external/libjpeg-turbo-3.2.2/src/jcomapi.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdphuff.o: ../../../external/libjpeg/jdphuff.c
+$(OBJDIR)/jcparam.o: ../../../external/libjpeg-turbo-3.2.2/src/jcparam.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdpostct.o: ../../../external/libjpeg/jdpostct.c
+$(OBJDIR)/jcphuff.o: ../../../external/libjpeg-turbo-3.2.2/src/jcphuff.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdsample.o: ../../../external/libjpeg/jdsample.c
+$(OBJDIR)/jcprepct-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcprepct-12.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jdtrans.o: ../../../external/libjpeg/jdtrans.c
+$(OBJDIR)/jcprepct-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcprepct-16.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jerror.o: ../../../external/libjpeg/jerror.c
+$(OBJDIR)/jcprepct-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcprepct-8.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jfdctflt.o: ../../../external/libjpeg/jfdctflt.c
+$(OBJDIR)/jcsample-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcsample-12.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jfdctfst.o: ../../../external/libjpeg/jfdctfst.c
+$(OBJDIR)/jcsample-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcsample-16.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jfdctint.o: ../../../external/libjpeg/jfdctint.c
+$(OBJDIR)/jcsample-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jcsample-8.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jidctflt.o: ../../../external/libjpeg/jidctflt.c
+$(OBJDIR)/jctrans.o: ../../../external/libjpeg-turbo-3.2.2/src/jctrans.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jidctfst.o: ../../../external/libjpeg/jidctfst.c
+$(OBJDIR)/jdapimin.o: ../../../external/libjpeg-turbo-3.2.2/src/jdapimin.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jidctint.o: ../../../external/libjpeg/jidctint.c
+$(OBJDIR)/jdapistd-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdapistd-12.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jidctred.o: ../../../external/libjpeg/jidctred.c
+$(OBJDIR)/jdapistd-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdapistd-16.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jmemnobs.o: ../../../external/libjpeg/jmemnobs.c
+$(OBJDIR)/jdapistd-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdapistd-8.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jmemmgr.o: ../../../external/libjpeg/jmemmgr.c
+$(OBJDIR)/jdarith.o: ../../../external/libjpeg-turbo-3.2.2/src/jdarith.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jquant1.o: ../../../external/libjpeg/jquant1.c
+$(OBJDIR)/jdatadst.o: ../../../external/libjpeg-turbo-3.2.2/src/jdatadst.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jquant2.o: ../../../external/libjpeg/jquant2.c
+$(OBJDIR)/jdatasrc.o: ../../../external/libjpeg-turbo-3.2.2/src/jdatasrc.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/jutils.o: ../../../external/libjpeg/jutils.c
+$(OBJDIR)/jdcoefct-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdcoefct-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdcoefct-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdcoefct-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdcolor-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdcolor-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdcolor-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdcolor-16.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdcolor-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdcolor-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jddctmgr-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jddctmgr-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jddctmgr-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jddctmgr-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jddiffct-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jddiffct-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jddiffct-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jddiffct-16.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jddiffct-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jddiffct-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdhuff.o: ../../../external/libjpeg-turbo-3.2.2/src/jdhuff.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdicc.o: ../../../external/libjpeg-turbo-3.2.2/src/jdicc.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdinput.o: ../../../external/libjpeg-turbo-3.2.2/src/jdinput.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdlhuff.o: ../../../external/libjpeg-turbo-3.2.2/src/jdlhuff.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdlossls-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdlossls-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdlossls-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdlossls-16.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdlossls-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdlossls-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdmainct-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdmainct-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdmainct-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdmainct-16.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdmainct-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdmainct-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdmarker.o: ../../../external/libjpeg-turbo-3.2.2/src/jdmarker.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdmaster.o: ../../../external/libjpeg-turbo-3.2.2/src/jdmaster.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdmerge-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdmerge-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdmerge-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdmerge-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdphuff.o: ../../../external/libjpeg-turbo-3.2.2/src/jdphuff.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdpostct-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdpostct-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdpostct-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdpostct-16.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdpostct-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdpostct-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdsample-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdsample-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdsample-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdsample-16.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdsample-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jdsample-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jdtrans.o: ../../../external/libjpeg-turbo-3.2.2/src/jdtrans.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jerror.o: ../../../external/libjpeg-turbo-3.2.2/src/jerror.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jfdctflt.o: ../../../external/libjpeg-turbo-3.2.2/src/jfdctflt.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jfdctfst-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jfdctfst-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jfdctfst-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jfdctfst-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jfdctint-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jfdctint-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jfdctint-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jfdctint-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jidctflt-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jidctflt-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jidctflt-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jidctflt-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jidctfst-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jidctfst-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jidctfst-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jidctfst-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jidctint-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jidctint-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jidctint-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jidctint-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jidctred-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jidctred-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jidctred-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jidctred-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jmemmgr.o: ../../../external/libjpeg-turbo-3.2.2/src/jmemmgr.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jmemnobs.o: ../../../external/libjpeg-turbo-3.2.2/src/jmemnobs.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jpeg_nbits.o: ../../../external/libjpeg-turbo-3.2.2/src/jpeg_nbits.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jquant1-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jquant1-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jquant1-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jquant1-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jquant2-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jquant2-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jquant2-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jquant2-8.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jutils-12.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jutils-12.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jutils-16.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jutils-16.c
+	@echo $(notdir $<)
+	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
+
+$(OBJDIR)/jutils-8.o: ../../../external/libjpeg-turbo-3.2.2/src/wrapper/jutils-8.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
