@@ -622,7 +622,10 @@ var platformLibrary =
 			40: 'ArrowDown', 45: 'Insert', 46: 'Delete', 59: 'Semicolon', 61: 'Equal', 91: 'Meta', 93: 'ContextMenu',
 			106: 'NumpadMultiply', 107: 'NumpadAdd', 109: 'NumpadSubtract', 110: 'NumpadDecimal', 111: 'NumpadDivide',
 			144: 'NumLock', 145: 'ScrollLock', 173: 'Minus', 186: 'Semicolon', 187: 'Equal', 188: 'Comma', 189: 'Minus',
-			190: 'Period', 191: 'Slash', 192: 'Backquote', 219: 'BracketLeft', 220: 'Backslash', 221: 'BracketRight', 222: 'Quote'
+			190: 'Period', 191: 'Slash', 192: 'Backquote', 219: 'BracketLeft', 220: 'Backslash', 221: 'BracketRight', 222: 'Quote',
+			6: 'Help', 12: 'Numpad5', 60: 'IntlBackslash', 63: 'Minus', 160: 'Backquote', 163: 'Backslash', 171: 'BracketRight',
+			174: 'AudioVolumeDown', 175: 'AudioVolumeUp', 176: 'MediaTrackNext', 177: 'MediaTrackPrevious', 179: 'MediaPlayPause',
+			181: 'AudioVolumeMute', 182: 'AudioVolumeDown', 183: 'AudioVolumeUp'
 		};
 		var i;
 		for (i = 0; i < 10; i++) { codes[48 + i] = 'Digit' + i; codes[96 + i] = 'Numpad' + i; }
@@ -631,13 +634,13 @@ var platformLibrary =
 
 		var addKeyCode = function (e) {
 			var code = codes[e.keyCode];
-			if (e.code || !code) {
+			if ((e.code && e.code != 'Unidentified') || !code) {
 				return;
 			}
 			if (code == 'Shift' || code == 'Control' || code == 'Alt' || code == 'Meta') {
 				code += (e.location == 2) ? 'Right' : 'Left';
 			}
-			Object.defineProperty(e, 'code', { value: code });
+			Reflect.defineProperty(e, 'code', { value: code });	// false, not an exception, when the event is locked
 		};
 		window.addEventListener('keydown', addKeyCode, true);
 		window.addEventListener('keyup', addKeyCode, true);
