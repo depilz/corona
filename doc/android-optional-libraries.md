@@ -11,10 +11,14 @@ class, `androidx.multidex.MultiDexApplication`. The minimum is the one the build
 `build.settings`, raised by a plugin's or the app's `corona.gradle`, or raised to 23 by `supportsFoldables`. Below 21,
 the default of 15 included, the app is built as before.
 
-Only an app whose prebuilt plugin, or own Application class, uses the library without declaring it may notice, and the
-build gives no warning. If the library is used when the app starts, the app closes at start; if a plugin uses it when
-Lua loads the plugin, `require` fails with a runtime error. One line in the plugin's or the app's `corona.gradle` brings
-it back:
+Only an app that uses the library without declaring it may notice:
+
+- In a prebuilt plugin, or in an Application class that comes in a `.jar` or `.aar`, the build gives no warning. If the
+  library is used when the app starts, the app closes at start; if a plugin uses it when Lua loads the plugin, `require`
+  fails with a runtime error.
+- In the Java code of a Native project, the build stops with `package androidx.multidex does not exist`.
+
+One line in the plugin's or the app's `corona.gradle` fixes both:
 
 ```
 dependencies { implementation("androidx.multidex:multidex:2.0.1") }
@@ -31,6 +35,8 @@ settings = { android = { usesGoogleLicensing = false } }
 
 Only the boolean `false` leaves them out. Any other value, the string `"false"` and `0` included, keeps them, and the
 Simulator warns about a value that is not a boolean. In an app without them, `licensing.init("google")` raises a Lua
-error that `pcall` catches; the engine's own call at start is already wrapped, so the app starts as before. Apps that
-use expansion files (`usesExpansionFile`) must not set the key: the helpers that download those files are part of the
-library left out. Removing the line, or setting it to `true`, brings both back.
+error that `pcall` catches; the engine's own call at start is already wrapped, so the app starts as before.
+
+An app that gets its expansion files through the "google" provider must not set the key: the provider's functions for
+finding and loading them are left out with it, and nothing warns about that, not even with `usesExpansionFile`. Removing
+the line, or setting it to `true`, brings both back.
