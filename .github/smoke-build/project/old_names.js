@@ -1,4 +1,4 @@
-// A JS plugin that uses each name an older Emscripten gave to plugins (platform/emscripten/Rtt_EmscriptenPluginNames.js).
+// A JS plugin that uses each old Emscripten name kept for plugins (platform/emscripten/Rtt_EmscriptenPluginNames.js).
 // A name that is missing or answers wrong stops this script, and with it the project's line.
 window.old_names = (function () {
 	function check(right, name) {
@@ -39,6 +39,7 @@ window.old_names = (function () {
 	Module.setCanvasSize(width, height, true);
 	Module.FS_createPreloadedFile('/', 'old_names.bin', new Uint8Array(3), true, true);
 	check(FS.readFile('/old_names.bin').length === 3, 'Module.FS_createPreloadedFile');
+	check(typeof Module.preloadedImages === 'object' && typeof Module.preloadedAudios === 'object', 'Module.preloadedImages');
 	Module.run();	// the app already runs, so this only sets the page's status
 	return {};
 })();

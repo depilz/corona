@@ -7,8 +7,8 @@ opens each package.
 
 Files:
 
-- `project/old_names.js`: a JS plugin that `main.lua` loads in the web app before it prints its line. It uses each name an
-  older Emscripten gave to plugins; when one is missing or answers wrong, the line is not printed.
+- `project/old_names.js`: a JS plugin that `main.lua` loads in the web app before it prints its line. It uses each old
+  Emscripten name kept for plugins; when one is missing or answers wrong, the line is not printed.
 - `../scripts/smoke-build.py`: the script.
 - `../scripts/package-diff.py`: compares two APKs or two AABs by content, for example the packages two engines made of
   one project (see "Comparing packages" below).

@@ -15,22 +15,28 @@ var pluginNamesLibrary =
 		'$removeRunDependency'],
 	$jsOldPluginNames__postset: 'jsOldPluginNames();',
 	$jsOldPluginNames: function () {
-		// The memory gets another buffer each time it grows. A page variable called `buffer`, made before or after this, stays what the page says.
-		Reflect.defineProperty(window, 'buffer', {
-			configurable: true,
-			enumerable: true,
-			get: function () { return wasmMemory ? wasmMemory.buffer : undefined; },
-			set: function (value) {
-				Object.defineProperty(window, 'buffer', { configurable: true, enumerable: true, writable: true, value: value });
-			}
-		});
-
+		// A value read each time, until a script gives the name a value of its own.
+		var define = function (object, name, read) {
+			Reflect.defineProperty(object, name, {
+				configurable: true,
+				enumerable: true,
+				get: read,
+				set: function (value) {
+					Object.defineProperty(object, name, { configurable: true, enumerable: true, writable: true, value: value });
+				}
+			});
+		};
+		// The memory gets another buffer each time it grows. A page that declares its own `buffer`, before or after this, keeps it.
+		define(window, 'buffer', function () { return wasmMemory ? wasmMemory.buffer : undefined; });
 		// What the .wasm exports. Its short names change with each build of the template, as they always did.
-		Object.defineProperty(Module, 'asm', { configurable: true, enumerable: true, get: function () { return wasmExports; } });
+		define(Module, 'asm', function () { return wasmExports; });
 
-		// The page has always started the app by the time a script can call this, and it never started it twice.
+		// Not asked for in build_app.sh: that would also make a global of this name, which Emscripten 2 did not have.
+		Module['setCanvasSize'] = Browser.setCanvasSize;
+
+		// The page starts the app by itself, and this never started it twice.
 		Module['run'] = function () {
-			if (runDependencies > 0) {
+			if (!wasmExports || runDependencies > 0) {
 				return;
 			}
 			preRun();
@@ -60,17 +66,21 @@ var pluginNamesLibrary =
 				if (onerror) onerror();
 				removeRunDependency(dependency);
 			};
+			// Out of the promise, so that it reaches window.onerror, as before.
+			var raise = function (error) {
+				setTimeout(function () { throw error; });
+			};
 			var prepare = function (bytes) {
 				var plugin = !/\.webp$/i.test(path) && preloadPlugins.find(function (p) { return p['canHandle'](path); });
 				if (plugin) {
-					plugin['handle'](bytes, path).then(create, fail);
+					plugin['handle'](bytes, path).then(create, fail).catch(raise);
 				} else {
 					create(bytes);
 				}
 			};
 			addRunDependency(dependency);
 			if (typeof url == 'string') {
-				asyncLoad(url).then(prepare, onerror && function () { onerror(); });
+				asyncLoad(url).then(prepare, onerror && function () { onerror(); }).catch(raise);
 			} else {
 				prepare(url);
 			}

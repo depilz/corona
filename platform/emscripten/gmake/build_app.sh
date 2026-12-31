@@ -81,7 +81,7 @@ BROWSER_FLAGS="-sMIN_CHROME_VERSION=75 -sMIN_FIREFOX_VERSION=68 -sMIN_SAFARI_VER
 # Emscripten no longer defines EMSCRIPTEN on the command line, and the engine's sources test it.
 COMPILE_FLAGS="-DEMSCRIPTEN $BROWSER_FLAGS"
 # Names that an older Emscripten gave to the page, for the JS plugins that use them. This one still has these; the rest is in Rtt_EmscriptenPluginNames.js.
-OLD_NAMES="allocate,ALLOC_NORMAL,ALLOC_STACK,allocateUTF8,allocateUTF8OnStack,writeAsciiToMemory,stackTrace,stackAlloc,stackSave,stackRestore,getTempRet0,setCanvasSize"
+OLD_NAMES="allocate,ALLOC_NORMAL,ALLOC_STACK,allocateUTF8,allocateUTF8OnStack,writeAsciiToMemory,stackTrace,stackAlloc,stackSave,stackRestore,getTempRet0"
 OLD_CALLS="dynCall_ji,dynCall_jiji,dynCall_iiiiij,dynCall_iiiiijj,dynCall_iiiiiijj,dynCall_viijii"
 # Exports the JS libraries and plugins call through Module; the helpers EM_ASM code uses, which the linker cannot see.
 LINK_FLAGS="-sSTACK_SIZE=5MB -sEXPORTED_FUNCTIONS=_main,_malloc,_free,$OLD_CALLS -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,writeArrayToMemory,HEAP8,HEAPU8,HEAP16,HEAPU16,HEAP32,HEAPU32,HEAPF32,HEAPF64,$OLD_NAMES --js-library ../Rtt_EmscriptenPluginNames.js -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=\$UTF8ToString,\$lengthBytesUTF8,\$stringToUTF8,\$jsOldPluginNames"
