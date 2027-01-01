@@ -144,9 +144,10 @@ public final class SecureStore {
 	}
 
 	/**
-	 * Uses the existing key, and creates it when it is missing. Android reports a busy Keystore with the same exceptions
-	 * as a broken key, so after one of them this tries once more. After a second one it makes a new key only when the
-	 * old one is invalidated for good or opens no item but the one being replaced; otherwise it throws.
+	 * Uses the existing key, and creates it when it is missing. Android reports some errors that pass with the same
+	 * exceptions as a broken key, so after one of them this tries once more. After a second one it makes a new key only
+	 * when the old one is invalidated for good or opens no item but the one being replaced; otherwise it throws. The
+	 * new key replaces the old one by itself, so the old one is not deleted first: making the new one may fail.
 	 */
 	private static void initForEncryption(Cipher cipher, File file) throws GeneralSecurityException, IOException {
 		KeyStore keyStore = loadKeyStore();
@@ -166,7 +167,6 @@ public final class SecureStore {
 				if (!(ex instanceof KeyPermanentlyInvalidatedException) && hasOtherItems(file)) {
 					throw ex;
 				}
-				keyStore.deleteEntry(KEY_ALIAS);
 				break;
 			}
 		}

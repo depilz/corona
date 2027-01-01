@@ -77,10 +77,11 @@ fails to read. The key needs no user authentication.
 - A file is written to a temporary file, synced, and then renamed, so an interrupted write leaves the old value.
 - A missing file is "none". A missing or unusable key, or a file that fails to decrypt, is a failed read; the next
   `setSecureItem` creates a missing key again.
-- Android reports a busy Keystore with the same errors as a broken key. So `setSecureItem` tries once more, and if that
-  fails too while other items are stored, it returns `false` and a message and changes nothing: a new key would lose
-  those items. It makes a new key when there is no other item, or when Android says that the key is permanently
-  invalidated. If the error never passes, delete the other items and set the item again.
+- Android reports some errors that pass, such as busy security hardware, in the same way as a broken key. So
+  `setSecureItem` tries once more, and if that fails too while other items are stored, it returns `false` and a message
+  and changes nothing: a new key would lose those items. It makes a new key when there is no other item, or when
+  Android says that the key is permanently invalidated. If the save then fails, the old value of that item can be lost.
+  If the error never passes, delete the other items and set the item again.
 - Nothing here leaves the device: the folder is outside every backup and transfer, and the key cannot leave the
   Keystore. `movesToNewDevice` is ignored.
 - Calls are synchronous and run one at a time.

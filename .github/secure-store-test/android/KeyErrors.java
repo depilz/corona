@@ -44,13 +44,13 @@ public final class KeyErrors extends Instrumentation {
 	private static KeyStore sRealStore;
 	private static Fault sFault;
 	private static int sFaultsLeft;
-	private static int sDeletes;
 
 	private final StringBuilder fReport = new StringBuilder();
 	private int fFailures = 0;
 	private String fCase;
 	private Context fContext;
 	private File fFolder;
+	private Date fKeyDate;
 
 	@Override
 	public void onCreate(Bundle arguments) {
@@ -83,14 +83,14 @@ public final class KeyErrors extends Instrumentation {
 			fail(fault, 1);
 			checkSaved("token", "new");
 			checkValue("other", "other");
-			check("the key stays", sDeletes == 0);
+			checkKeyStays();
 
 			begin("two errors, other items: " + fault, "token", "other");
 			fail(fault, 2);
 			checkNotSaved("token", "new");
 			checkValue("token", "token");
 			checkValue("other", "other");
-			check("the key stays", sDeletes == 0);
+			checkKeyStays();
 			checkSaved("token", "new");
 
 			begin("two errors, nothing stored: " + fault);
@@ -101,6 +101,15 @@ public final class KeyErrors extends Instrumentation {
 			check("leftover file", new File(fFolder, "other.item.tmp").createNewFile());
 			fail(fault, 2);
 			checkSaved("token", "new");
+
+			begin("two errors, only the item being saved is stored, no new key can be made: " + fault, "token");
+			fail(fault, 2);
+			Provider realProvider = Security.getProvider("AndroidKeyStore");
+			Security.removeProvider("AndroidKeyStore");
+			checkNotSaved("token", "new");
+			Security.addProvider(realProvider);
+			checkValue("token", "token");
+			checkKeyStays();
 		}
 
 		begin("invalidated for good, other items", "token", "other");
@@ -112,9 +121,11 @@ public final class KeyErrors extends Instrumentation {
 		begin("broken for good, other items", "token", "other");
 		byte[] other = read("other");
 		makeUnusableKey(ALIAS);
+		fKeyDate = sRealStore.getCreationDate(ALIAS);
 		checkNotSaved("token", "new");
 		checkNotSaved("token", "new");
-		check("the key and the other item stay", sDeletes == 0 && Arrays.equals(other, read("other")));
+		checkKeyStays();
+		check("the file of the other item stays", Arrays.equals(other, read("other")));
 		check("the other item can be deleted", SecureStore.delete(fContext, "other") == null);
 		checkSaved("token", "new");
 
@@ -147,11 +158,12 @@ public final class KeyErrors extends Instrumentation {
 				throw new IllegalStateException(item + " could not be saved");
 			}
 		}
-		sDeletes = 0;
+		fKeyDate = sRealStore.getCreationDate(ALIAS);
 	}
 
 	/** Makes the next key reads fail, at most until the next save ends. */
-	private static void fail(Fault fault, int times) {
+	private static void fail(Fault fault, int times) throws Exception {
+		makeUnusableKey(UNUSABLE_ALIAS);
 		sFault = fault;
 		sFaultsLeft = times;
 	}
@@ -184,6 +196,11 @@ public final class KeyErrors extends Instrumentation {
 		Object result = SecureStore.get(fContext, name);
 		boolean isValue = result instanceof byte[] && Arrays.equals((byte[])result, value.getBytes("UTF-8"));
 		check(name + " reads " + value + (isValue ? "" : ", got " + result), isValue);
+	}
+
+	/** A key that is made again under the same name has another date. */
+	private void checkKeyStays() throws Exception {
+		check("the key stays", fKeyDate.equals(sRealStore.getCreationDate(ALIAS)));
 	}
 
 	private void checkFailedRead(String name) {
@@ -226,7 +243,6 @@ public final class KeyErrors extends Instrumentation {
 					throw new UnrecoverableKeyException("Failed to obtain information about key");
 				}
 				if (sFault == Fault.INVALID) {
-					makeUnusableKey(UNUSABLE_ALIAS);
 					return sRealStore.getKey(UNUSABLE_ALIAS, password);
 				}
 				if (fInvalidatedKey == null) {
@@ -245,7 +261,6 @@ public final class KeyErrors extends Instrumentation {
 
 		@Override
 		public void engineDeleteEntry(String alias) throws KeyStoreException {
-			sDeletes++;
 			sRealStore.deleteEntry(alias);
 		}
 
