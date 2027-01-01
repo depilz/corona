@@ -39,6 +39,7 @@ TextureResource::~TextureResource()
 	if (fTexture)
 	{
 		fFactory.WillRemoveTexture( (TextureResource&)* this );
+		fTexture->CancelUpdate(); // fTexture outlives fBitmap, and an update reads fBitmap
 	}
 	Rtt_DELETE( fBitmap );
 	fFactory.QueueRelease( fTexture );

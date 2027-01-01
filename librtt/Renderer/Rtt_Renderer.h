@@ -173,6 +173,9 @@ class Renderer
         // be updated the next time a valid rendering context is available.
         void QueueUpdate( CPUResource* resource );
 
+        // Any updates still queued for the given data will not be made.
+        void CancelUpdate( CPUResource* resource );
+
         // The GPU resources denoted by the given pointer will be destroyed
         // the next time a valid rendering context is available.
         void QueueDestroy( GPUResource* resource );

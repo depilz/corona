@@ -1078,6 +1078,10 @@ Renderer::ReleaseGPUResources()
     if (fCPUResourceObserver)
     {
         fCPUResourceObserver->ReleaseGPUResources();
+
+        // The queued resources have no GPU resource to update now. Those
+        // still in use are created again from their current data.
+        fUpdateQueue.Remove(0, fUpdateQueue.Length(), false);
     }
 
     // Destroy all orphaned GPU resources that have been queued for deletion.
@@ -1456,6 +1460,18 @@ void
 Renderer::QueueUpdate( CPUResource* resource )
 {
     fUpdateQueue.Append( resource );
+}
+
+void
+Renderer::CancelUpdate( CPUResource* resource )
+{
+    for(S32 i = fUpdateQueue.Length() - 1; i >= 0; --i)
+    {
+        if( fUpdateQueue[i] == resource )
+        {
+            fUpdateQueue.Remove(i, 1, false);
+        }
+    }
 }
 
 void

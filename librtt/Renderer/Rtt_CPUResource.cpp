@@ -72,6 +72,7 @@ CPUResource::CPUResource(Rtt_Allocator* allocator )
 CPUResource::~CPUResource()
 {
 	DetachObserver();
+	CancelUpdate();
 	if( fGPUResource && fRenderer )
 	{
 		fRenderer->QueueDestroy( fGPUResource );
@@ -94,6 +95,15 @@ CPUResource::Invalidate()
 	if( fGPUResource && fRenderer )
 	{
 		fRenderer->QueueUpdate( this );
+	}
+}
+
+void
+CPUResource::CancelUpdate()
+{
+	if( fGPUResource && fRenderer )
+	{
+		fRenderer->CancelUpdate( this );
 	}
 }
 
