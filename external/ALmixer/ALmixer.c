@@ -317,6 +317,8 @@ typedef struct ALmixer_InterruptionChannel
 	ALfloat pan;
 	ALboolean pan_set;
 	ALboolean mono; /* the channel's sound at the begin is mono, so it can be panned */
+	ALboolean playing; /* playing at the begin, or paused only for the interruption */
+	ALboolean paused;
 } ALmixer_InterruptionChannel;
 typedef struct ALmixer_InterruptionRecord
 {
@@ -9325,6 +9327,8 @@ static void Begin_Interruption_Record(void)
 		alGetSourcef(ALmixer_Channel_List[i].alsource, AL_PITCH, &entry->pitch);
 		entry->pan = Internal_GetPanChannel(i);
 		entry->mono = ALmixer_Channel_List[i].channel_in_use && Is_Mono_Data(ALmixer_Channel_List[i].almixer_data);
+		entry->playing = (1 == Internal_PlayingChannel(i));
+		entry->paused = (1 == Internal_PausedChannel(i));
 	}
 	alGetListenerf(AL_GAIN, &s_interruptionRecord->master_volume);
 }
@@ -9538,6 +9542,56 @@ static ALfloat Record_GetPanChannel(ALint channel)
 	}
 	return s_interruptionRecord->channels[channel].pan;
 }
+
+typedef enum ALmixer_InterruptionQuery
+{
+	INTERRUPTION_QUERY_ACTIVE,
+	INTERRUPTION_QUERY_PLAYING,
+	INTERRUPTION_QUERY_PAUSED
+} ALmixer_InterruptionQuery;
+
+/* In use, and neither a recorded halt nor the held-back free of its sound will stop it at the end. */
+static ALboolean Outlasts_Interruption(ALint channel)
+{
+	return ALmixer_Channel_List[channel].channel_in_use && !s_interruptionRecord->channels[channel].halt_pending
+		&& (NULL == Find_Pending_Free(Loaded_Data(ALmixer_Channel_List[channel].almixer_data)));
+}
+
+/* As Internal_QueryChannel, Internal_PlayingChannel and Internal_PausedChannel: 1 or 0, or the count for a negative channel. */
+static ALint Record_QueryChannel(ALint channel, ALmixer_InterruptionQuery query)
+{
+	ALint i;
+	ALint end;
+	ALint counter = 0;
+	if( (NULL == s_interruptionRecord) || (channel >= Number_of_Channels_global) )
+	{
+		return -1;
+	}
+	for(Named_Channels(channel, &i, &end); i<end; i++)
+	{
+		if( Outlasts_Interruption(i) && ((INTERRUPTION_QUERY_ACTIVE == query)
+			|| ((INTERRUPTION_QUERY_PLAYING == query) && s_interruptionRecord->channels[i].playing)
+			|| ((INTERRUPTION_QUERY_PAUSED == query) && s_interruptionRecord->channels[i].paused)) )
+		{
+			counter++;
+		}
+	}
+	return counter;
+}
+
+/* Finds the channel without Internal_GetChannel, whose alIsSource needs the context. */
+static ALint Record_QuerySource(ALuint source, ALmixer_InterruptionQuery query)
+{
+	Source_Map key = { 0, 0 };
+	Source_Map* found_item;
+	if(0 == source)
+	{
+		return Record_QueryChannel(-1, query);
+	}
+	key.source = source;
+	found_item = (Source_Map*)bsearch(&key, Source_Map_List, Number_of_Channels_global, sizeof(Source_Map), Compare_Source_Map);
+	return (NULL == found_item) ? -1 : Record_QueryChannel(found_item->channel, query);
+}
 #endif /* ALMIXER_RECORD_INTERRUPTION_CALLS */
 
 void ALmixer_BeginInterruption()
@@ -9576,6 +9630,25 @@ void ALmixer_BeginInterruption()
 
 	g_inInterruption = AL_TRUE;
 	UNLOCK_INTERRUPTION_WINDOW();
+}
+
+void ALmixer_SetPausedByInterruption(ALint channel)
+{
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_FALSE == ALmixer_Initialized)
+	{
+		return;
+	}
+	LOCK_INTERRUPTION_WINDOW();
+	if( (NULL != s_interruptionRecord) && Is_Channel_In_Use(channel) )
+	{
+		s_interruptionRecord->channels[channel].playing = AL_TRUE;
+		s_interruptionRecord->channels[channel].paused = AL_FALSE;
+	}
+	UNLOCK_INTERRUPTION_WINDOW();
+#else
+	(void)channel;
+#endif
 }
 
 void ALmixer_EndInterruption()
@@ -12352,14 +12425,23 @@ ALint ALmixer_ExpireSource(ALuint source, ALint ticks)
 ALint ALmixer_IsActiveChannel(ALint channel)
 {
 	ALint retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return -1;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_QueryChannel(channel);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_QueryChannel(channel, INTERRUPTION_QUERY_ACTIVE);
+	}
+	else
+#endif
+	{
+		retval = Internal_QueryChannel(channel);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -12369,14 +12451,23 @@ ALint ALmixer_IsActiveChannel(ALint channel)
 ALint ALmixer_IsActiveSource(ALuint source)
 {
 	ALint retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return -1;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_QuerySource(source);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_QuerySource(source, INTERRUPTION_QUERY_ACTIVE);
+	}
+	else
+#endif
+	{
+		retval = Internal_QuerySource(source);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -12387,14 +12478,23 @@ ALint ALmixer_IsActiveSource(ALuint source)
 ALint ALmixer_IsPlayingChannel(ALint channel)
 {
 	ALint retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return -1;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_PlayingChannel(channel);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_QueryChannel(channel, INTERRUPTION_QUERY_PLAYING);
+	}
+	else
+#endif
+	{
+		retval = Internal_PlayingChannel(channel);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -12404,14 +12504,23 @@ ALint ALmixer_IsPlayingChannel(ALint channel)
 ALint ALmixer_IsPlayingSource(ALuint source)
 {
 	ALint retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return -1;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_PlayingSource(source);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_QuerySource(source, INTERRUPTION_QUERY_PLAYING);
+	}
+	else
+#endif
+	{
+		retval = Internal_PlayingSource(source);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -12422,14 +12531,23 @@ ALint ALmixer_IsPlayingSource(ALuint source)
 ALint ALmixer_IsPausedChannel(ALint channel)
 {
 	ALint retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return -1;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_PausedChannel(channel);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_QueryChannel(channel, INTERRUPTION_QUERY_PAUSED);
+	}
+	else
+#endif
+	{
+		retval = Internal_PausedChannel(channel);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
@@ -12439,14 +12557,23 @@ ALint ALmixer_IsPausedChannel(ALint channel)
 ALint ALmixer_IsPausedSource(ALuint source)
 {
 	ALint retval;
-	if( (AL_FALSE == ALmixer_Initialized) || (AL_TRUE == g_inInterruption) )
+	if( (AL_FALSE == ALmixer_Initialized) || INTERRUPTION_REJECTS_BEFORE_LOCK() )
 	{
 		return -1;
 	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_LockMutex(s_simpleLock);
 #endif
-	retval = Internal_PausedSource(source);
+#ifdef ALMIXER_RECORD_INTERRUPTION_CALLS
+	if(AL_TRUE == g_inInterruption)
+	{
+		retval = Record_QuerySource(source, INTERRUPTION_QUERY_PAUSED);
+	}
+	else
+#endif
+	{
+		retval = Internal_PausedSource(source);
+	}
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif

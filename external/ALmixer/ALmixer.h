@@ -386,6 +386,14 @@ extern ALMIXER_DECLSPEC void ALMIXER_CALL ALmixer_SetIdlePauseDelay(ALuint milli
 extern ALMIXER_DECLSPEC void ALMIXER_CALL ALmixer_BeginInterruption(void);
 
 /**
+ * (EXPERIMENTAL) Call after ALmixer_BeginInterruption() for each channel you paused only for the interruption and will resume after it.
+ * With ALMIXER_RECORD_INTERRUPTION_CALLS (defined for iOS), ALmixer_IsPlayingChannel() and ALmixer_IsPausedChannel() and
+ * their source forms then report the channel as playing, not paused, until the interruption ends. Other builds do nothing.
+ * @param which_channel The channel.
+ */
+extern ALMIXER_DECLSPEC void ALMIXER_CALL ALmixer_SetPausedByInterruption(ALint which_channel);
+
+/**
  * (EXPERIMENTAL) Call to notify ALmixer that your device needs to resume from an interruption.
  * (EXPERIMENTAL) For devices like iOS that need special handling for interruption events like phone calls and alarms,
  * this function will do the correct platform correct thing to resume from the interruption w.r.t. OpenAL. This calls ALmixer_ResumeUpdates().
