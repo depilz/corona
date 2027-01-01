@@ -1,0 +1,14 @@
+saved.default=1,1,integer;2,1,integer;3,true,text
+saved.index=
+saved.index.integrity=row 1 missing from index priceRound
+saved.index.notUsed=1
+saved.index.reindex=0
+saved.index.reindexed=1
+saved.index.reindexed.integrity=ok
+saved.nothing=malformed database schema (bag) - near "nothing": syntax error
+saved.nothing.quotesAdded=1,2
+saved.nothing.quotesAdded.integrity=ok
+saved.quoted=1,2,3
+saved.returning=malformed database schema (bag) - near "returning": syntax error
+saved.returning.quotesAdded=1,2
+saved.returning.quotesAdded.integrity=ok

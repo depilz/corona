@@ -131,3 +131,27 @@ q130=SELECT iif(1,2,3) => iif(1,2,3)=s:mine
 q131=SELECT json('x') => json('x')=s:mine
 q132=exec 1 near "SELEC": syntax error
 q133=close 0
+q134=CREATE TABLE player(id INTEGER PRIMARY KEY, name TEXT, team INTEGER, points INTEGER) => 
+q135=INSERT INTO player VALUES(1,'Ana',1,5),(2,'Bob',2,9),(3,'Cai',1,7),(4,'Dan',2,1) => 
+q136=SELECT name, count(*) FROM player GROUP BY team => name=s:Ana,count(*)=n:2 | name=s:Bob,count(*)=n:2
+q137=SELECT name FROM player GROUP BY team => name=s:Ana | name=s:Bob
+q138=SELECT min(name), count(*) FROM player GROUP BY team => min(name)=s:Ana,count(*)=n:2 | min(name)=s:Bob,count(*)=n:2
+q139=SELECT name, max(points) FROM player GROUP BY team => name=s:Cai,max(points)=n:7 | name=s:Bob,max(points)=n:9
+q140=CREATE VIEW names AS SELECT id, name FROM player => 
+q141=SELECT names.id FROM names WHERE names.id=1 => id=n:1
+q142=SELECT p.id FROM (SELECT id FROM player) p WHERE p.id=1 => id=n:1
+q143=SELECT names.id AS id FROM names WHERE names.id=1 => id=n:1
+q144=SELECT p.id FROM player p WHERE p.id=1 => id=n:1
+q145=CREATE TABLE level(id INTEGER PRIMARY KEY, open BOOLEAN DEFAULT true, done BOOLEAN DEFAULT false, kept BOOLEAN DEFAULT 'true') => 
+q146=INSERT INTO level(id) VALUES(1) => 
+q147=SELECT open, done FROM level => open=n:1,done=n:0
+q148=SELECT count(*) FROM level WHERE open='true' => count(*)=n:0
+q149=SELECT kept FROM level => kept=s:true
+q150=CREATE TABLE item(id INTEGER PRIMARY KEY, player INTEGER, qty INTEGER) => 
+q151=INSERT INTO item VALUES(1,4,9),(2,1,9),(3,3,9),(4,2,1) => 
+q152=SELECT player.name FROM player LEFT JOIN item ON item.player=player.id WHERE item.qty>4 => name=s:Dan | name=s:Ana | name=s:Cai
+q153=SELECT player.name FROM player LEFT JOIN item ON item.player=player.id WHERE item.qty>4 ORDER BY player.id => name=s:Ana | name=s:Cai | name=s:Dan
+q154=SELECT printf('%.2f',0.285) => printf('%.2f',0.285)=s:0.28
+q155=CREATE TABLE bag(returning) => ERROR 1 near "returning": syntax error
+q156=CREATE TABLE sack(nothing) => ERROR 1 near "nothing": syntax error
+q157=CREATE TABLE quoted("returning", "nothing") => 

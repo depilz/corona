@@ -7,7 +7,10 @@ Windows runner with no secret, then uses what it built:
 2. `windows-check.py libraries` checks digests, markdown, LuaFileSystem, LuaSocket and SQLite in every built program
    and in the programs of the last public release (3740), against the answers in `golden/`. Each program also reads
    the databases every other one wrote: the programs of the build must read the same, and the release's may differ
-   from them only in the names of `golden/sqlite.changed-since-release.txt`. The digests run once more with Windows'
+   from them only in the names of `golden/sqlite.changed-since-release.txt`. The release also writes the files that the
+   new SQLite reads in another way (`golden/sqlite-saved.txt`), and each program reads its own copy: two that cannot be
+   read until a name in them gets quotes, one that has those quotes already, one with a column added with `DEFAULT true`,
+   and one with an index on `round()` that misses a row until `REINDEX`. The digests run once more with Windows'
    FIPS policy on (`--fips`, which only the workflow passes): the script sets the policy, asks Windows in a new process
    whether it is on, and puts back what the registry held, no value included; when Windows says it is off the line is
    UNTESTED. The built DLL, Simulator and CoronaBuilder must name `bcrypt.dll` and hold no "CryptoPP"; the release's
