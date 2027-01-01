@@ -20,7 +20,6 @@
 
 #include "Core/Rtt_Build.h"
 #include "Core/Rtt_String.h"
-#include "Rtt_JavaHost.h"   // GetJavaHome()
 #include "Rtt_PlatformAppPackager.h"
 #include "CoronaProject.h"
 #include "ListKeyStore.h"
@@ -476,67 +475,6 @@ bool CCoronaProject::ValidateKeystoreAliasPassword()
 	WinString resourcesDirStr = ((CSimulatorApp *)AfxGetApp())->GetResourceDir();
 
 	return listKeyStore.AreKeyStoreAndAliasPasswordsValid(keystorePathStr.GetUTF8(), keystorePasswordStr.GetUTF8(), aliasStr.GetUTF8(), aliasPasswordStr.GetUTF8(), resourcesDirStr);
-
-#if 0
-    // Get Windows temp directory
-	TCHAR TempPath[MAX_PATH];
-	GetTempPath(MAX_PATH, TempPath);  // ends in '\\'
-	// TODO - should add "Corona Labs" to this temp path, at least
-
-	AntHost	antTask;
-
-	WinString resourceDir, kp, ks, ka, ap, tempDir;
-	resourceDir.SetTCHAR( ((CSimulatorApp *)AfxGetApp())->GetResourceDir() );
-
-	char buildFilePath[1024];
-
-	snprintf( buildFilePath, 1024, "%s\\build.xml", resourceDir.GetUTF8() );
-
-	tempDir.SetTCHAR( TempPath );
-	ks.SetTCHAR( GetKeystorePath().GetBuffer() );
-	kp.SetTCHAR( GetKeystorePassword().GetBuffer() );
-	ka.SetTCHAR( GetAlias().GetBuffer() );
-	ap.SetTCHAR( GetAliasPassword().GetBuffer() );
-
-	antTask.SetProperty( "TEMP_DIR", tempDir.GetUTF8() );
-	antTask.SetProperty( "BUNDLE_DIR", resourceDir.GetUTF8() );
-	antTask.SetProperty( "KS", ks.GetUTF8() );
-	antTask.SetProperty( "KP", kp.GetUTF8() );
-	antTask.SetProperty( "KA", ka.GetUTF8() );
-	antTask.SetProperty( "AP", ap.GetUTF8() );
-
-	Rtt::String antResult;
-	int antCode;
-
-	// TODO - test-sign doesn't clean up the files it creates
-	antCode = antTask.AntCall( buildFilePath, "test-sign", 0, &antResult );
-	Rtt_ASSERT( antCode == 1 );
-	if ( antCode == 0 )
-	{
-		WinString mesg;
-
-		mesg.SetUTF8("ANT failed while checking keystore password:\n  ");
-		mesg.Append(antResult.GetString());
-		mesg.Append("\n  Keystore: ");
-		mesg.Append(GetKeystorePath().GetString());
-		mesg.Append("\n  Alias: ");
-		mesg.Append(GetAlias().GetString());
-		mesg.Append("\n  Build file: ");
-		mesg.Append(buildFilePath);
-		mesg.Append("\n  TEMP_DIR: ");
-		mesg.Append(tempDir.GetUTF8());
-		mesg.Append("\n  BUNDLE_DIR: ");
-		mesg.Append(resourceDir.GetUTF8());
-		mesg.Append("\n  JDK Path: ");
-		mesg.Append(Rtt::JavaHost::GetJdkPath());
-		mesg.Append("\n  JRE Path: ");
-		mesg.Append(Rtt::JavaHost::GetJrePath());
-
-		Rtt_LogException(mesg.GetUTF8());
-	}
-
-	return antCode == 1;
-#endif
 }
 
 bool

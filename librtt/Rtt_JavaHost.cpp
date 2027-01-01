@@ -16,10 +16,6 @@
 #include "Core/Rtt_String.h"
 #include "Rtt_JavaHost.h"
 
-#if USE_JNI
-#include "jniUtils.h"
-#endif
-
 #ifdef Rtt_WIN_ENV
 #include "windows.h"
 #include "shellapi.h"  // ShellExecute()
@@ -31,104 +27,10 @@
 #include "Interop/ApplicationServices.h"
 #endif
 
-#elif Rtt_MAC_ENV
-#include <dlfcn.h>
 #endif // Rtt_WIN_ENV
 
 
 namespace Rtt {
-
-#ifdef Rtt_WIN_ENV
-#define JAVA_PATH_SEPARATOR ";"
-#else
-#define JAVA_PATH_SEPARATOR ":"
-#endif // Rtt_WIN_ENV
-
-#if USE_JNI
-
-typedef jint (JNICALL *pCREATEJAVAVM)(JavaVM **p_vm, JNIEnv **p_env, void *vm_args);
-// static global variables initialized by LoadJvm(), uninitialized by Terminate()
-// global to this file, but not class variables so classes including JavaHost.h don't need windows.h
-static pCREATEJAVAVM g_pJNI_CreateJavaVM = NULL;
-
-#ifdef Rtt_WIN_ENV
-static HMODULE g_hJvmDll = NULL;
-#elif Rtt_MAC_ENV
-static void *g_pJavaVMLibrary = NULL;
-#endif // Rtt_WIN_ENV
-
-JavaVM * JavaHost::sJavaVM = NULL;
-JNIEnv * JavaHost::sJNIEnv = NULL;
-String JavaHost::sJarPath;
-int JavaHostTerminator::sVMCount = 0;
-
-void
-JavaHost::AddJar( const char * const jarPath )
-{
-	Rtt_ASSERT( sJNIEnv == NULL );
-
-	if ( sJarPath.GetString() != NULL )
-		sJarPath.Append( JAVA_PATH_SEPARATOR );
-	sJarPath.Append( jarPath );
-}
-
-void
-JavaHost::Initialize()
-{
-	jint jresult = 0;
-
-	if ( sJNIEnv == NULL ) {
-		JavaVMInitArgs vm_args;
-		JavaVMOption options[1];
-		char jarPathArg[1024];
-
-		sprintf( jarPathArg, "-Djava.class.path=%s", sJarPath.GetString() );
-		
-		options[0].optionString = jarPathArg;
-		
-        vm_args.version = JNI_VERSION_1_6;
-		
-		vm_args.options = options;
-		vm_args.nOptions = 1;
-		vm_args.ignoreUnrecognized = JNI_FALSE;
-
-        if (LoadJvm())
-        {
-			jresult = (*g_pJNI_CreateJavaVM)( &sJavaVM, &sJNIEnv, &vm_args );
-        }
-	}
-	
-	Rtt_ASSERT( sJNIEnv != NULL );
-}
-
-
-void JavaHost::Terminate()
-{
-	if ( sJavaVM != NULL )
-    {
-		jint jresult;
-		
-		sJavaVM->DetachCurrentThread();
-		jresult = sJavaVM->DestroyJavaVM();
-		sJavaVM = NULL;
-		sJNIEnv = NULL;
-	}
-
-#ifdef Rtt_WIN_ENV
-	if( NULL != g_hJvmDll )
-    {
-        FreeLibrary( g_hJvmDll );
-        g_hJvmDll = NULL;
-    }
-#elif Rtt_MAC_ENV
-    if( NULL != g_pJavaVMLibrary )
-    {
-        dlclose( g_pJavaVMLibrary );
-        g_pJavaVMLibrary = NULL;
-    }
-#endif
-}
-#endif // USE_JNI
 
 bool JavaHost::IsJavaInstalled()
 {
@@ -159,27 +61,7 @@ bool JavaHost::IsJavaInstalled()
 #endif
 }
 
-#ifdef Rtt_MAC_ENV
-
-// Dynamically load JavaVM.framework
-bool JavaHost::LoadJvm()
-{
-    if (g_pJNI_CreateJavaVM != NULL)
-    {
-        return true;
-    }
-
-    g_pJavaVMLibrary = dlopen("/System/Library/Frameworks/JavaVM.framework/JavaVM", RTLD_LAZY);
-
-    if (g_pJavaVMLibrary != NULL)
-    {
-        g_pJNI_CreateJavaVM = (pCREATEJAVAVM) dlsym(g_pJavaVMLibrary, "JNI_CreateJavaVM");
-    }
-
-    return (g_pJNI_CreateJavaVM != NULL);
-}
-
-#elif Rtt_WIN_ENV
+#ifdef Rtt_WIN_ENV
 
 #define JAVA_REGISTRY_VERSION     _T("CurrentVersion")
 
@@ -188,96 +70,6 @@ bool JavaHost::LoadJvm()
 #define JDK_REGISTRY_LOCATION2    _T("Software\\JavaSoft\\JDK")
 #define JRE_REGISTRY_LOCATION2    _T("Software\\JavaSoft\\JRE")
 #define JDK_REGISTRY_JAVAHOME    _T("JavaHome")
-
-#if USE_JNI
-
-// Windows code to get JRE settings from registry and dynamically load jvm.dll
-
-#define JRE_REGISTRY_RUNTIMELIB  _T("RuntimeLib")
-
-static HKEY GetVersionKey( LPCTSTR sKey )
-{
-	HKEY hJreKey = NULL;
-    WinString strVersion;
-	HKEY hJreVersionKey = NULL;
-
-    // Look for JRE/JDK registry entry
-	if (RegOpenKeyEx(HKEY_LOCAL_MACHINE, sKey, 0, KEY_READ, &hJreKey) == ERROR_SUCCESS)
-	{
-		DWORD dwType=REG_NONE;
-		DWORD dwCount=0;
-		// Get Version string size
-		LONG lResult = RegQueryValueEx(hJreKey, JAVA_REGISTRY_VERSION, NULL, &dwType,
-			NULL, &dwCount);
-		if (lResult == ERROR_SUCCESS && dwType == REG_SZ)
-		{
-            // Get Version string value
-			strVersion.Expand( dwCount/sizeof(TCHAR) );
-			lResult = RegQueryValueEx(hJreKey, JAVA_REGISTRY_VERSION, NULL, &dwType,
-				(LPBYTE)strVersion.GetBuffer(), &dwCount);
-
-			if (lResult == ERROR_SUCCESS && dwType == REG_SZ)
-			{
-				// Open version key
-				if( RegOpenKeyEx(hJreKey, strVersion.GetTCHAR(), 0, KEY_READ,
-					&hJreVersionKey) != ERROR_SUCCESS )
-				{
-                    hJreVersionKey = NULL;  // just in case we get a bad value
-				}
-			}
-		}
-		RegCloseKey(hJreKey);
-	}
-
-    return hJreVersionKey;
-}
-// Dynamically load jvm.dll
-// function is static member of JavaHost
-bool JavaHost::LoadJvm()
-{
-	WinString registryKeyPath;
-	WinString runtimeBinPath;
-	WinString runtimeLibraryPath;
-
-	TCHAR buf[MAX_PATH + 100];
-	TCHAR sMsg[MAX_PATH];
-
-	// Fetch the path to the Java virtual machine DLL via the registry.
-	if (!CopyJavaRuntimeRegistryKeyPathTo(&registryKeyPath))
-	{
-		return false;
-	}
-	if (!JavaRegistryLookup(registryKeyPath.GetTCHAR(), JRE_REGISTRY_RUNTIMELIB, &runtimeLibraryPath))
-	{
-		return false;
-	}
-
-	// Load the "jvm.dll" library.
-	g_hJvmDll = LoadLibrary(runtimeLibraryPath.GetTCHAR());
-	if (NULL == g_hJvmDll)
-	{
-		DWORD err = GetLastError();
-
-		LoadString(GetModuleHandle(NULL), IDS_COULDNOTLOAD_s_ERR_d, sMsg, MAX_PATH);
-		_stprintf_s(buf, MAX_PATH + 100, sMsg, runtimeLibraryPath.GetTCHAR(), err);
-		MessageBox(NULL, buf, NULL, MB_OK | MB_ICONEXCLAMATION);
-
-		return false;
-	}
-
-	g_pJNI_CreateJavaVM = (pCREATEJAVAVM)GetProcAddress(g_hJvmDll, "JNI_CreateJavaVM");
-	if (NULL == g_pJNI_CreateJavaVM)
-	{
-		LoadString(GetModuleHandle(NULL), IDS_FUNCTION_s_IN_s, sMsg, MAX_PATH);
-		_stprintf_s(buf, MAX_PATH + 100, sMsg, _T("JNI_CreateJavaVM"), runtimeLibraryPath.GetTCHAR());
-		MessageBox(NULL, buf, NULL, MB_OK | MB_ICONEXCLAMATION);
-
-		return false;
-	}
-
-	return true;
-}
-#endif // USE_JNI
 
 // Look for JRE registry entry, return RuntimeLib
 static bool JavaRegistryLookup( LPCTSTR sLocation, LPCTSTR sKey, WinString* pstrValue )

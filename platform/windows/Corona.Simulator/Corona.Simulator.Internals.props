@@ -45,22 +45,15 @@ xcopy "$(VCInstallDir)redist\$(PlatformTarget)\Microsoft.VC$(PlatformToolsetVers
 xcopy "..\..\resources\Skins" "$(OutDir)Resources\Skins" /Y /I /E
 copy "..\Build.Tools\7za.exe" "$(OutDir)" /Y
 copy "..\Build.Tools\zipalign.exe" "$(OutDir)Resources" /Y
-copy "..\..\android\project\AntInvoke\AntInvoke.jar" "$(OutDir)Resources" /Y
 copy "..\..\android\project\ListKeyStore\ListKeyStore.jar" "$(OutDir)Resources" /Y
 copy "..\..\android\resources\_coronatest.jar" "$(OutDir)Resources" /Y
-copy "..\..\android\AntLiveManifest\AntLiveManifest.jar" "$(OutDir)Resources" /Y
 copy "..\..\android\resources\build.properties" "$(OutDir)Resources" /Y
-copy "..\..\android\resources\build.xml" "$(OutDir)Resources" /Y
 copy "..\..\android\resources\debug.keystore" "$(OutDir)Resources" /Y
 copy "..\..\resources\AndroidValidation.lua" "$(OutDir)Resources" /Y
 copy "..\..\resources\AppSettings.lua" "$(OutDir)Resources" /Y
 copy "..\..\resources\webtemplate.zip" "$(OutDir)Resources" /Y
 copy "..\..\resources\nxtemplate" "$(OutDir)Resources" /Y
 copy "..\..\resources\linuxtemplate_x64.tgz" "$(OutDir)Resources" /Y
-copy "..\..\..\external\apache-ant-1.8.1\APACHE LICENSE" "$(OutDir)" /Y
-copy "..\..\..\external\apache-ant-1.8.1\APACHE NOTICE" "$(OutDir)" /Y
-copy "..\..\..\external\apache-ant-1.8.1\lib\ant.jar" "$(OutDir)Resources" /Y
-copy "..\..\..\external\apache-ant-1.8.1\lib\ant-launcher.jar" "$(OutDir)Resources" /Y
 copy "..\..\..\sdk\dmg\Corona_License.rtf" "$(OutDir)" /Y
 copy "..\..\..\sdk\dmg\Corona3rdPartyLicenses.txt" "$(OutDir)" /Y
 </Command>

@@ -26,13 +26,7 @@
     <ClInclude Include="SimulatorView.h" />
     <ClInclude Include="AboutDlg.h" />
     <ClInclude Include="BuildAndroidDlg.h" />
-    <ClInclude Include="..\..\shared\jniUtils.h">
-      <Filter>%28root%29\platform\shared</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\shared\ListKeyStore.h">
-      <Filter>%28root%29\platform\shared</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\shared\AntHost.h">
       <Filter>%28root%29\platform\shared</Filter>
     </ClInclude>
     <ClInclude Include="..\..\android\Rtt_AndroidAppPackager.h">
@@ -176,9 +170,6 @@
     <ClCompile Include="AboutDlg.cpp" />
     <ClCompile Include="BuildAndroidDlg.cpp" />
     <ClCompile Include="..\..\shared\ListKeyStore.cpp">
-      <Filter>%28root%29\platform\shared</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\shared\AntHost.cpp">
       <Filter>%28root%29\platform\shared</Filter>
     </ClCompile>
     <ClCompile Include="..\..\android\Rtt_AndroidAppPackager.cpp">

@@ -449,20 +449,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "apache-ant",
-      "name": "Apache Ant",
-      "version": "1.8.1",
-      "description": "ant.jar and ant-launcher.jar are shipped.",
-      "licenses": [{ "license": { "id": "Apache-2.0" } }],
-      "cpe": "cpe:2.3:a:apache:ant:1.8.1:*:*:*:*:*:*:*",
-      "properties": [
-        { "name": "corona:version-file", "value": "external/apache-ant-1.8.1/WHATSNEW" },
-        { "name": "corona:version-text", "value": "TO Ant {version}" },
-        { "name": "corona:folder", "value": "external/apache-ant-1.8.1" }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "jdk-headers",
       "name": "JDK headers",
       "version": "v1.7.45",
