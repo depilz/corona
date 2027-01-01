@@ -11,8 +11,6 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "SQLite.Library.Win32", "SQL
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Pthreads.Library.Win32", "Pthreads.Library.Win32\Pthreads.Library.Win32.vcxproj", "{A2E5AD7E-DE8D-486B-8D92-0F29B24397CC}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CryptoPP.Library.Win32", "CryptoPP.Library\CryptoPP.Library.Win32.vcxproj", "{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}"
-EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Lua.Library.Win32", "Lua.Library\Lua.Library.Win32.vcxproj", "{D0ADD46C-58EE-41AF-8E62-BAB080D7CE21}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "LPeg.Library.Win32", "LPeg.Library\LPeg.Library.Win32.vcxproj", "{EC28B73D-7A9E-46AB-951D-7D528329B994}"
@@ -73,10 +71,6 @@ Global
 		{A2E5AD7E-DE8D-486B-8D92-0F29B24397CC}.Debug|Win32.Build.0 = Debug|Win32
 		{A2E5AD7E-DE8D-486B-8D92-0F29B24397CC}.Release|Win32.ActiveCfg = Release|Win32
 		{A2E5AD7E-DE8D-486B-8D92-0F29B24397CC}.Release|Win32.Build.0 = Release|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Debug|Win32.ActiveCfg = Debug|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Debug|Win32.Build.0 = Debug|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Release|Win32.ActiveCfg = Release|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Release|Win32.Build.0 = Release|Win32
 		{D0ADD46C-58EE-41AF-8E62-BAB080D7CE21}.Debug|Win32.ActiveCfg = Debug|Win32
 		{D0ADD46C-58EE-41AF-8E62-BAB080D7CE21}.Debug|Win32.Build.0 = Debug|Win32
 		{D0ADD46C-58EE-41AF-8E62-BAB080D7CE21}.Release|Win32.ActiveCfg = Release|Win32

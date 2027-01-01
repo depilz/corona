@@ -323,9 +323,6 @@
     <LuaToCpp Include="..\..\resources\json.lua" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\CryptoPP.Library\CryptoPP.Library.Win32.vcxproj">
-      <Project>{c3520d49-0731-4bcb-be0f-db3f33cd807e}</Project>
-    </ProjectReference>
     <ProjectReference Include="..\Lua.Library\Lua.Library.Win32.vcxproj">
       <Project>{d0add46c-58ee-41af-8e62-bab080d7ce21}</Project>
     </ProjectReference>

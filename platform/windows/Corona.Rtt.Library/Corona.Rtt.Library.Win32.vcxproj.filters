@@ -153,9 +153,6 @@
     <ClCompile Include="..\..\..\external\smoothpolygon\SmoothPolygon.cpp">
       <Filter>external\smoothpolygon</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\shared\Rtt_DependencyLoader.cpp">
-      <Filter>platform\shared</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\librtt\Rtt_PlatformNotifier.cpp">
       <Filter>librtt</Filter>
     </ClCompile>
@@ -876,9 +873,6 @@
     <ClCompile Include="..\..\..\external\hmac\sha2.c">
       <Filter>external\hmac</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\shared\Rtt_DependencyUtilsWin.cpp">
-      <Filter>platform\shared</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\plugins\licensing\shared\CoronaLicensingLibrary.cpp">
       <Filter>plugins\licensing\shared</Filter>
     </ClCompile>
@@ -967,12 +961,6 @@
     </ClInclude>
     <ClInclude Include="..\..\..\external\smoothpolygon\SmoothPolygon.h">
       <Filter>external\smoothpolygon</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\shared\Rtt_DependencyLoader.h">
-      <Filter>platform\shared</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\shared\Rtt_DependencyUtils.h">
-      <Filter>platform\shared</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\librtt\Rtt_PlatformNotifier.h">
       <Filter>librtt</Filter>

@@ -48,7 +48,7 @@ env:
   WINDOWS_SDK_VERSION: "10.0.19041.0"
   # The submodules the three solutions read; windows-files.py fails when one of them is left out.
   SUBMODULES: >-
-    external/Box2D external/CryptoPP external/live-libs
+    external/Box2D external/live-libs
     plugins/gameNetwork plugins/licensing plugins/network simulator-extensions/welcomescreen
     subrepos/composer subrepos/easing subrepos/timer subrepos/transition subrepos/widget
 
@@ -195,13 +195,14 @@ jobs:
           Remove-Item $msi
 
       # Every answer is in golden/: one that differs fails, and so does a case with no file there. The log then prints the
-      # answers of that case, for windows-check.py from-log.
+      # answers of that case, for windows-check.py from-log. --fips turns on Windows' FIPS policy for one more digest
+      # run; it changes the machine, which a runner may and a developer's machine should not.
       - name: Check the libraries
         if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           $release = @(if ('${{ steps.release.outcome }}' -eq 'success') { '--release', "$env:RUNNER_TEMP\release" })
-          python .github/windows-check/windows-check.py libraries --engine . --host "$env:RUNNER_TEMP\host" --out "$env:RUNNER_TEMP\run-logs\libraries" @release
+          python .github/windows-check/windows-check.py libraries --engine . --host "$env:RUNNER_TEMP\host" --out "$env:RUNNER_TEMP\run-logs\libraries" --fips @release
 
       # The release gives the parts this job does not build; the Android template gets the list of pinned downloads.
       - name: Put an SDK folder together

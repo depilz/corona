@@ -16,13 +16,10 @@
 
 #include "Core/Rtt_Build.h"
 
-// Enables the Crypto++ library's MD4 and MD5 support without compiler warnings.
-#define CRYPTOPP_ENABLE_NAMESPACE_WEAK 1
-#include "CryptoPP\md5.h"
-
 #include "WinString.h"
 
 #include "Rtt_WinConsoleDevice.h"
+#include "Rtt_WinCrypto.h"
 
 #include <iphlpapi.h>
 #include <Sddl.h>
@@ -127,12 +124,11 @@ WinConsoleDevice::GetUniqueIdentifier(IdentifierType idType) const
 			}
 
 			// MD5 hash the unique string ID retrieved up above.
-			U8 hash[CryptoPP::Weak1::MD5::DIGESTSIZE];
-			CryptoPP::Weak1::MD5 md5;
-			md5.CalculateDigest(hash, (const byte*)stringBuffer, strlen(stringBuffer));
-			fDeviceIdentifier = new char[(CryptoPP::Weak1::MD5::DIGESTSIZE * 2) + 1];
+			U8 hash[WinCrypto::kMD5DigestSize];
+			WinCrypto::CalculateMD5(stringBuffer, strlen(stringBuffer), hash);
+			fDeviceIdentifier = new char[(WinCrypto::kMD5DigestSize * 2) + 1];
 			char *p = fDeviceIdentifier;
-			for (int index = 0; index < CryptoPP::Weak1::MD5::DIGESTSIZE; index++)
+			for (int index = 0; index < WinCrypto::kMD5DigestSize; index++)
 			{
 				p += sprintf_s(p, 3, "%02x", hash[index]);
 			}

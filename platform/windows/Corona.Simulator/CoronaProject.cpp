@@ -24,10 +24,7 @@
 #include "Rtt_PlatformAppPackager.h"
 #include "CoronaProject.h"
 #include "ListKeyStore.h"
-
-// Enables the Crypto++ library's MD5 support without compiler warnings.
-#define CRYPTOPP_ENABLE_NAMESPACE_WEAK 1
-#include "CryptoPP\md5.h"
+#include "Rtt_WinCrypto.h"
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -72,13 +69,12 @@ CCoronaProject::Init( CString sPath )
 	CString sDirectory = RemoveMainLua( m_sPath );
 
 	// Build a session ID string for analytics. This is an MD5 hash of the project path without the file name.
-	U8 hash[CryptoPP::Weak1::MD5::DIGESTSIZE];
+	U8 hash[Rtt::WinCrypto::kMD5DigestSize];
 	WinString path;
 	path.SetTCHAR(sDirectory);
-	CryptoPP::Weak1::MD5 md5;
-	md5.CalculateDigest(hash, (const byte*)path.GetUTF8(), strlen(path.GetUTF8()));
-	char *p = m_sAnalyticsSessionId.GetBuffer((CryptoPP::Weak1::MD5::DIGESTSIZE * 2) + 1);
-	for (int index = 0; index < CryptoPP::Weak1::MD5::DIGESTSIZE; index++)
+	Rtt::WinCrypto::CalculateMD5(path.GetUTF8(), strlen(path.GetUTF8()), hash);
+	char *p = m_sAnalyticsSessionId.GetBuffer((Rtt::WinCrypto::kMD5DigestSize * 2) + 1);
+	for (int index = 0; index < Rtt::WinCrypto::kMD5DigestSize; index++)
 	{
 		p += sprintf_s(p, 3, "%02x", hash[index]);
 	}

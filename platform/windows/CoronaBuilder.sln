@@ -5,14 +5,11 @@ VisualStudioVersion = 16.0.29920.165
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CoronaBuilder", "CoronaBuilder\CoronaBuilder.vcxproj", "{EAFC16C3-22B1-4C46-BEDE-8828226D926B}"
 	ProjectSection(ProjectDependencies) = postProject
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E} = {C3520D49-0731-4BCB-BE0F-DB3F33CD807E}
 		{4BE37D68-BA9E-464A-BC28-510A8B39CCCD} = {4BE37D68-BA9E-464A-BC28-510A8B39CCCD}
 		{D0ADD46C-58EE-41AF-8E62-BAB080D7CE21} = {D0ADD46C-58EE-41AF-8E62-BAB080D7CE21}
 	EndProjectSection
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Pthreads.Library.Win32", "Pthreads.Library.Win32\Pthreads.Library.Win32.vcxproj", "{A2E5AD7E-DE8D-486B-8D92-0F29B24397CC}"
-EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CryptoPP.Library.Win32", "CryptoPP.Library\CryptoPP.Library.Win32.vcxproj", "{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Lua.Library.Win32", "Lua.Library\Lua.Library.Win32.vcxproj", "{D0ADD46C-58EE-41AF-8E62-BAB080D7CE21}"
 EndProject
@@ -88,20 +85,6 @@ Global
 		{A2E5AD7E-DE8D-486B-8D92-0F29B24397CC}.Release.Simulator|Win32.Build.0 = Release|Win32
 		{A2E5AD7E-DE8D-486B-8D92-0F29B24397CC}.Release|Win32.ActiveCfg = Release|Win32
 		{A2E5AD7E-DE8D-486B-8D92-0F29B24397CC}.Release|Win32.Build.0 = Release|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Debug.App|Win32.ActiveCfg = Debug|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Debug.App|Win32.Build.0 = Debug|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Debug.CoronaBuilder|Win32.ActiveCfg = Debug|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Debug.CoronaBuilder|Win32.Build.0 = Debug|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Debug.Simulator|Win32.ActiveCfg = Debug|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Debug.Simulator|Win32.Build.0 = Debug|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Debug|Win32.ActiveCfg = Debug|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Debug|Win32.Build.0 = Debug|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Release.App|Win32.ActiveCfg = Release|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Release.App|Win32.Build.0 = Release|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Release.Simulator|Win32.ActiveCfg = Release|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Release.Simulator|Win32.Build.0 = Release|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Release|Win32.ActiveCfg = Release|Win32
-		{C3520D49-0731-4BCB-BE0F-DB3F33CD807E}.Release|Win32.Build.0 = Release|Win32
 		{D0ADD46C-58EE-41AF-8E62-BAB080D7CE21}.Debug.App|Win32.ActiveCfg = Debug|Win32
 		{D0ADD46C-58EE-41AF-8E62-BAB080D7CE21}.Debug.App|Win32.Build.0 = Debug|Win32
 		{D0ADD46C-58EE-41AF-8E62-BAB080D7CE21}.Debug.CoronaBuilder|Win32.ActiveCfg = Debug|Win32

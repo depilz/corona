@@ -31,15 +31,12 @@ goto %NAME%
 
 :crypto
 rem Rtt_WinCrypto.cpp is compiled here, not linked: its .obj in the tree needs the precompiled header of its project.
-rem CRYPTOPP_DISABLE_X86ASM is how the projects build the library: without it the headers name functions it lacks.
 set "NATIVE=%WIN%\Corona.Native.Library.Win32"
-set "LIBS=%WIN%\CryptoPP.Library\Release\Win32\CryptoPP.Library.Win32\cryptopp.lib"
-findstr /i /c:"CryptoPP" "%NATIVE%\Rtt\Rtt_WinCrypto.cpp" >nul || set "LIBS=bcrypt.lib %RTT%\hmac_sha2.obj %RTT%\sha2.obj"
+set "LIBS=bcrypt.lib %RTT%\hmac_sha2.obj %RTT%\sha2.obj"
 echo check-crypto links %LIBS%
 cl %CL_COMMON% /EHsc /DUNICODE /D_UNICODE /DRtt_WIN_ENV /DRtt_WIN_DESKTOP_ENV /DCORONA_API_EXPORT_ENABLED ^
- /DCRYPTOPP_DISABLE_X86ASM ^
  /I "%NATIVE%" /I "%NATIVE%\Rtt" /I "%ENGINE%\librtt" /I "%ENGINE%\librtt\Core" /I "%ENGINE%\librtt\Corona" ^
- /I "%ENGINE%\platform\shared" /I "%ENGINE%\external\CryptoPP" /I "%ENGINE%\external\hmac" ^
+ /I "%ENGINE%\platform\shared" /I "%ENGINE%\external\hmac" ^
  /I "%ENGINE%\external\lua-5.1.3\src" ^
  "%HOST%crypto.cpp" "%NATIVE%\Rtt\Rtt_WinCrypto.cpp" /link /LTCG %LIBS%
 exit /b %ERRORLEVEL%

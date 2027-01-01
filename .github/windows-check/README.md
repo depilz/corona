@@ -7,8 +7,12 @@ Windows runner with no secret, then uses what it built:
 2. `windows-check.py libraries` checks digests, markdown, LuaFileSystem, LuaSocket and SQLite in every built program
    and in the programs of the last public release (3740), against the answers in `golden/`. Each program also reads
    the databases every other one wrote: the programs of the build must read the same, and the release's may differ
-   from them only in the names of `golden/sqlite.changed-since-release.txt`. Last, the build's `LuaToCppFile.bat` must
-   compile a good Lua file and refuse a broken one.
+   from them only in the names of `golden/sqlite.changed-since-release.txt`. The digests run once more with Windows'
+   FIPS policy on (`--fips`, which only the workflow passes): the script sets the policy, asks Windows in a new process
+   whether it is on, and puts back what the registry held, no value included; when Windows says it is off the line is
+   UNTESTED. The built DLL, Simulator and CoronaBuilder must name `bcrypt.dll` and hold no "CryptoPP"; the release's
+   DLL must hold it, or the search proves nothing and is UNTESTED. Last, the build's `LuaToCppFile.bat` must compile a
+   good Lua file and refuse a broken one.
 3. `windows-check.py assemble` lays the build over the release into one SDK folder.
 4. `windows-check.py pack` packs `.github/smoke-build/project` for Win32, the web and Android with that SDK's
    CoronaBuilder.

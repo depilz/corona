@@ -9,14 +9,10 @@
 
 #include "stdafx.h"
 
-// Enables the Crypto++ library's MD4 and MD5 support without compiler warnings.
-#define CRYPTOPP_ENABLE_NAMESPACE_WEAK 1
-
 #include "RuntimeEnvironment.h"
 #include "Core\Rtt_Build.h"
 #include "Core\Rtt_Allocator.h"
 #include "Core\Rtt_String.h"
-#include "CryptoPP\md5.h"
 #include "Display\Rtt_Display.h"
 #include "Display\Rtt_Scene.h"
 #include "Display\Rtt_StageObject.h"
@@ -33,6 +29,7 @@
 #include "Rtt_NativeWindowMode.h"
 #include "Rtt_Preference.h"
 #include "Rtt_Runtime.h"
+#include "Rtt_WinCrypto.h"
 #include "Rtt_WinPlatform.h"
 #include "Rtt_WinTimer.h"
 #include <algorithm>
@@ -1582,10 +1579,12 @@ bool RuntimeEnvironment::GenerateSimulatorSandboxPath(
 		WinString stringConverter;
 		stringConverter.SetUTF16(resourceDirectoryPathWithoutSlash.c_str());
 		stringConverter.MakeLowerCase();
-		CryptoPP::Weak1::MD5 md5;
-		const int binaryHashLength = CryptoPP::Weak1::MD5::DIGESTSIZE;
-		byte binaryHash[binaryHashLength];
-		md5.CalculateDigest(binaryHash, (const byte*)stringConverter.GetUTF8(), strlen(stringConverter.GetUTF8()));
+		const int binaryHashLength = Rtt::WinCrypto::kMD5DigestSize;
+		U8 binaryHash[binaryHashLength];
+		if (!Rtt::WinCrypto::CalculateMD5(stringConverter.GetUTF8(), strlen(stringConverter.GetUTF8()), binaryHash))
+		{
+			return false;
+		}
 
 		// Convert the above MD5 hash into a UTF-16 encoded hexadecimal string.
 		const int utf16HexadecimalHashLength = (sizeof(binaryHash) * 2) + 1;

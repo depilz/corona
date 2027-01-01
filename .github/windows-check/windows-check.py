@@ -6,11 +6,14 @@ Modes:
     build-host --engine <tree> --host <dir>
                     compile the three small programs of host/ against the libraries the solutions left in the tree.
                     One program that does not build is one FAIL; the others are still made.
-    libraries --engine <tree> --host <dir> --out <dir> [--release <sdk dir>] [--record]
+    libraries --engine <tree> --host <dir> --out <dir> [--release <sdk dir>] [--record] [--fips]
                     digests, LuaFileSystem, LuaSocket, SQLite and markdown, each in every program that carries it,
-                    and that the build's LuaToCppFile.bat still refuses a broken Lua file.
+                    and that the build's LuaToCppFile.bat still refuses a broken Lua file. The built DLL, Simulator
+                    and CoronaBuilder must name bcrypt.dll and hold no "CryptoPP", which the release's DLL holds.
                     --release   also run the programs of an installed release, and say what differs from the build.
                     --record    a check with no golden is RECORDED (written under <out>/golden), not failed.
+                    --fips      the digests once more with Windows' FIPS policy on. It changes the machine's policy
+                                for that time and puts back what was there; only the workflow's runner passes it.
                     Each RECORDED file is also printed into the log, between two marker lines:
                         windows-check: file: <name>: <n> lines, sha256 <hex>
                         |<line>|                (each line framed by |, so none starts with :: or ##[)
@@ -86,6 +89,13 @@ SIMULATOR_SECONDS = 60
 OUTPUT_TAIL_LINES = 40
 CASE_RUNS = itertools.count(1)
 NATIVE_DLL = "CoronaLabs.Corona.Native.dll"
+# The built programs that computed digests with Crypto++ before: each must now ask Windows' bcrypt.dll.
+DIGEST_PROGRAMS = (NATIVE_DLL, "Corona Simulator.exe", "CoronaBuilder.exe")
+FIPS_KEY = r"SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy"
+FIPS_ON = (1, 4)  # 4 is REG_DWORD
+# A process reads the policy when it loads bcrypt.dll, so it is asked in a new one.
+FIPS_MODE = ("import ctypes; on = ctypes.c_ubyte(); "
+             "status = ctypes.windll.bcrypt.BCryptGetFipsAlgorithmMode(ctypes.byref(on)); print(status, on.value)")
 PREFERENCES = r"Software\Ansca Corona\Corona Simulator\Preferences"
 PINS = os.path.join(HERE, "android", "verification-metadata.xml")
 PINS_XML = "{https://schema.gradle.org/dependency-verification}"
@@ -581,20 +591,20 @@ def run_crypto(program, cases):
     return values, "" if code == 0 else ended(code), output
 
 
-def check_crypto(program, checks):
+def check_crypto(program, checks, label=""):
     if not os.path.isfile(program):
-        checks.record("digests", False, f"no {program}")
+        checks.record(f"{label}digests", False, f"no {program}")
         return
     cases = read_crypto_cases()
     values, problem, output = run_crypto(program, cases)
     if problem:
-        checks.record("digests run", False, problem)
+        checks.record(f"{label}digests run", False, problem)
         checks.tail(output)
     for algorithm in DIGESTS:
         for kind, prefix in (("digest", f"{algorithm}."), ("hmac", f"hmac.{algorithm}.")):
             expected = {name: answer for _, name, answer in cases if name.startswith(prefix)}
             wrong = differences(expected, {name: values.get(name) for name in expected})
-            checks.record(f"{kind} {algorithm}", bool(expected) and not wrong,
+            checks.record(f"{label}{kind} {algorithm}", bool(expected) and not wrong,
                           f"{len(expected) - len(wrong)} of {len(expected)}")
             checks.tail("\n".join(wrong[:5]))
     # The same program, asked for something else: every answer must now be seen as wrong.
@@ -602,8 +612,92 @@ def check_crypto(program, checks):
                for case, name, answer in cases]
     values, _, _ = run_crypto(program, changed)
     right = sum(values.get(name) == answer for _, name, answer in changed)
-    checks.record("digests, planted wrong data", len(values) == len(changed) and right == 0,
+    checks.record(f"{label}digests, planted wrong data", len(values) == len(changed) and right == 0,
                   f"{right} of {len(changed)} passed by accident")
+
+
+def fips_value():
+    """(value, type) of the FIPS policy in the registry, or None when it has no value."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, FIPS_KEY) as key:
+            return winreg.QueryValueEx(key, "Enabled")
+    except FileNotFoundError:
+        return None
+
+
+def set_fips_value(value):
+    """Write (value, type), or remove the value for None."""
+    import winreg
+    with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, FIPS_KEY, 0, winreg.KEY_SET_VALUE) as key:
+        if value is None:
+            with contextlib.suppress(FileNotFoundError):
+                winreg.DeleteValue(key, "Enabled")
+        else:
+            winreg.SetValueEx(key, "Enabled", 0, value[1], value[0])
+
+
+def fips_mode():
+    """(whether Windows says the policy is on, in words), asked by a new process."""
+    code, output = run([sys.executable, "-c", FIPS_MODE], CASE_SECONDS)
+    status, _, on = output.strip().partition(" ")
+    return code == 0 and status == "0" and on == "1", f"{ended(code)}, BCryptGetFipsAlgorithmMode: {output.strip()!r}"
+
+
+def check_crypto_fips(program, checks):
+    """The digests again, in a new process, with the FIPS policy on; the registry gets back what it had."""
+    before = fips_value()
+    try:
+        set_fips_value(FIPS_ON)
+        on, detail = fips_mode()
+        if not on:
+            checks.say("UNTESTED", "digests under the FIPS policy", f"the policy is not on: {detail}")
+            return
+        check_crypto(program, checks, "FIPS policy: ")
+    finally:
+        set_fips_value(before)
+
+
+def crypto_library_words(built, sample):
+    """[(word, name, detail)] for the search of Crypto++ in the built programs' bytes ({name: bytes, or None when the
+    file is missing}) and in the release's DLL (bytes, or None with no release). A search that does not find it in the
+    release's DLL proves nothing, so a program without it is then UNTESTED, never ok."""
+    release = f"CryptoPP in the release's {NATIVE_DLL}"
+    if sample is None:
+        seen = ("UNTESTED", release, "no release here: nothing shows the search works")
+    elif b"CryptoPP" in sample:
+        seen = ("ok", release, "found: the search can see it")
+    else:
+        seen = ("UNTESTED", release, "not found there either: the search proves nothing")
+    words = [seen]
+    for name, data in built.items():
+        line = f"no CryptoPP in {name}"
+        if data is None:
+            words.append(("FAIL", line, "not built"))
+        elif b"CryptoPP" in data:
+            words.append(("FAIL", line, "it still holds CryptoPP"))
+        elif b"bcrypt.dll" not in data.lower():
+            words.append(("FAIL", line, "it does not name bcrypt.dll"))
+        else:
+            words.append(("ok" if seen[0] == "ok" else "UNTESTED", line, "names bcrypt.dll"))
+    return words
+
+
+def check_crypto_library(engine, release, checks):
+    def read(path):
+        if not os.path.isfile(path):
+            return None
+        with open(path, "rb") as f:
+            return f.read()
+
+    corona = os.path.join(engine, "platform", "windows", "Bin", "Corona")
+    built = {name: read(os.path.join(corona, name)) for name in DIGEST_PROGRAMS}
+    sample = None
+    if release:
+        with zipfile.ZipFile(release_template(find_release(release))) as archive:
+            sample = archive.read(NATIVE_DLL)
+    for word, name, detail in crypto_library_words(built, sample):
+        checks.say(word, name, detail)
 
 
 def run_markdown(program, folder):
@@ -719,13 +813,17 @@ def windows_programs(engine, host):
     ]
 
 
+def release_template(release):
+    """The zip the release makes its Windows apps from: it keeps the DLL of an app."""
+    return os.path.join(release, "Resources", "AppTemplates", "Win32", "Template.zip")
+
+
 def release_programs(release, work):
     """The same for an installed release."""
     tools = os.path.join(release, "Native", "Corona", "win", "bin")
     lua, builder = os.path.join(tools, "lua.exe"), os.path.join(tools, "CoronaBuilder.exe")
-    # The release keeps the DLL of an app inside the zip its Windows apps are made from.
     app = os.path.join(work, "release-app")
-    with zipfile.ZipFile(os.path.join(release, "Resources", "AppTemplates", "Win32", "Template.zip")) as archive:
+    with zipfile.ZipFile(release_template(release)) as archive:
         archive.extractall(app)
     native = os.path.join(app, NATIVE_DLL)
     return [
@@ -759,8 +857,15 @@ def libraries(args):
             guarded("the release", lambda: programs.extend(release_programs(find_release(args.release), work)), checks)
         else:
             checks.say("UNTESTED", "the release's programs", "no release here: the build was not compared with it")
+        crypto = os.path.join(args.host, "check-crypto.exe")
+        if not args.fips:
+            checks.say("UNTESTED", "digests under the FIPS policy",
+                       "not asked for: --fips changes the machine's policy")
         for name, check in (
-                ("digests", lambda: check_crypto(os.path.join(args.host, "check-crypto.exe"), checks)),
+                ("digests", lambda: check_crypto(crypto, checks)),
+                *([("digests under the FIPS policy", lambda: check_crypto_fips(crypto, checks))] if args.fips else []),
+                ("Crypto++ in the programs", lambda: check_crypto_library(os.path.abspath(args.engine), args.release,
+                                                                         checks)),
                 ("markdown", lambda: check_markdown(os.path.join(args.host, "check-markdown.exe"), checks, work)),
                 ("Lua cases", lambda: check_lua_cases(programs, goldens, checks, work)),
                 ("SQLite exchange", lambda: check_sqlite_exchange(programs, goldens, checks, work)),
@@ -1603,6 +1708,8 @@ def selftest(args):
     selftest_pack(wrong)
     selftest_simulator(wrong)
     selftest_exchange(wrong)
+    selftest_fips(wrong)
+    selftest_crypto_library(wrong)
     for compiles, code, made, wanted in ((True, 0, True, True), (True, 1, False, False), (True, 0, False, False),
                                          (False, 1, False, True), (False, 0, True, False), (False, 1, True, False),
                                          (False, 0, False, False), (False, None, False, False)):
@@ -1909,6 +2016,67 @@ def selftest_exchange(wrong):
            wrong)
 
 
+def selftest_fips(wrong):
+    """The FIPS run with stand-ins for the registry, Windows' answer and the digests: what it says, and that the
+    registry always gets back what it had."""
+    kept = {name: globals()[name] for name in ("fips_value", "set_fips_value", "fips_mode", "check_crypto")}
+
+    def run_with(before, on, fails=False, asking_fails=False):
+        """(words, the value during the digests or None when they did not run, the value after)."""
+        registry, during = {"value": before}, []
+
+        def mode():
+            if asking_fails:
+                raise OSError("no process")
+            return registry["value"] == FIPS_ON and on, "x"
+
+        def digests(program, checks, label=""):
+            during.append(registry["value"])
+            if fails:
+                raise OSError("stopped")
+            checks.record(f"{label}digest md5", True)
+
+        checks = Checks(quiet=True)
+        globals().update(fips_value=lambda: registry["value"],
+                         set_fips_value=lambda value: registry.update(value=value),
+                         fips_mode=mode, check_crypto=digests)
+        try:
+            with contextlib.suppress(OSError):
+                check_crypto_fips("check-crypto.exe", checks)
+        finally:
+            globals().update(kept)
+        words = sorted(word for word, names in checks.names.items() for _ in names)
+        return words, during[0] if during else None, registry["value"]
+
+    for what, got, wanted in (
+            ("a value was there", run_with((0, 4), True), (["ok"], FIPS_ON, (0, 4))),
+            ("no value was there", run_with(None, True), (["ok"], FIPS_ON, None)),
+            ("Windows says it is not on", run_with(None, False), (["UNTESTED"], None, None)),
+            ("Windows says it is not on, a value was there", run_with((0, 4), False), (["UNTESTED"], None, (0, 4))),
+            ("the digests stop half way", run_with(None, True, fails=True), ([], FIPS_ON, None)),
+            ("Windows cannot be asked", run_with((0, 4), True, asking_fails=True), ([], None, (0, 4)))):
+        expect(f"FIPS policy: {what}", got, wanted, wrong)
+
+
+def selftest_crypto_library(wrong):
+    """The search for Crypto++ in the programs' bytes."""
+    clean, old = b"MZ..BCRYPT.dll..", b"MZ..CryptoPP..bcrypt.dll.."
+
+    def words(built, sample):
+        return [(word, name.split(" in ", 1)[1]) for word, name, _ in crypto_library_words(built, sample)]
+
+    release = f"the release's {NATIVE_DLL}"
+    for what, built, sample, wanted in (
+            ("absent, seen in the release", {"a": clean, "b": clean}, old,
+             [("ok", release), ("ok", "a"), ("ok", "b")]),
+            ("present in one program", {"a": clean, "b": old}, old, [("ok", release), ("ok", "a"), ("FAIL", "b")]),
+            ("bcrypt.dll not named", {"a": b"MZ...."}, old, [("ok", release), ("FAIL", "a")]),
+            ("a program not built", {"a": None}, old, [("ok", release), ("FAIL", "a")]),
+            ("not seen in the release either", {"a": clean}, clean, [("UNTESTED", release), ("UNTESTED", "a")]),
+            ("no release", {"a": clean, "b": old}, None, [("UNTESTED", release), ("UNTESTED", "a"), ("FAIL", "b")])):
+        expect(f"Crypto++ search: {what}", words(built, sample), wanted, wrong)
+
+
 def selftest_pack(wrong):
     """What an Android pack is called when it fails, and that both refusals are planted, with stand-ins for the rest."""
     kept = {name: globals()[name] for name in ("android_template", "template_is_pinned", "build_app", "check_downloads",
@@ -1969,6 +2137,7 @@ def main():
     sub = mode("libraries", libraries, "--engine", "--host", "--out")
     sub.add_argument("--release")
     sub.add_argument("--record", action="store_true")
+    sub.add_argument("--fips", action="store_true")
     mode("assemble", assemble, "--engine", "--release", "--sdk")
     sub = mode("pack", pack, "--sdk", "--out", "--label")
     sub.add_argument("--android-sdk")

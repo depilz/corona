@@ -6,7 +6,6 @@
     <Import Project="..\Lua.Socket.Library\Lua.Socket.Library.Externals.props" />
     <Import Project="..\Pthreads.Library.Win32\Pthreads.Library.Win32.Externals.props" />
     <Import Project="..\Glew.Library.Win32\Glew.Library.Win32.Externals.props" />
-    <Import Project="..\CryptoPP.Library\CryptoPP.Library.Externals.props" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup />
