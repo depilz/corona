@@ -11,6 +11,7 @@ package com.ansca.corona.storage;
 
 import android.content.Context;
 import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.security.keystore.KeyProperties;
 import java.io.DataInputStream;
 import java.io.File;
@@ -33,7 +34,8 @@ import javax.crypto.spec.GCMParameterSpec;
  * Each item is one file in the app's no-backup folder, encrypted with AES-256-GCM under one Android Keystore key
  * that needs no user authentication. The file holds the 12-byte IV followed by the ciphertext, and the item's name
  * is bound as associated data. A missing file is "no item". A missing or unusable key, or a file that fails to
- * decrypt, is a failed read; the next set creates the key again. Nothing here ever leaves the device.
+ * decrypt, is a failed read; the next set creates a missing key again, and replaces an unusable one when no other item
+ * would be lost. Nothing here ever leaves the device.
  * <p>
  * Requires API Level 23: callers check the API Level before touching this class. Calls are synchronous and
  * serialised. Error messages never contain a value.
@@ -64,15 +66,16 @@ public final class SecureStore {
 			if (!folder.isDirectory() && !folder.mkdirs()) {
 				return "could not save: the folder could not be created";
 			}
+			File file = itemFile(folder, name);
 			Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-			initForEncryption(cipher);
+			initForEncryption(cipher, file);
 			cipher.updateAAD(name.getBytes(StandardCharsets.UTF_8));
 			byte[] ciphertext = cipher.doFinal(value);
 			byte[] iv = cipher.getIV();
 			if (iv == null || iv.length != IV_LENGTH) {
 				return "could not save: unexpected IV length";
 			}
-			writeAtomically(itemFile(folder, name), iv, ciphertext);
+			writeAtomically(file, iv, ciphertext);
 			return null;
 		}
 		catch (Exception ex) {
@@ -140,20 +143,48 @@ public final class SecureStore {
 		return keyStore;
 	}
 
-	/** Uses the existing key; creates it when it is missing, and again when it can no longer be used. */
-	private static void initForEncryption(Cipher cipher) throws GeneralSecurityException, IOException {
+	/**
+	 * Uses the existing key, and creates it when it is missing. Android reports a busy Keystore with the same exceptions
+	 * as a broken key, so after one of them this tries once more. After a second one it makes a new key only when the
+	 * old one is invalidated for good or opens no item but the one being replaced; otherwise it throws.
+	 */
+	private static void initForEncryption(Cipher cipher, File file) throws GeneralSecurityException, IOException {
 		KeyStore keyStore = loadKeyStore();
-		try {
-			SecretKey key = (SecretKey)keyStore.getKey(KEY_ALIAS, null);
-			if (key != null) {
+		for (boolean isRetry = false; ; isRetry = true) {
+			try {
+				SecretKey key = (SecretKey)keyStore.getKey(KEY_ALIAS, null);
+				if (key == null) {
+					break;
+				}
 				cipher.init(Cipher.ENCRYPT_MODE, key);
 				return;
 			}
-		}
-		catch (InvalidKeyException | UnrecoverableKeyException ex) {
-			keyStore.deleteEntry(KEY_ALIAS);
+			catch (InvalidKeyException | UnrecoverableKeyException ex) {
+				if (!isRetry) {
+					continue;
+				}
+				if (!(ex instanceof KeyPermanentlyInvalidatedException) && hasOtherItems(file)) {
+					throw ex;
+				}
+				keyStore.deleteEntry(KEY_ALIAS);
+				break;
+			}
 		}
 		cipher.init(Cipher.ENCRYPT_MODE, createKey());
+	}
+
+	/** Tells whether the folder holds an item other than the given one, also when it cannot be listed. */
+	private static boolean hasOtherItems(File file) {
+		String[] names = file.getParentFile().list();
+		if (names == null) {
+			return true;
+		}
+		for (String name : names) {
+			if (name.endsWith(ITEM_SUFFIX) && !name.equals(file.getName())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static SecretKey createKey() throws GeneralSecurityException {
