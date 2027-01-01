@@ -322,6 +322,7 @@ IPhonePlatformBase::ShowNativeAlert(
 	if ( fDelegate.wrappers.count != 0 )
 	{
 		Rtt_TRACE_SIM( ( "WARNING: This device does not support simultaneous alerts via native.showAlert(). If an alert is shown, subsequent calls will be ignored.\n" ) );
+		Rtt_DELETE( resource );
 		return ret;
 	}
 

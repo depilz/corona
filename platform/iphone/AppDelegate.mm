@@ -1264,11 +1264,15 @@ SetLaunchArgs( UIApplication *application, NSDictionary *launchOptions, Rtt::Run
 {
 	using namespace Rtt;
 
-	// Fire low memory warning event (this event doesn't have any fields)
-	MemoryWarningEvent e;
-	view.runtime->DispatchEvent( e );
+	// A scene-based app that iOS launched in the background has no runtime until its scene connects
+	if ( view.runtime )
+	{
+		// Fire low memory warning event (this event doesn't have any fields)
+		MemoryWarningEvent e;
+		view.runtime->DispatchEvent( e );
 
-	view.runtime->Collect();
+		view.runtime->Collect();
+	}
 
 	[[self getCoronaAppDelegate] performSelector:_cmd withObject:application];
 }
