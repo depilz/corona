@@ -571,7 +571,18 @@ public class NetworkRequest implements com.naef.jnlua.NamedJavaFunction
 		{
 			long length = -1;
 
-			if ( ! this.isResourceFile )
+			if ( this.fullPath.startsWith("content://") )
+			{
+				// Only its provider knows the size, and one that does not give it answers -1 or 0.
+				Context context = CoronaEnvironment.getApplicationContext();
+				android.content.res.AssetFileDescriptor content = context.getContentResolver().openAssetFileDescriptor(android.net.Uri.parse(this.fullPath), "r");
+				if ( content.getLength() > 0 )
+				{
+					length = content.getLength();
+				}
+				content.close();
+			}
+			else if ( ! this.isResourceFile )
 			{
 				length = new File( this.fullPath ).length();
 			}

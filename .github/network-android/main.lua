@@ -513,6 +513,22 @@ gated("t8.other-port", "text", H1)
 gated("t8.accept-encoding", "gz", nil, { headers = { ["Accept-Encoding"] = "gzip" } })
 gated("t8.rewritten-url", "text?x=%2f")
 
+-- up.bin by its content:// address: all of it must arrive, whatever the base directory.
+local function content(name, baseDirectory)
+	case(name, function(ctx)
+		local path = system.pathForFile("up.bin", TMP):match("com%.example%.networktest(/.*)$")
+		warm(function()
+			gatedOne(ctx, ctx.url("echo"), "POST", { headers = { ["Content-Type"] = "application/octet-stream" },
+				body = { filename = "content://com.example.networktest.files" .. path, baseDirectory = baseDirectory } }, ctx.done)
+		end)
+	end)
+end
+
+if system.getInfo("platform") == "android" then
+	content("t8.content-body", nil)
+	content("t8.content-body-with-directory", TMP)
+end
+
 -- Runs last in its process: the origin stays known as HTTP/1.1 only.
 local function http1Origin(ctx)
 	warm(function()
