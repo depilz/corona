@@ -109,7 +109,8 @@ fetched: a listed file that differs is a FAIL, and the files outside the list ar
 `windows-check: pins` lines and are PINS NEEDED, which fails the job. Gradle stops at the first files it refuses, so
 files it asks for after them show only in a later run. Each run also plants two refusals: the pack with one wrong sum in
 the list, which must stop and name that file, and the wrapper given a small local zip with a wrong sum, which it must
-refuse.
+refuse. The first one packs with the preference `debugBuildProcess` at 1, where the packager hides the output of
+`7za.exe`, as it does by default. The other Android packs use 2.
 
 **The list moves with Android's build tool.** Whoever changes the template's Gradle, its Android Gradle plugin or a
 library it fetches changes the list in the same pull request, together with `GRADLE_ZIP` and `GRADLE_SHA256` in

@@ -1283,7 +1283,7 @@ def builder_of(sdk):
     return os.path.join(sdk, "Native", "Corona", "win", "bin", "CoronaBuilder.exe")
 
 
-def build_app(target, name, builder, project, work, env, seconds):
+def build_app(target, name, builder, project, work, env, seconds, level="2"):
     """CoronaBuilder for one target, with folders of its own; return (exit code, output, what it made, seconds)."""
     destination, temp = os.path.join(work, "out", name), os.path.join(env["TEMP"], name)
     os.makedirs(destination)
@@ -1295,7 +1295,7 @@ def build_app(target, name, builder, project, work, env, seconds):
     started = time.monotonic()
     # The Android packager's folder stays, to be compared; it goes with the work folder.
     keep = preference("retainBuildTmpDir", "1") if target == "android" else contextlib.nullcontext()
-    with preference("debugBuildProcess", "2"), keep:
+    with preference("debugBuildProcess", level), keep:
         code, output = run([builder, "build", "--lua", params_path], seconds, env=dict(env, TEMP=temp, TMP=temp),
                            cwd=work)
     # Built with a window, the packager writes Gradle's output to a file in its temporary folder instead.
@@ -1493,7 +1493,8 @@ def pack_linked(sdk, project, work, out, label, env, checks):
 
 def plant_wrong_sum(sdk, builder, project, work, out, label, env, checks):
     """The pack again, with one sum of the list changed: Gradle must stop and name that file. It reuses what the pack
-    fetched."""
+    fetched. At this level the packager hides the output of 7za.exe, as it does by default, so Gradle only starts if the
+    commands work that way too."""
     template = android_template(sdk)
     kept = template + ".kept"
     shutil.copy2(template, kept)
@@ -1501,7 +1502,7 @@ def plant_wrong_sum(sdk, builder, project, work, out, label, env, checks):
         with open(PINS, "rb") as f:
             pin_template(template, planted_pins(f.read(), PLANTED_PIN), GRADLE_SHA256)
         code, output, _, seconds = build_app("android", "android-planted", builder, project, work, env,
-                                             PLANTED_PACK_SECONDS)
+                                             PLANTED_PACK_SECONDS, level="1")
     finally:
         os.replace(kept, template)
     write_text(os.path.join(out, f"{label}-android-planted.log"), output)
@@ -2442,7 +2443,7 @@ def selftest_android_packs(wrong):
     """The Android pack, the planted failures and the linked folder from start to end, with a made-up packager that
     does its step on a small SDK, and with stand-ins for what only Windows has."""
     kept = {name: globals()[name] for name in ("run", "preference", "link_folder", "template_is_pinned",
-                                               "check_downloads", "verify_android", "pack")}
+                                               "check_downloads", "verify_android", "pack", "pin_template")}
     arguments, preferences = sys.argv, {}
 
     @contextlib.contextmanager
@@ -2532,6 +2533,14 @@ def selftest_android_packs(wrong):
                     ("a linked pack", linked_pack, "loses a library", ["android step with a linked folder"])):
                 expect(f"{what}: {fault or 'as it must be'}", result(check, fault)[0], wanted, wrong)
 
+            levels = []
+            globals()["run"] = lambda *_, **__: levels.append(preferences["debugBuildProcess"]) or (1, "")
+            globals()["pin_template"] = lambda *_: None
+            work = tempfile.mkdtemp(dir=folder)
+            with contextlib.redirect_stdout(None):
+                plant_wrong_sum(sdk, "", "", work, work, "x", {"TEMP": os.path.join(work, "t")}, Checks())
+            expect("the planted sum packs at the level that hides 7za.exe's output", levels, ["1"], wrong)
+
             given = []
             globals()["pack"] = given.append
             sys.argv = ["windows-check.py", "pack", "--sdk", "x", "--out", "x", "--label", "x", "android"]
@@ -2563,8 +2572,11 @@ def selftest_assemble(wrong):
             return code, re.findall(r"windows-check: FAIL: assemble: ([^:\n]+): ", log.getvalue())
 
     expect("an assembled folder", assembled(), (0, []), wrong)
-    expect("an assembled folder with ant.jar", assembled(in_build=["Corona/Resources/ant.jar"]),
-           (1, ["no file of Apache Ant"]), wrong)
+    # Written out, so that a name lost from ANT_FILES is seen.
+    for name in ("Resources/ant.jar", "Resources/ant-launcher.jar", "Resources/AntInvoke.jar",
+                 "Resources/AntLiveManifest.jar", "Resources/build.xml", "APACHE LICENSE", "APACHE NOTICE"):
+        expect(f"an assembled folder with {name}", assembled(in_build=["Corona/" + name]),
+               (1, ["no file of Apache Ant"]), wrong)
     expect("an assembled folder without the build's test library", assembled(without=["Corona/" + TEST_JAR]),
            (1, [TEST_JAR]), wrong)
 
