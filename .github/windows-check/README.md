@@ -5,7 +5,10 @@ Windows runner with no secret, then uses what it built:
 
 1. `windows-check.py build-host` links three small test programs (`host/`) with the libraries the solutions left.
 2. `windows-check.py libraries` checks digests, markdown, LuaFileSystem, LuaSocket and SQLite in every built program
-   and in the programs of the last public release (3740), against the answers in `golden/`.
+   and in the programs of the last public release (3740), against the answers in `golden/`. Each program also reads
+   the databases every other one wrote: the programs of the build must read the same, and the release's may differ
+   from them only in the names of `golden/sqlite.changed-since-release.txt`. Last, the build's `LuaToCppFile.bat` must
+   compile a good Lua file and refuse a broken one.
 3. `windows-check.py assemble` lays the build over the release into one SDK folder.
 4. `windows-check.py pack` packs `.github/smoke-build/project` for Win32, the web and Android with that SDK's
    CoronaBuilder.
@@ -13,6 +16,9 @@ Windows runner with no secret, then uses what it built:
    the job, and the step "NOT TESTED - the Simulator did not start here" shows when it did not run. When the Simulator
    warns about the video hardware, the try answers "Ignore" as a user can, and it names the OpenGL files that were
    loaded. The project covers the screen with one colour and reads a pixel back; only the right colour counts.
+   Before that, it asks the Simulator's own copies of the libraries: the digests of one text, an SQLite file written
+   and read again, and a preference read again from its file; the script also checks the name of the sandbox folder.
+   One line says whether they were right, wrong or not asked. A wrong answer is a warning and does not fail the job.
 
 ## How to run it
 
@@ -94,7 +100,7 @@ in a commit of their own that says where they come from.
 | `lua/` | the Lua cases and the runner they share |
 | `vectors/crypto.txt` | the digest cases; `make-crypto-cases.py` writes and checks them |
 | `markdown/` | the markdown texts; `golden/markdown.json` holds what they render to |
-| `golden/` | the recorded answers and the known failures |
+| `golden/` | the recorded answers, the known failures, and per case the names that changed since the release |
 | `android/` | the list of Android downloads |
 
 `.gitattributes` turns off line-end conversion for this whole folder: the files keep their exact bytes.

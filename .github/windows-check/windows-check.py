@@ -7,7 +7,8 @@ Modes:
                     compile the three small programs of host/ against the libraries the solutions left in the tree.
                     One program that does not build is one FAIL; the others are still made.
     libraries --engine <tree> --host <dir> --out <dir> [--release <sdk dir>] [--record]
-                    digests, LuaFileSystem, LuaSocket, SQLite and markdown, each in every program that carries it.
+                    digests, LuaFileSystem, LuaSocket, SQLite and markdown, each in every program that carries it,
+                    and that the build's LuaToCppFile.bat still refuses a broken Lua file.
                     --release   also run the programs of an installed release, and say what differs from the build.
                     --record    a check with no golden is RECORDED (written under <out>/golden), not failed.
                     Each RECORDED file is also printed into the log, between two marker lines:
@@ -74,6 +75,7 @@ SMOKE_BUILD = os.path.join(GITHUB, "scripts", "smoke-build.py")
 SMOKE_PROJECT = os.path.join(GITHUB, "smoke-build", "project")
 GOLDEN = os.path.join(HERE, "golden")
 CRYPTO_CASES = os.path.join(HERE, "vectors", "crypto.txt")
+DIGESTS = ("md4", "md5", "sha1", "sha224", "sha256", "sha384", "sha512")
 WINDOWS = os.name == "nt"
 CASE_SECONDS = 90
 HOST_SECONDS = 90
@@ -271,6 +273,10 @@ class Goldens:
                            f"{len(wrong)} of {len(expected)} differ from {source}")
         self.checks.tail("\n".join(wrong))
 
+    def changed_since_release(self, case):
+        path = os.path.join(self.folder, f"{case}.changed-since-release.txt")
+        return set(read_lines(path)) if os.path.isfile(path) else set()
+
     def compare_release(self, case, program, values):
         """A released program answers as the golden does, but for the names listed as changed since the release. A
         listed name that did not change fails too, so the list cannot go stale."""
@@ -281,8 +287,7 @@ class Goldens:
             return
         text = "".join(f"{name}={value}\n" for name, value in sorted(values.items()))
         write_text(os.path.join(self.out, "results", f"{case}.{program}.txt"), text)
-        listed_path = os.path.join(self.folder, f"{case}.changed-since-release.txt")
-        listed = set(read_lines(listed_path)) if os.path.isfile(listed_path) else set()
+        listed = self.changed_since_release(case)
         changed = {name for name in set(expected) | set(values) if expected.get(name) != values.get(name)}
         self.checks.record(f"{case} in {program}, against the build", changed == listed,
                            f"{len(changed)} changed, {len(listed)} listed")
@@ -486,8 +491,24 @@ def check_lua_cases(programs, goldens, checks, work, plant=True):
                     checks.record(f"{name}, planted wrong answer", count == 1, f"{count} of {len(values)} seen")
 
 
-def check_sqlite_exchange(programs, checks, work):
-    """Each program writes a database, with and without a write-ahead log, and every other one reads it."""
+def across_versions(reference, values, listed):
+    """(differences that fail, differences allowed): a reading may differ from the reference only in the listed names
+    it asks for."""
+    allowed = {name for name in listed if reference.get(name) != values.get(name)}
+
+    def part(answers, inside):
+        return {name: value for name, value in answers.items() if (name in allowed) == inside}
+
+    as_listed = differences(part(reference, True), part(values, True))
+    return differences(part(reference, False), part(values, False)), \
+        [f"changed since the release, as listed: {line}" for line in as_listed]
+
+
+def check_sqlite_exchange(programs, goldens, checks, work):
+    """Each program writes a database, with and without a write-ahead log, and every other one reads it. The programs
+    of the build must read the same; one of the release may differ from them only in the names of
+    golden/sqlite.changed-since-release.txt."""
+    listed = goldens.changed_since_release("sqlite")
     able = [p for p in programs if "lsqlite3" in p["has"] and not [n for n in p["needs"] if not os.path.exists(n)]]
     if len({p["release"] for p in able}) < 2:
         checks.say("UNTESTED", "sqlite, databases read across versions", "needs a program of each version")
@@ -504,15 +525,43 @@ def check_sqlite_exchange(programs, checks, work):
             for reader in able:
                 values, problem, output = run_lua_case(reader, "sqlite", work, 0, [f"read={path}"])
                 reference = reference or values
-                wrong = differences(reference, values)
-                checks.record(f"{label}, read by {reader['name']}", not problem and not wrong,
-                              problem or f"{len(values)} values")
-                checks.tail("\n".join(wrong) or (output if problem else ""))
+                wrong, as_listed = across_versions(reference, values, listed if reader["release"] else set())
+                checks.record(f"{label}, read by {reader['name']}", not problem and not wrong, problem or
+                              f"{len(values)} values" + (f", {len(as_listed)} as listed" if as_listed else ""))
+                checks.tail("\n".join(wrong + as_listed) or (output if problem else ""))
             # A third reader that shares no code with the engine's copies.
             with contextlib.closing(sqlite3.connect(path)) as db:
                 found = db.execute("PRAGMA integrity_check").fetchone()[0], \
                     db.execute("SELECT count(*) FROM kinds").fetchone()[0]
             checks.record(f"{label}, read by Python's SQLite {sqlite3.sqlite_version}", found == ("ok", 504), str(found))
+
+
+# ---------------------------------------------------------------- the build's Lua to C++ script
+
+# What the solutions compile their own Lua files with: a good file, and one it must refuse.
+LUA_TO_CPP = {"good": ("return 1 + 1\n", True), "broken": ("return (1 +\n", False)}
+
+
+def lua_to_cpp_result(compiles, code, made):
+    """(whether LuaToCppFile.bat did what it must, in words): a good file gives exit 0 and its .cpp, a broken one
+    another exit and no .cpp."""
+    ok = (code == 0 and made) if compiles else (code not in (0, None) and not made)
+    return ok, f"{ended(code)}, {'a' if made else 'no'} .cpp written"
+
+
+def check_lua_to_cpp(engine, checks, work):
+    tools = os.path.join(engine, "platform", "windows")
+    for name, (text, compiles) in LUA_TO_CPP.items():
+        folder = os.path.join(work, f"lua-to-cpp-{name}")
+        source, target = os.path.join(folder, f"{name}.lua"), os.path.join(folder, "cpp")
+        write_text(source, text)
+        script = os.path.join(tools, "Build.Tools", "LuaToCppFile.bat")
+        code, output = run(["cmd", "/d", "/c", script, os.path.join(tools, "Bin", "Lua"), os.path.join(folder, "obj"),
+                            source, target], CASE_SECONDS)
+        ok, detail = lua_to_cpp_result(compiles, code, os.path.isfile(os.path.join(target, f"{name}_luaload.cpp")))
+        if not checks.record(f"LuaToCppFile.bat {'compiles a Lua file' if compiles else 'refuses a broken Lua file'}",
+                             ok, detail):
+            checks.tail(output)
 
 
 # ---------------------------------------------------------------- digests and markdown
@@ -541,7 +590,7 @@ def check_crypto(program, checks):
     if problem:
         checks.record("digests run", False, problem)
         checks.tail(output)
-    for algorithm in ("md4", "md5", "sha1", "sha224", "sha256", "sha384", "sha512"):
+    for algorithm in DIGESTS:
         for kind, prefix in (("digest", f"{algorithm}."), ("hmac", f"hmac.{algorithm}.")):
             expected = {name: answer for _, name, answer in cases if name.startswith(prefix)}
             wrong = differences(expected, {name: values.get(name) for name in expected})
@@ -714,9 +763,10 @@ def libraries(args):
                 ("digests", lambda: check_crypto(os.path.join(args.host, "check-crypto.exe"), checks)),
                 ("markdown", lambda: check_markdown(os.path.join(args.host, "check-markdown.exe"), checks, work)),
                 ("Lua cases", lambda: check_lua_cases(programs, goldens, checks, work)),
-                ("SQLite exchange", lambda: check_sqlite_exchange(programs, checks, work)),
+                ("SQLite exchange", lambda: check_sqlite_exchange(programs, goldens, checks, work)),
                 ("exports", lambda: check_exports(
-                    os.path.join(args.engine, "platform", "windows", "Bin", "Corona", NATIVE_DLL), goldens, checks))):
+                    os.path.join(args.engine, "platform", "windows", "Bin", "Corona", NATIVE_DLL), goldens, checks)),
+                ("LuaToCppFile.bat", lambda: check_lua_to_cpp(os.path.abspath(args.engine), checks, work))):
             guarded(name, check, checks)
     return checks.finish(args.record)
 
@@ -1282,12 +1332,47 @@ def video_warning(texts):
     return texts[0] == "#32770" and IGNORE in texts and any("minimum supported video hardware" in text for text in texts)
 
 
-# The try's project: it covers the screen with one colour, lets three frames pass, reads a pixel back and exits 7.
-# display.colorSample draws the scene again, into a texture of its own, and calls its listener before it returns. So the
-# right colour shows that the engine draws with this OpenGL and reads it back, not that the window showed it.
+# The try's project: it asks the Simulator's own copies of the libraries, covers the screen with one colour, lets three
+# frames pass, reads a pixel back and exits 7. display.colorSample draws the scene again, into a texture of its own, and
+# calls its listener before it returns. So the right colour shows that the engine draws with this OpenGL and reads it
+# back, not that the window showed it.
+# A preference read back at once comes from memory: the engine reads its database again only when the file's time
+# changed, so the project changes it before it reads.
 SIMULATOR_PROJECT = """
 print("simulator-try: " .. system.getInfo("platform") .. " " .. system.getInfo("build"))
 print("simulator-try: renderer " .. tostring(system.getInfo("GL_RENDERER")))
+local function ask(name, question)
+	local ok, answer = pcall(question)
+	print("simulator-try: " .. name .. " " .. (ok and tostring(answer) or "error: " .. tostring(answer)))
+end
+ask("digests", function()
+	local crypto, answers = require("crypto"), {}
+	for _, name in ipairs({ "md4", "md5", "sha1", "sha224", "sha256", "sha384", "sha512" }) do
+		answers[#answers + 1] = name .. "=" .. crypto.digest(crypto[name], "The quick brown fox jumps over the lazy dog")
+	end
+	return table.concat(answers, ",")
+end)
+ask("sqlite3", function()
+	local sqlite3 = require("sqlite3")
+	local path = system.pathForFile("simulator-try.db", system.DocumentsDirectory)
+	os.remove(path)
+	local db = assert(sqlite3.open(path))
+	assert(db:exec("CREATE TABLE t (value REAL); INSERT INTO t VALUES (1.23*2.34)") == sqlite3.OK, db:errmsg())
+	db:close()
+	db = assert(sqlite3.open(path))
+	local text
+	for value in db:urows("SELECT CAST(value AS TEXT) FROM t") do
+		text = value
+	end
+	db:close()
+	return tostring(text) .. " " .. sqlite3.version()
+end)
+ask("preference", function()
+	assert(system.setPreferences("app", { simulatorTry = 1.23 * 2.34 }))
+	local sandbox = assert(system.pathForFile("x", system.DocumentsDirectory):match("^(.*[/\\\\])Documents[/\\\\]x$"))
+	assert(require("lfs").touch(sandbox .. ".system\\\\CoronaPreferences.sqlite", 1000000000, 1000000000))
+	return system.getPreference("app", "simulatorTry", "string")
+end)
 local x, y = display.contentCenterX, display.contentCenterY
 display.newRect(x, y, 2 * display.actualContentWidth, 2 * display.actualContentHeight):setFillColor(0.2, 0.6, 0.4)
 local frames = 0
@@ -1304,6 +1389,10 @@ Runtime:addEventListener("enterFrame", function()
 end)
 """
 SIMULATOR_PIXEL = (0.2, 0.6, 0.4)
+DIGEST_TEXT = "The quick brown fox jumps over the lazy dog"
+# SQLite's text for 1.23*2.34: the engine keeps 15 digits, where 17 would give 2.8781999999999997.
+DECIMAL_TEXT = "%.15g" % (1.23 * 2.34)
+SANDBOX = re.compile(r"^\s*Project sandbox folder: .*\\project-([0-9A-Fa-f]{32})\\Documents\s*$", re.M)
 
 
 def simulator_result(code, output):
@@ -1323,6 +1412,47 @@ def simulator_result(code, output):
         f"it ran frames with {renderer}, but no colour was read back" if not pixel else
         f"it drew the project's colour with {renderer}" if right else
         f"it ran frames with {renderer}, but the colour read back is {' '.join(pixel.groups())}")
+
+
+def simulator_wanted(project):
+    """What the Simulator's own copies of the libraries must answer: the sandbox folder is named by the MD5 of the
+    project's path in lower case, and the digests are those of the digest cases of the same text."""
+    data = DIGEST_TEXT.encode("utf-8").hex()
+    digests = {case.split("|")[2]: answer for case, _, answer in read_crypto_cases()
+               if case.split("|")[1] == "digest" and case.split("|")[4] == data}
+    return {"sandbox": hashlib.md5(project.lower().encode("utf-8")).hexdigest().upper(),
+            "digests": ",".join(f"{name}={digests.get(name)}" for name in DIGESTS),
+            "sqlite3": DECIMAL_TEXT, "preference": DECIMAL_TEXT}
+
+
+def simulator_libraries(output, project):
+    """(right, wrong or not asked, in words). The first word of each answer is compared; the rest is said with it."""
+    got = dict(re.findall(r"^simulator-try: (digests|sqlite3|preference) (.*?)\s*$", output, re.M))
+    sandbox = SANDBOX.search(output)
+    if sandbox:
+        got["sandbox"] = sandbox.group(1).upper()
+    if not got:
+        return "not asked", "the Simulator printed no sandbox folder and the project no answer"
+    wanted = simulator_wanted(project)
+    wrong = [f"{name}: expected {value!r}, got {got.get(name)!r}" for name, value in wanted.items()
+             if (got.get(name) or "").split(" ")[0] != value]
+    if wrong:
+        return "wrong", "; ".join(wrong)
+    return "right", "; ".join(f"{name} {got[name]}" for name in wanted if name != "digests") + ", seven digests"
+
+
+def simulator_libraries_line(output, project):
+    """A try too, said after worked=: a wrong answer warns, and does not change whether the Simulator ran a project."""
+    try:
+        word, detail = simulator_libraries(output, project)
+    except Exception as error:  # noqa: BLE001 - the answers could not be judged: that stops the work as a wrong one
+        word, detail = "wrong", f"cannot be judged: {type(error).__name__}: {error}"
+    print(f"windows-check: the Simulator's libraries: {word}: {detail}")
+    if word == "wrong":
+        print(f"::warning title=The Simulator's libraries::{detail}")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(f"The Simulator's libraries: {word} ({detail})\n")
 
 
 def simulator(args):
@@ -1386,6 +1516,7 @@ def simulator(args):
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(f"Simulator on software OpenGL: {'ran a project' if worked else '**did not run**, so nothing that needs it was tested'} ({reason})\n")
+    simulator_libraries_line(output, project)
     return 0 if worked else 3
 
 
@@ -1471,6 +1602,12 @@ def selftest(args):
     selftest_pins(wrong)
     selftest_pack(wrong)
     selftest_simulator(wrong)
+    selftest_exchange(wrong)
+    for compiles, code, made, wanted in ((True, 0, True, True), (True, 1, False, False), (True, 0, False, False),
+                                         (False, 1, False, True), (False, 0, True, False), (False, 1, True, False),
+                                         (False, 0, False, False), (False, None, False, False)):
+        expect(f"LuaToCppFile.bat, {'good' if compiles else 'broken'} file: {ended(code)}, .cpp {made}",
+               lua_to_cpp_result(compiles, code, made)[0], wanted, wrong)
     expect("every case file is there", [case for case, (path, _) in CASES.items() if not os.path.isfile(path)], [],
            wrong)
     cases = read_crypto_cases()
@@ -1678,6 +1815,98 @@ def selftest_simulator(wrong):
                                 ("no such button", ["#32770", "Warning", "OK", warning], False),
                                 ("the main window", ["Afx:1", "Simulator", warning, IGNORE], False)):
         expect(f"Simulator: {what} is answered: {wanted}", video_warning(texts), wanted, wrong)
+
+    # The sandbox folder of a run on GitHub, and the project's path in that run.
+    project = r"C:\Users\runneradmin\AppData\Local\Temp\wchobygo_e\project"
+    wanted = simulator_wanted(project)
+    expect("Simulator's libraries: the sandbox folder of a run", wanted["sandbox"], "86198F456C7010AB593E8A2D56FA9AE6",
+           wrong)
+    expect("Simulator's libraries: seven digests of the text, from the digest cases",
+           (wanted["digests"].count("="), "None" in wanted["digests"], f'"{DIGEST_TEXT}"' in SIMULATOR_PROJECT),
+           (7, False, True), wrong)
+    sandbox = ("Project sandbox folder: C:\\Users\\runneradmin\\AppData\\Local\\Corona Labs\\Corona Simulator\\"
+               f"Sandbox\\project-{wanted['sandbox']}\\Documents\r\n")
+    answers = (f"simulator-try: digests {wanted['digests']}\r\nsimulator-try: sqlite3 2.8782 3.19.3\r\n"
+               "simulator-try: preference 2.8782\r\n")
+    for what, output, word in (
+            ("right", sandbox + answers, ("right", "sandbox 86198F456C7010AB593E8A2D56FA9AE6; sqlite3 2.8782 3.19.3; "
+                                         "preference 2.8782, seven digests")),
+            ("wrong", sandbox + answers.replace("sqlite3 2.8782", "sqlite3 2.8781999999999997"),
+             ("wrong", "sqlite3: expected '2.8782', got '2.8781999999999997 3.19.3'")),
+            ("another sandbox folder", sandbox.replace("project-8", "project-9") + answers,
+             ("wrong", "sandbox: expected '86198F456C7010AB593E8A2D56FA9AE6', got '96198F456C7010AB593E8A2D56FA9AE6'")),
+            ("an error", sandbox + answers.replace("preference 2.8782", "preference error: main.lua:9: x"),
+             ("wrong", "preference: expected '2.8782', got 'error: main.lua:9: x'")),
+            ("one missing", sandbox + answers.replace("simulator-try: digests", "digests"),
+             ("wrong", f"digests: expected {wanted['digests']!r}, got None")),
+            ("missing", "simulator-try: frame\n",
+             ("not asked", "the Simulator printed no sandbox folder and the project no answer"))):
+        expect(f"Simulator's libraries: {what}", simulator_libraries(output, project), word, wrong)
+    summary = os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    try:
+        for what, output, warned in (("right", sandbox + answers, False), ("wrong", sandbox, True),
+                                     ("not judged", None, True)):
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                simulator_libraries_line(output, project)
+            expect(f"Simulator's libraries, {what}: a warning", printed.getvalue().count("::warning"), int(warned),
+                   wrong)
+    finally:
+        if summary is not None:
+            os.environ["GITHUB_STEP_SUMMARY"] = summary
+
+
+def selftest_exchange(wrong):
+    """Databases read across versions, with stand-ins for the programs: which readers fail."""
+    kept = run_lua_case
+    built = {"content.real": "2.8782", "content.text": "x", "read.close": "true"}
+    real, text = dict(built, **{"content.real": "2.8781999999999997"}), dict(built, **{"content.text": "y"})
+
+    def stand_in(answers):
+        def run_case(program, case, work, port, arguments=()):
+            kind, _, path = arguments[0].partition("=")
+            if kind == "read":
+                return answers.get(program["name"], built), "", ""
+            with contextlib.closing(sqlite3.connect(path)) as db:
+                db.execute("CREATE TABLE kinds (n)")
+                db.executemany("INSERT INTO kinds VALUES (?)", [(n,) for n in range(504)])
+                db.commit()
+            return {"write.close": "true"}, "", ""
+        return run_case
+
+    def failed(answers, listed=None):
+        """(readings that passed, the readers of those that failed)."""
+        with tempfile.TemporaryDirectory() as folder:
+            if listed is not None:
+                with open(os.path.join(folder, "sqlite.changed-since-release.txt"), "w", newline="") as f:
+                    f.write(listed)
+            checks = Checks(quiet=True)
+            programs = [program(name, [], "built-in", {"lsqlite3"}, [], is_release=name == "release")
+                        for name in ("build", "other build", "release")]
+            globals()["run_lua_case"] = stand_in(answers)
+            try:
+                check_sqlite_exchange(programs, Goldens(folder, folder, checks), checks, folder)
+            finally:
+                globals()["run_lua_case"] = kept
+            return len(checks.names["ok"]), sorted({name.rpartition("read by ")[2] for name in checks.names["FAIL"]})
+
+    listed = "content.real\nversion\n"
+    # 3 writers, 2 logs: 6 databases, each read by 3 programs and by Python.
+    for what, answers, listing, wanted in (
+            ("all read the same, no list", {}, None, (24, [])),
+            ("the release differs as listed", {"release": real}, listed, (24, [])),
+            ("the release differs, no list", {"release": real}, None, (18, ["release"])),
+            ("the release differs outside the list", {"release": text}, listed, (18, ["release"])),
+            ("the release differs in and outside the list", {"release": dict(real, **{"content.text": "y"})}, listed,
+             (18, ["release"])),
+            ("a program of the build differs as listed", {"other build": real}, listed, (18, ["other build"])),
+            ("a list that names only a prefix", {"release": real}, "content\n", (18, ["release"])),
+            ("a list with Windows line ends", {"release": real}, "content.real\r\n", (24, []))):
+        expect(f"databases across versions: {what}", failed(answers, listing), wanted, wrong)
+    expect("databases across versions: what the list allows is said",
+           across_versions(built, real, {"content.real", "version"}),
+           ([], ["changed since the release, as listed: content.real: expected '2.8782', got '2.8781999999999997'"]),
+           wrong)
 
 
 def selftest_pack(wrong):
