@@ -4,7 +4,6 @@ blocks.message
 copyright
 link
 link.hard.folder
-link.nlink
 link.size
 link.symbolic
 link.symbolic.attributes

@@ -43,7 +43,7 @@ static NTSTATUS GetProviderFor(MCrypto::Algorithm algorithm, bool isHmac, BCRYPT
 	static PVOID volatile sProviders[MCrypto::kNumAlgorithms][2];
 
 	PVOID volatile *cachedPointer = &sProviders[algorithm][isHmac ? 1 : 0];
-	provider = ::InterlockedCompareExchangePointer(cachedPointer, nullptr, nullptr);
+	provider = InterlockedCompareExchangePointer(cachedPointer, nullptr, nullptr);
 	if (provider)
 	{
 		return 0;
@@ -57,7 +57,7 @@ static NTSTATUS GetProviderFor(MCrypto::Algorithm algorithm, bool isHmac, BCRYPT
 		return status;
 	}
 
-	provider = ::InterlockedCompareExchangePointer(cachedPointer, newProvider, nullptr);
+	provider = InterlockedCompareExchangePointer(cachedPointer, newProvider, nullptr);
 	if (provider)
 	{
 		// Another thread was faster. Use its provider.
