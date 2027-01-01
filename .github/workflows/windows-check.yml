@@ -73,7 +73,7 @@ jobs:
   build:
     name: Windows build
     runs-on: windows-2022
-    # The limits of the steps add up to 132 minutes, so a step at its limit still leaves time to upload the logs.
+    # The limits of the steps add up to 137 minutes, so a step at its limit still leaves time to upload the logs.
     timeout-minutes: 140
     steps:
       # The release builds the repository's own bytes, so no line ends are converted here either.
@@ -142,11 +142,60 @@ jobs:
           if (-not $env:JAVA_HOME_21_X64) { Write-Host '::error title=Java::JAVA_HOME_21_X64 is not set on this machine'; exit 1 }
           python .github/scripts/windows-jre.py lay "$env:JAVA_HOME_21_X64" "$env:RUNNER_TEMP\jre" --other-temurin-21
 
+      # Taken once, so a later push, a repeated run or a branch built on this one downloads nothing.
+      - name: Take Adoptium's Java zip once and compare it with the image's
+        id: adoptium
+        if: ${{ !cancelled() && github.run_attempt == 1 && github.event.action == 'opened' && github.head_ref == 'task/windows-toolset-java' }}
+        timeout-minutes: 4
+        run: |
+          $zip = "$env:RUNNER_TEMP\temurin-jdk.zip"
+          curl.exe --fail --location --silent --show-error --output $zip https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip
+          if ($LASTEXITCODE -ne 0) { throw "curl ended with $LASTEXITCODE" }
+          $size = (Get-Item -LiteralPath $zip).Length
+          if ($size -ne 205447663) { throw "The zip has $size bytes, not 205447663" }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2') { throw 'The zip is not the expected file' }
+          $jre = "$env:RUNNER_TEMP\jre-adoptium"
+          python .github/scripts/windows-jre.py lay $zip $jre
+          if ($LASTEXITCODE -ne 0) { throw "windows-jre.py ended with $LASTEXITCODE" }
+          Remove-Item -LiteralPath $zip
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT "jre=$jre"
+          $image = "$env:RUNNER_TEMP\jre"
+          if ('${{ steps.jre.outcome }}' -ne 'success') { throw "The image's copy was not laid out, so there is nothing to compare with" }
+          function Sums($root) {
+            $sums = @{}
+            Get-ChildItem -LiteralPath $root -Recurse -File -Force | ForEach-Object { $sums[$_.FullName.Substring($root.Length + 1)] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+            $sums
+          }
+          $ours = Sums $jre; $theirs = Sums $image
+          $differ = @(@($ours.Keys) + @($theirs.Keys) | Sort-Object -Unique | Where-Object { $ours[$_] -ne $theirs[$_] })
+          Write-Host "Adoptium's zip laid out: $($ours.Count) files; the image's copy: $($theirs.Count) files; $($differ.Count) differ"
+          if (-not $ours.Count -or -not $theirs.Count) { throw 'A folder to compare has no file' }
+          if ($differ.Count) { $differ | ForEach-Object { Write-Host "::error title=Java differs::$_" }; exit 1 }
+          exit 0
+
+      # The Java tests of this run use Adoptium's copy when the step above laid it out, and the image's otherwise.
+      - name: Choose the Java for the tests
+        id: java
+        if: ${{ !cancelled() }}
+        timeout-minutes: 1
+        env:
+          ADOPTIUM_JRE: ${{ steps.adoptium.outputs.jre }}
+        run: |
+          if ($env:ADOPTIUM_JRE) { $jre = $env:ADOPTIUM_JRE; Write-Host "The Java tests use Adoptium's zip, laid out in $jre" }
+          elseif ('${{ steps.jre.outcome }}' -eq 'success') {
+            $jre = "$env:RUNNER_TEMP\jre"
+            Write-Host "::notice title=Java::Adoptium's zip was not taken in this run (that step: ${{ steps.adoptium.outcome }}), so the Java tests use the image's copy"
+          }
+          else { Write-Host '::error title=Java::No jre folder was laid out'; exit 1 }
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT "jre=$jre"
+
       # keytool and jarsigner called as the engine calls them, with a wrong password planted; no build is needed.
       - name: Test the keystore tools on that Java
-        if: ${{ !cancelled() && steps.jre.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.java.outcome == 'success' }}
         timeout-minutes: 5
-        run: python .github/windows-check/windows-check.py java --jre "$env:RUNNER_TEMP\jre" --engine .
+        env:
+          JRE: ${{ steps.java.outputs.jre }}
+        run: python .github/windows-check/windows-check.py java --jre "$env:JRE" --engine .
 
       # Each solution builds even after another one failed, so that one run shows every error.
       - name: Build Corona.Shell.sln
@@ -213,13 +262,15 @@ jobs:
           $release = @(if ('${{ steps.release.outcome }}' -eq 'success') { '--release', "$env:RUNNER_TEMP\release" })
           python .github/windows-check/windows-check.py libraries --engine . --host "$env:RUNNER_TEMP\host" --out "$env:RUNNER_TEMP\run-logs\libraries" --fips @release
 
-      # The release gives the parts this job does not build, the jre is the one laid out above, and the Android template
+      # The release gives the parts this job does not build, the jre is the one chosen above, and the Android template
       # gets the list of pinned downloads.
       - name: Put an SDK folder together
         id: sdk
-        if: ${{ !cancelled() && steps.release.outcome == 'success' && steps.jre.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && steps.java.outcome == 'success' }}
         timeout-minutes: 5
-        run: python .github/windows-check/windows-check.py assemble --engine . --release "$env:RUNNER_TEMP\release" --jre "$env:RUNNER_TEMP\jre" --sdk "$env:RUNNER_TEMP\sdk"
+        env:
+          JRE: ${{ steps.java.outputs.jre }}
+        run: python .github/windows-check/windows-check.py assemble --engine . --release "$env:RUNNER_TEMP\release" --jre "$env:JRE" --sdk "$env:RUNNER_TEMP\sdk"
 
       - name: Package a Windows app and a web app
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
