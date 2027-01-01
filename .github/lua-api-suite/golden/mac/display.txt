@@ -2,3 +2,7 @@ display.contentCenterX=160
 display.contentCenterY=240
 display.contentHeight=480
 display.contentWidth=320
+stencilClearValue(-1)%256=255
+stencilClearValue(-200)%256=56
+stencilComponentClearValue(-1)%256=255
+stencilComponentClearValue(-200)%256=56

@@ -114,10 +114,10 @@ class DisplayDefaults
         void SetAddedDepthClearValue( float newValue ) { fAddedDepthClear = newValue; }
     
         U32 GetSceneStencilClearValue() const { return fSceneStencilClear; }
-        void SetSceneStencilClearValue( float newValue ) { fSceneStencilClear = newValue; }
+        void SetSceneStencilClearValue( U32 newValue ) { fSceneStencilClear = newValue; }
     
         U32 GetAddedStencilClearValue() const { return fAddedStencilClear; }
-        void SetAddedStencilClearValue( float newValue ) { fAddedStencilClear = newValue; }
+        void SetAddedStencilClearValue( U32 newValue ) { fAddedStencilClear = newValue; }
 
         TimeTransform GetTimeTransform( bool gpuSupportsHighPrecisionShaders ) const;
         void SetTimeTransform( const TimeTransform& transform );
