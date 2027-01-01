@@ -32,7 +32,6 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Build.Tools", "Build.Tools", "{081CBFA2-4270-4FDF-9BAD-3385DA441BE8}"
 	ProjectSection(SolutionItems) = preProject
 		Build.Tools\CoronaLabsInc.Sign.bat = Build.Tools\CoronaLabsInc.Sign.bat
-		Build.Tools\CreateSDKReferenceDirectory.vbs = Build.Tools\CreateSDKReferenceDirectory.vbs
 		Build.Tools\LuaToCppFile.bat = Build.Tools\LuaToCppFile.bat
 		Build.Tools\LuaToCppSchema.xml = Build.Tools\LuaToCppSchema.xml
 		Build.Tools\LuaToCppTask.targets = Build.Tools\LuaToCppTask.targets

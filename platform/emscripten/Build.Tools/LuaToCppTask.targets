@@ -40,7 +40,7 @@
           BeforeTargets="ClCompile"
           Inputs="%(LuaToCpp.Identity)"
           Outputs="$(ProjectDir)GeneratedFiles\%(LuaToCpp.Filename)_luaload.cpp">
-		<Exec Condition="'%(LuaToCpp.ExcludedFromBuild)'!='true'" Command="$(SolutionDir)Build.Tools\LuaToCppFile.bat &quot;$(SolutionDir)..\..\bin\win&quot; &quot;$(ProjectDir)$(IntDir)&quot; &quot;%(LuaToCpp.FullPath)&quot; &quot;$(ProjectDir)GeneratedFiles&quot; /functionName &quot;%(LuaToCpp.BaseFunctionName)&quot; /moduleName &quot;%(LuaToCpp.ModuleName)&quot; $(CoronaCompileWithDebugSymbols) $(CoronaCompileToCso)"/>
+		<Exec Condition="'%(LuaToCpp.ExcludedFromBuild)'!='true'" Command="$(SolutionDir)Build.Tools\LuaToCppFile.bat &quot;$(SolutionDir)..\..\bin\win&quot; &quot;$(ProjectDir)$(IntDir)&quot; &quot;%(LuaToCpp.FullPath)&quot; &quot;$(ProjectDir)GeneratedFiles&quot; /functionName &quot;%(LuaToCpp.BaseFunctionName)&quot; /moduleName &quot;%(LuaToCpp.ModuleName)&quot; $(CoronaCompileWithDebugSymbols)"/>
 		<MakeDir Condition="'%(LuaToCpp.ExcludedFromBuild)'!='true'" Directories="$(IntDir)GeneratedFiles"/>
 	</Target>
 </Project>
