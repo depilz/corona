@@ -1,0 +1,4 @@
+content.real
+error.notADatabase.text
+error.prepare.text
+version

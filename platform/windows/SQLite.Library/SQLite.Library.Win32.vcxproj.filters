@@ -1,10 +1,10 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <ClInclude Include="..\..\..\external\sqlite3\sqlite3.h" />
-    <ClInclude Include="..\..\..\external\sqlite3\sqlite3ext.h" />
+    <ClInclude Include="..\..\..\external\sqlite-3.55.0\sqlite3.h" />
+    <ClInclude Include="..\..\..\external\sqlite-3.55.0\sqlite3ext.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\..\external\sqlite3\sqlite3.c" />
+    <ClCompile Include="..\..\..\external\sqlite-3.55.0\sqlite3.c" />
   </ItemGroup>
 </Project>
