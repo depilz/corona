@@ -114,24 +114,24 @@ JavaToNativeBridge::Init(
 		Rtt::RenderingStream& stream = display.GetStream();
 		// TEMPORARY_HACK (end)
 
+		// The window can turn and change its size in the same step, such as when it enters or leaves split screen.
+		if (!isCoronaKit &&
+			Rtt::DeviceOrientation::IsSideways(lastOrientation) !=
+		    Rtt::DeviceOrientation::IsSideways(fView->GetOrientation()))
+		{
+			stream.SwapContentSize();
+			stream.SwapContentAlign();
+		}
+
 		if ( display.HasDeviceSizeChanged() )
 		{
-			// A new screen size (fold, multi-window), not a rotation: set the stream up for it, like iOS and the Simulator.
-			// The DPI can change with the screen, and scale = "adaptive" reads it. DeviceSizeChanged() applies the
-			// orientation itself, so don't swap the content size and align here too.
+			// A new screen size (fold, multi-window), not just a rotation: recompute the content size and scale.
+			// The DPI can change with the screen, and scale = "adaptive" reads it.
 			fPlatform->UpdateScreenSurfaceDpi();
-			display.DeviceSizeChanged();
+			display.WindowSizeChanged();
 		}
 		else
 		{
-			if (!isCoronaKit &&
-				Rtt::DeviceOrientation::IsSideways(lastOrientation) !=
-			    Rtt::DeviceOrientation::IsSideways(fView->GetOrientation()))
-			{
-				stream.SwapContentSize();
-				stream.SwapContentAlign();
-			}
-
 			stream.UpdateContentScale(width, height);
 		}
 
