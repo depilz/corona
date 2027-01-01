@@ -73,8 +73,8 @@ jobs:
   build:
     name: Windows build
     runs-on: windows-2022
-    # The limits of the steps add up to 137 minutes, so a step at its limit still leaves time to upload the logs.
-    timeout-minutes: 140
+    # The limits of the steps add up to 142 minutes, so a step at its limit still leaves time to upload the logs.
+    timeout-minutes: 145
     steps:
       # The release builds the repository's own bytes, so no line ends are converted here either.
       - name: Set up git
@@ -103,11 +103,11 @@ jobs:
           git update-index --skip-worktree "$script"
           printf '@echo Not signed: %%1\r\n@exit /b 0\r\n' > "$script"
 
-      # The image holds these; installing is a new question, so this step only looks.
+      # The image holds these: nothing is installed, and what is missing is named.
       - name: Look for the compiler, MFC, the SDK and the runtime files
         id: tools
         shell: powershell
-        timeout-minutes: 2
+        timeout-minutes: 3
         run: |
           $ErrorActionPreference = 'Stop'
           if (-not $env:VC_TOOLS_VERSION -or -not $env:WINDOWS_SDK_VERSION) { Write-Host '::error title=Versions::VC_TOOLS_VERSION and WINDOWS_SDK_VERSION must be set'; exit 1 }
@@ -128,6 +128,12 @@ jobs:
           $absent = @($files | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
           Write-Host "Looked for $($files.Count) files; $($absent.Count) missing"
           $missing += $absent
+          # Printed only: what the projects' copy lines get, here and after vcvars32.bat, which the release build calls.
+          $project = "$PWD\platform\windows\Corona.Native.Library.Win32\Corona.Native.Library.Win32.vcxproj"
+          $ask = "`"$vs\MSBuild\Current\Bin\MSBuild.exe`" `"$project`" -nologo -p:Configuration=Release -p:Platform=Win32 -getProperty:VCInstallDir -getProperty:VCToolsRedistVersion"
+          $batch = "$env:RUNNER_TEMP\runtime-folder.cmd"
+          Set-Content -LiteralPath $batch -Encoding ascii -Value '@echo off', 'echo MSBuild in this job:', $ask, "call `"$vs\VC\Auxiliary\Build\vcvars32.bat`" >nul", 'echo MSBuild after vcvars32.bat:', $ask
+          cmd /d /c $batch
           if ($missing.Count) { $missing | ForEach-Object { Write-Host "::error title=Missing on this machine::$_" }; exit 1 }
           exit 0
 
@@ -140,25 +146,25 @@ jobs:
           if (-not $env:JAVA_HOME_21_X64) { Write-Host '::error title=Java::JAVA_HOME_21_X64 is not set on this machine'; exit 1 }
           python .github/scripts/windows-jre.py lay "$env:JAVA_HOME_21_X64" "$env:RUNNER_TEMP\jre" --other-temurin-21
 
-      # Taken once, so a later push, a repeated run or a branch built on this one downloads nothing.
+      # Taken once: not by a later push, a repeated run or another branch, nor after a step that failed.
       - name: Take Adoptium's Java zip once and compare it with the image's
         id: adoptium
-        if: ${{ !cancelled() && github.run_attempt == 1 && github.event.action == 'opened' && github.head_ref == 'task/windows-toolset-java' }}
-        timeout-minutes: 5
+        if: ${{ success() && steps.jre.outcome == 'success' && github.run_attempt == 1 && github.event.action == 'opened' && github.repository == 'depilz/corona' && github.head_ref == 'task/windows-toolset-java' }}
+        timeout-minutes: 8
         run: |
           $zip = "$env:RUNNER_TEMP\temurin-jdk.zip"
           curl.exe --fail --location --silent --show-error --output $zip https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip
           if ($LASTEXITCODE -ne 0) { throw "curl ended with $LASTEXITCODE" }
           $size = (Get-Item -LiteralPath $zip).Length
           if ($size -ne 205447663) { throw "The zip has $size bytes, not 205447663" }
-          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2') { throw 'The zip is not the expected file' }
+          $sum = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+          if ($sum -ne 'bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2') { throw "The zip has SHA-256 $sum, not the expected one" }
           $jre = "$env:RUNNER_TEMP\jre-adoptium"
           python .github/scripts/windows-jre.py lay $zip $jre
           if ($LASTEXITCODE -ne 0) { throw "windows-jre.py ended with $LASTEXITCODE" }
           Remove-Item -LiteralPath $zip
           Add-Content -LiteralPath $env:GITHUB_OUTPUT "jre=$jre"
           $image = "$env:RUNNER_TEMP\jre"
-          if ('${{ steps.jre.outcome }}' -ne 'success') { throw "The image's copy was not laid out, so there is nothing to compare with" }
           function Sums($root) {
             $sums = @{}
             Get-ChildItem -LiteralPath $root -Recurse -File -Force | ForEach-Object { $sums[$_.FullName.Substring($root.Length + 1)] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
@@ -168,7 +174,7 @@ jobs:
           $differ = @(@($ours.Keys) + @($theirs.Keys) | Sort-Object -Unique | Where-Object { $ours[$_] -ne $theirs[$_] })
           Write-Host "Adoptium's zip laid out: $($ours.Count) files; the image's copy: $($theirs.Count) files; $($differ.Count) differ"
           if (-not $ours.Count -or -not $theirs.Count) { throw 'A folder to compare has no file' }
-          if ($differ.Count) { $differ | ForEach-Object { Write-Host "::error title=Java differs::$_" }; exit 1 }
+          if ($differ.Count) { $differ | ForEach-Object { Write-Host "::error title=Java differs::$_ zip=$($ours[$_]) image=$($theirs[$_])" }; exit 1 }
           exit 0
 
       # The Java tests of this run use Adoptium's copy when the step above laid it out, and the image's otherwise.
@@ -270,19 +276,19 @@ jobs:
         run: python .github/windows-check/windows-check.py assemble --engine . --release "$env:RUNNER_TEMP\release" --jre "$env:JRE" --sdk "$env:RUNNER_TEMP\sdk"
 
       - name: Package a Windows app and a web app
-        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outputs.ready == 'yes' }}
         timeout-minutes: 7
         run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built win32 html5
 
       - name: Package an Android app
-        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outputs.ready == 'yes' }}
         timeout-minutes: 20
         run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built --android-sdk "$env:ANDROID_HOME" android
 
       # A try, not a check: the machine has no graphics card. It cannot fail the job; the next step says whether it ran.
       - name: Try to start the Simulator
         id: simulator
-        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outputs.ready == 'yes' }}
         continue-on-error: true
         timeout-minutes: 6
         run: |

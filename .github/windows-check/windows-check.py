@@ -83,6 +83,8 @@ import time
 import zipfile
 from xml.etree import ElementTree
 
+# A script imported from .github/scripts would leave a __pycache__ there, which git sees.
+sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 GITHUB = os.path.dirname(HERE)
 SUITE = os.path.join(GITHUB, "lua-api-suite")
@@ -1035,6 +1037,10 @@ def assemble(args):
     url = pin_template(android_template(sdk), pins, GRADLE_SHA256)
     print(f"windows-check: info: assemble: android-template.zip pins {len(read_pins(pins))} files and {GRADLE_ZIP}; "
           f"its wrapper names {url}")
+    # The folder is complete here: a runtime file that fails below must not keep the packs from being tried.
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write("ready=yes\n")
     guarded("runtime files", lambda: check_sdk_runtime(release, sdk, checks), checks)
     return checks.finish()
 
@@ -1096,7 +1102,7 @@ def runtime_rows(files, required, compiler, tools):
     runtime = sorted(name for name in files if RUNTIME_DLL.fullmatch(posixpath.basename(name)))
     programs = sorted(set(files) - set(runtime))
     rows = [(name.lower() in spelled, f"{name} is there", "") for name in required]
-    newest = {}
+    newest, loading = {}, 0
     for name in programs:
         try:
             linker, imports = pe_imports(files[name])
@@ -1110,6 +1116,7 @@ def runtime_rows(files, required, compiler, tools):
             found = spelled[posixpath.join(folder, dll).lower()]
             newest[found] = max(newest.get(found, (0, 0)), linker)
         if loads:
+            loading += 1
             rows.append((not absent, f"{name} finds its runtime files",
                          f"{', '.join(absent)} not in {folder or 'the root'}" if absent else ", ".join(loads)))
     for name in runtime:
@@ -1120,8 +1127,8 @@ def runtime_rows(files, required, compiler, tools):
         own = glob.glob(os.path.join(glob.escape(compiler), "*", posixpath.basename(name)))
         rows.append((bool(own) and same_file(files[name], own[0]), f"{name} is the compiler's own file",
                      own[0] if own else f"not in {compiler}"))
-    rows.append((bool(programs) and bool(runtime), "runtime files looked at",
-                 f"{len(programs)} programs, {len(runtime)} runtime files"))
+    rows.append((bool(loading and runtime), "runtime files looked at",
+                 f"{len(programs)} programs, {loading} of them load a runtime file, {len(runtime)} runtime files"))
     return rows
 
 
@@ -2522,8 +2529,11 @@ def selftest_runtime(wrong):
             return failed(app_runtime_rows(lay("app", files), zipped, lay("compiler", compiler), (14, 44)))
 
         rows = runtime_rows(program_files(lay("sdk", sdk)), [], lay("compiler", compiler), (14, 44))
-        expect("runtime: what is looked at", rows[-1], (True, "runtime files looked at", "3 programs, 6 runtime files"),
-               wrong)
+        expect("runtime: what is looked at", rows[-1],
+               (True, "runtime files looked at", "3 programs, 3 of them load a runtime file, 6 runtime files"), wrong)
+        expect("runtime: no program is seen to load one",
+               sdk_fails({name: fake_program((14, 44), []) if name.endswith((".exe", NATIVE_DLL)) else data
+                          for name, data in sdk.items()}), ["runtime files looked at"], wrong)
         expect("runtime: the SDK as it must be", sdk_fails(sdk), [], wrong)
         lower = dict(compiler, **{"Microsoft.VC143.CRT/msvcp140.dll": fake_runtime((14, 43))})
         expect("runtime: a lower minor version",

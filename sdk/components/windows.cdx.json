@@ -518,7 +518,7 @@
       "bom-ref": "msvc-runtime",
       "name": "Microsoft Visual C++ runtime",
       "version": "14.44",
-      "description": "The DLLs the installer and every built app carry, from the compiling Visual Studio. The version is that of its tools.",
+      "description": "DLLs from the compiling Visual Studio: the installer carries three, every built Windows app two of them. The version is that of its tools.",
       "licenses": [{ "license": { "name": "Microsoft software license terms" } }],
       "properties": [
         { "name": "corona:version-file", "value": ".github/workflows/windows-check.yml" },

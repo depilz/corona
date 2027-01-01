@@ -12,7 +12,7 @@ lay       SOURCE is Adoptium's zip or an unpacked JDK folder. The zip's top fold
 selftest  lays small planted JDKs out and checks each refusal.
 Exit status 1 when refused, 2 when the source cannot be read or DEST cannot be written.
 """
-import argparse, contextlib, io, os, re, shutil, stat, sys, tempfile, warnings, zipfile
+import argparse, contextlib, io, os, re, shutil, stat, sys, tempfile, time, warnings, zipfile
 from pathlib import Path
 
 VERSION = "21.0.13.1+2"
@@ -79,6 +79,14 @@ def write(entries, folder):
         target = folder / rel; target.parent.mkdir(parents=True, exist_ok=True)
         with reader() as src, open(target, "wb") as out: shutil.copyfileobj(src, out)
 
+def rename(partial, dest):
+    """On Windows a virus scanner may still hold a file of a folder that was just written: ten tries, a second apart."""
+    for left in range(9, -1, -1):
+        try: return os.rename(partial, dest)
+        except PermissionError:
+            if not left: raise
+            time.sleep(1)
+
 def lay(source, dest, other=False):
     source, dest = Path(source), Path(dest)
     if os.path.lexists(dest): raise Refused("%s exists; a jre is never laid over another" % dest)
@@ -87,9 +95,11 @@ def lay(source, dest, other=False):
     check_needed(entries)
     version = check_release(entries, other)
     kept = {rel: e for rel, e in entries.items() if not rel.startswith(LEFT_OUT)}
-    partial = Path(tempfile.mkdtemp(prefix=dest.name + ".partial.", dir=dest.parent))
+    # Not mkdtemp, which closes the folder to everyone but its maker.
+    partial = dest.parent / ("%s.partial.%d" % (dest.name, os.getpid()))
+    partial.mkdir(parents=True)
     try:
-        write(kept, partial); os.rename(partial, dest)
+        write(kept, partial); rename(partial, dest)
     except BaseException:
         shutil.rmtree(partial, ignore_errors=True); raise
     written = {p.relative_to(dest).as_posix(): (p.stat().st_size, None) for p in dest.rglob("*") if p.is_file()}
@@ -133,6 +143,17 @@ def selftest(a):
             with contextlib.redirect_stdout(io.StringIO()) as out: got = lay(source, t / ("jre-" + name))
             assert set(got) == want, (name, sorted(set(got) ^ want))
             assert "12 files" in out.getvalue() and "10 files" in out.getvalue() and "2 left out" in out.getvalue(), out.getvalue()
+
+        with contextlib.redirect_stdout(io.StringIO()): assert set(lay(good, t / "no" / "Bin" / "jre")) == want
+        real, tries = (os.rename, time.sleep), []
+        def held(a, b):
+            tries.append(b)
+            if len(tries) < 3: raise PermissionError("held")
+            real[0](a, b)
+        try:
+            os.rename, time.sleep = held, lambda s: None
+            with contextlib.redirect_stdout(io.StringIO()): assert set(lay(good, t / "held")) == want and len(tries) == 3
+        finally: os.rename, time.sleep = real
 
         (t / "mixed").mkdir(); (t / "mixed" / "old").write_text("x")
         assert "never laid over" in refused(good, t / "mixed")
