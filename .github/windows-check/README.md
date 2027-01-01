@@ -13,9 +13,12 @@ Windows runner with no secret, then uses what it built:
    UNTESTED. The built DLL, Simulator and CoronaBuilder must name `bcrypt.dll` and hold no "CryptoPP"; the release's
    DLL must hold it, or the search proves nothing and is UNTESTED. Last, the build's `LuaToCppFile.bat` must compile a
    good Lua file and refuse a broken one.
-3. `windows-check.py assemble` lays the build over the release into one SDK folder.
+   `lua/live-manifest.lua` loads the Android packager's `create_build_properties.lua` and compares the two text files of
+   a Live Build, the list of files and the exclude list, for a small project it makes.
+3. `windows-check.py assemble` lays the build over the release into one SDK folder. The release's files of Apache Ant
+   are left out, or they would hide a build that still needs them, and the step fails if the build brings one.
 4. `windows-check.py pack` packs `.github/smoke-build/project` for Win32, the web and Android with that SDK's
-   CoronaBuilder.
+   CoronaBuilder. "The Android pack" below says what it compares and plants.
 5. `windows-check.py simulator` tries to start the Simulator with Mesa's software OpenGL. It is a try: it cannot fail
    the job, and the step "NOT TESTED - the Simulator did not start here" shows when it did not run. When the Simulator
    warns about the video hardware, the try answers "Ignore" as a user can, and it names the OpenGL files that were
@@ -75,6 +78,23 @@ To replace answers that are meant to change, delete their file in `golden/`: the
 
 GitHub puts asterisks in its log in place of what looks like a password, so a line with such a text is printed as
 `hex` and its bytes in hexadecimal. `from-log` turns it back.
+
+## The Android pack
+
+Before Gradle, the packager unpacks `android-template.zip` with `7za.exe`, copies the libraries of `lib/gradle` into it
+and makes `input.zip`. The check sets the preference `retainBuildTmpDir`, so that the packager leaves its folder, and
+compares it with the SDK folder: every file of the template and every library must be there and in `input.zip`, byte for
+byte. Two files are only looked for in the folder, because Gradle writes the app's own over them: `AndroidManifest.xml`
+and `strings.xml`. In `input.zip`, made before Gradle, they are compared too. The log must show one command that
+unpacks, one that zips, one Gradle and no Ant.
+
+The list of the APK (name, size and SHA-256 of each file) is printed between two `windows-check: apk` lines, so that two
+runs can be compared by their logs. `from-log` leaves it alone.
+
+Each run then damages the SDK folder in three ways: one byte of the template changed, no template, no `lib/gradle`. Each
+pack must end with an error that names the path, with no APK and before Gradle. The two refusals of the next section
+follow. Last, a pack reaches the SDK through a linked folder whose name has a space, `&`, an accent and a Greek letter.
+Only the folder it leaves is judged. How Gradle copes with such a path is printed, and it is stopped after 3 minutes.
 
 ## Android downloads
 

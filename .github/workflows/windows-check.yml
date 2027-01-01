@@ -19,7 +19,6 @@ on:
       - "external/**"
       - "librtt/**"
       - "modules/**"
-      - "platform/android/AntLiveManifest/**"
       - "platform/android/*AndroidAppPackager*"
       - "platform/android/create_build_properties.lua"
       - "platform/android/project/**"
