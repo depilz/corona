@@ -7,7 +7,8 @@
 - SHA3-256 of the zip: `d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214`
 - SHA3-256 of `sqlite3.c`: `0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156`, as sqlite.org lists it for 3.55.0
 
-Windows compiles this folder; the other platforms keep `external/sqlite3` (3.19.0) for now.
+Windows compiles this folder. Android and Linux compile `external/sqlite3` (3.19.0) for now; macOS, iOS and tvOS link
+the system's own `libsqlite3`.
 
 ## What keeps today's answers
 

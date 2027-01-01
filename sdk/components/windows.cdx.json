@@ -1,0 +1,529 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "bom-ref": "windows-sdk",
+      "name": "windows-sdk",
+      "description": "The Windows installer: the Simulator, CoronaBuilder, the live server and the Windows app template."
+    },
+    "properties": [
+      { "name": "corona:build-files", "value": "platform/windows/ALmixer.Library/*.Win32.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Box2D.Library/*.Win32.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.AppTemplate.Win32/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Archiver/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Debugger/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.LiveServer/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Native.Library.Win32/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.OutputViewer/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Rtt.Library/*.Win32.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Shell/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Simulator/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Simulator.Native.Library.Win32/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/CoronaBuilder/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Glew.Library.Win32/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/LPeg.Library/*.Win32.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Lua.Compiler/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Lua.Console/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Lua.Library/*.Win32.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Lua.Socket.Library/*.Win32.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Ogg.Vorbis.Library/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/OpenAL.Library.Win32/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/Pthreads.Library.Win32/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/SQLite.Library/*.Win32.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/luafilesystem/*.vcxproj" },
+      { "name": "corona:build-files", "value": "platform/windows/ALmixer.Library/*.Win32.*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Box2D.Library/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.AppTemplate.Win32/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Native.Library.Win32/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.OutputViewer/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Rtt.Library/*.Win32.*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Shell/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Simulator/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Corona.Simulator.Native.Library.Win32/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/CoronaBuilder/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Glew.Library.Win32/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/LPeg.Library/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Lua.Library/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Lua.Socket.Library/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Ogg.Vorbis.Library/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/OpenAL.Library.Win32/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/Pthreads.Library.Win32/*.props" },
+      { "name": "corona:build-files", "value": "platform/windows/SQLite.Library/*.Externals.props" }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "lua",
+      "name": "Lua",
+      "version": "5.1.5",
+      "description": "The folder's name says 5.1.3; its sources are those of 5.1.5.",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "cpe": "cpe:2.3:a:lua:lua:5.1.5:*:*:*:*:*:*:*",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/lua-5.1.3/src/lua.h" },
+        { "name": "corona:version-text", "value": "#define LUA_RELEASE \"Lua {version}\"" },
+        { "name": "corona:folder", "value": "external/lua-5.1.3" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "lpeg",
+      "name": "LPeg",
+      "version": "0.10",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/lpeg/lpeg.c" },
+        { "name": "corona:version-text", "value": "#define VERSION \"{version}\"" },
+        { "name": "corona:folder", "value": "external/lpeg" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "luasocket",
+      "name": "LuaSocket",
+      "version": "3.1.0",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "purl": "pkg:github/lunarmodules/luasocket@v3.1.0",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/luasocket-3.1.0/src/luasocket.h" },
+        { "name": "corona:version-text", "value": "\"LuaSocket {version}\"" },
+        { "name": "corona:folder", "value": "external/luasocket-3.1.0" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "luafilesystem",
+      "name": "LuaFileSystem",
+      "version": "1.9.0",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/luafilesystem-1.9.0/src/lfs.c" },
+        { "name": "corona:version-text", "value": "#define LFS_VERSION \"{version}\"" },
+        { "name": "corona:folder", "value": "external/luafilesystem-1.9.0" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "sqlite",
+      "name": "SQLite",
+      "version": "3.55.0",
+      "licenses": [{ "license": { "id": "blessing" } }],
+      "cpe": "cpe:2.3:a:sqlite:sqlite:3.55.0:*:*:*:*:*:*:*",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/sqlite-3.55.0/sqlite3.h" },
+        { "name": "corona:version-text", "value": "#define SQLITE_VERSION \"{version}\"" },
+        { "name": "corona:folder", "value": "external/sqlite-3.55.0" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "lsqlite3",
+      "name": "LuaSQLite 3",
+      "version": "0.9.4",
+      "description": "Compiled with the sqlite3.h 3.15.1 beside it, linked with the SQLite above.",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/lsqlite3-7/HISTORY" },
+        { "name": "corona:version-text", "value": "Version \"{version}\"" },
+        { "name": "corona:folder", "value": "external/lsqlite3-7" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "remdebug",
+      "name": "RemDebug",
+      "version": "1.0",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/remdebug-1.0/src/remdebug/engine.lua" },
+        { "name": "corona:version-text", "value": "_VERSION = \"{version}\"" },
+        { "name": "corona:folder", "value": "external/remdebug-1.0" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "dkjson",
+      "name": "dkjson",
+      "version": "2.5",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "platform/resources/dkjson.lua" },
+        { "name": "corona:version-text", "value": "version = \"dkjson {version}\"" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "luahashmap",
+      "name": "LuaHashMap",
+      "version": "0.2.0",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/LuaHashMap/ReadMe.txt" },
+        { "name": "corona:version-text", "value": "Version: {version}" },
+        { "name": "corona:folder", "value": "external/LuaHashMap" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "box2d",
+      "name": "Box2D",
+      "version": "2.3.0",
+      "description": "A modified copy, with particles.",
+      "licenses": [{ "license": { "id": "Zlib" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/Box2D/CMakeLists.txt" },
+        { "name": "corona:version-text", "value": "BOX2D_VERSION {version}" },
+        { "name": "corona:folder", "value": "external/Box2D" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "b2separator-cpp",
+      "name": "b2Separator-cpp",
+      "version": "5fb6c547cca4cc25c7ca235c4ce9bbcb2f2c3fd5",
+      "description": "A modified copy of this upstream commit.",
+      "purl": "pkg:github/delorenj/b2Separator-cpp@5fb6c547cca4cc25c7ca235c4ce9bbcb2f2c3fd5",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/b2Separator-cpp/CORONA_LABS_IMPORTANT_NOTES.txt" },
+        { "name": "corona:version-text", "value": "commit {version}" },
+        { "name": "corona:folder", "value": "external/b2Separator-cpp" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "smoothpolygon",
+      "name": "smoothpolygon",
+      "version": "ba08a7c39189b8ca3b6dd754db90156db77d3ee8",
+      "description": "A modified copy of this upstream commit.",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "purl": "pkg:github/zx9597446/smoothpolygon@ba08a7c39189b8ca3b6dd754db90156db77d3ee8",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/smoothpolygon/CORONA_LABS_IMPORTANT_NOTES.txt" },
+        { "name": "corona:version-text", "value": "commit {version}" },
+        { "name": "corona:folder", "value": "external/smoothpolygon" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "wyhash",
+      "name": "wyhash",
+      "version": "4",
+      "licenses": [{ "license": { "id": "Unlicense" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/wyhash/wyhash.h" },
+        { "name": "corona:version-text", "value": "#define wyhash_final_version_{version}" },
+        { "name": "corona:folder", "value": "external/wyhash" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "hmac-sha2",
+      "name": "SHA-2 and HMAC by Olivier Gay",
+      "version": "02/02/2007",
+      "description": "It has no version number; this is its last update.",
+      "licenses": [{ "license": { "id": "BSD-3-Clause" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/hmac/sha2.h" },
+        { "name": "corona:version-text", "value": "Last update: {version}" },
+        { "name": "corona:folder", "value": "external/hmac" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "glew",
+      "name": "GLEW",
+      "version": "1.12.0",
+      "licenses": [{ "expression": "BSD-3-Clause AND MIT" }],
+      "purl": "pkg:github/nigels-com/glew@glew-1.12.0",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/glew/Project/src/glew.c" },
+        { "name": "corona:version-text", "value": "(const GLubyte*)\"{version}\"" },
+        { "name": "corona:folder", "value": "external/glew" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "opengl-headers",
+      "name": "OpenGL extension headers",
+      "version": "57",
+      "description": "Headers only, from the Khronos registry.",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/opengl/glext.h" },
+        { "name": "corona:version-text", "value": "#define GL_GLEXT_VERSION {version}" },
+        { "name": "corona:folder", "value": "external/opengl" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "vulkan-sdk",
+      "name": "Vulkan SDK",
+      "version": "1.2.162.1",
+      "description": "Its headers, and the libraries shaderc (with glslang and SPIRV-Tools) and SPIRV-Cross, linked as the SDK built them.",
+      "licenses": [{ "expression": "Apache-2.0 AND BSD-3-Clause AND MIT" }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/vulkan/readme.txt" },
+        { "name": "corona:version-text", "value": "Vulkan SDK {version}." },
+        { "name": "corona:folder", "value": "external/vulkan" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "volk",
+      "name": "volk",
+      "version": "169",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/vulkan/utils/volk.h" },
+        { "name": "corona:version-text", "value": "#define VOLK_HEADER_VERSION {version}" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "openal-soft",
+      "name": "OpenAL Soft",
+      "version": "1.12.854",
+      "licenses": [{ "license": { "id": "LGPL-2.0-or-later" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "platform/windows/OpenAL.Library.Win32/config.h" },
+        { "name": "corona:version-text", "value": "#define ALSOFT_VERSION \"{version}\"" },
+        { "name": "corona:folder", "value": "external/openal-soft-1.12.854" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "almixer",
+      "name": "ALmixer",
+      "version": "0.2.0",
+      "description": "With the decoders of SDL_sound. CORONA_LICENSE_NOTES.txt in its folder explains its licence.",
+      "licenses": [{ "license": { "id": "LGPL-2.1-or-later" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/ALmixer/CORONA_LICENSE_NOTES.txt" },
+        { "name": "corona:version-text", "value": "ALmixer version: {version}" },
+        { "name": "corona:folder", "value": "external/ALmixer" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "libogg",
+      "name": "libogg",
+      "version": "1.3.2",
+      "licenses": [{ "license": { "id": "BSD-3-Clause" } }],
+      "cpe": "cpe:2.3:a:xiph.org:libogg:1.3.2:*:*:*:*:*:*:*",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/ogg/libogg/configure.in" },
+        { "name": "corona:version-text", "value": "AC_INIT([libogg],[{version}]" },
+        { "name": "corona:folder", "value": "external/ogg" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "libvorbis",
+      "name": "libvorbis",
+      "version": "1.3.5",
+      "licenses": [{ "license": { "id": "BSD-3-Clause" } }],
+      "cpe": "cpe:2.3:a:xiph.org:libvorbis:1.3.5:*:*:*:*:*:*:*",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/ogg/libvorbis/configure.ac" },
+        { "name": "corona:version-text", "value": "AC_INIT([libvorbis],[{version}]" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pthreads-win32",
+      "name": "Pthreads-win32",
+      "version": "2.8.0",
+      "licenses": [{ "license": { "id": "LGPL-2.1-or-later" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/pthreads-w32-2-8-0-release/ANNOUNCE" },
+        { "name": "corona:version-text", "value": "PTHREADS-WIN32 RELEASE {version}" },
+        { "name": "corona:folder", "value": "external/pthreads-w32-2-8-0-release" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "sundown",
+      "name": "Sundown",
+      "version": "1.16.0",
+      "description": "A modified copy, in the Simulator only.",
+      "licenses": [{ "license": { "id": "ISC" } }],
+      "purl": "pkg:github/vmg/sundown",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/sundown/Project/sundown/markdown.h" },
+        { "name": "corona:version-text", "value": "#define SUNDOWN_VERSION \"{version}\"" },
+        { "name": "corona:folder", "value": "external/sundown" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "rcedit",
+      "name": "rcedit",
+      "version": "0.1.0",
+      "description": "A modified copy.",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "purl": "pkg:github/electron/rcedit@v0.1.0",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/rcedit/ReadMe.txt" },
+        { "name": "corona:version-text", "value": "Version: {version}" },
+        { "name": "corona:folder", "value": "external/rcedit" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "xmessagebox",
+      "name": "XMessageBox",
+      "version": "1.10",
+      "description": "The folder also holds dirent.h by Toni Ronkko (MIT) and the SimpleBrowser class, neither with a version.",
+      "licenses": [{ "license": { "name": "Public domain" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/winutil/XMessageBox.h" },
+        { "name": "corona:version-text", "value": "XMessageBox.h  Version {version}" },
+        { "name": "corona:folder", "value": "external/winutil" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "cbuttonst",
+      "name": "CButtonST",
+      "version": "3.7",
+      "licenses": [{ "license": { "name": "The terms at the top of external/winutil/BtnST.h" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/winutil/BtnST.h" },
+        { "name": "corona:version-text", "value": "(LPCTSTR)_T(\"{version}\")" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "systemtray",
+      "name": "CSystemTray by Chris Maunder",
+      "version": "1998-2003",
+      "description": "It has no version number; these are its copyright's years. In the live server only.",
+      "licenses": [{ "license": { "name": "The terms at the top of SystemTray.cpp" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "platform/windows/Corona.LiveServer/SystemTray.cpp" },
+        { "name": "corona:version-text", "value": "Copyright (c) {version}." }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "openssl",
+      "name": "OpenSSL",
+      "version": "1.1.1d",
+      "description": "Linked into the live server only, as a library built with vcpkg.",
+      "licenses": [{ "license": { "id": "OpenSSL" } }],
+      "cpe": "cpe:2.3:a:openssl:openssl:1.1.1d:*:*:*:*:*:*:*",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/live-libs/win32/2019/include/openssl/opensslv.h" },
+        { "name": "corona:version-text", "value": "OPENSSL_VERSION_TEXT \"OpenSSL {version}" },
+        { "name": "corona:folder", "value": "external/live-libs" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "libevent",
+      "name": "libevent",
+      "version": "2.1.11-stable",
+      "description": "Linked into the live server only, as a library built with vcpkg.",
+      "licenses": [{ "license": { "id": "BSD-3-Clause" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/live-libs/win32/2019/include/event2/event-config.h" },
+        { "name": "corona:version-text", "value": "#define EVENT__VERSION \"{version}\"" }
+      ],
+      "cpe": "cpe:2.3:a:libevent_project:libevent:2.1.11:stable:*:*:*:*:*:*"
+    },
+    {
+      "type": "library",
+      "bom-ref": "dns-sd",
+      "name": "Bonjour dns_sd",
+      "version": "2140308",
+      "description": "dnssd.lib, linked into the live server only.",
+      "licenses": [{ "license": { "id": "BSD-3-Clause" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/live-libs/win32/2019/include/dns_sd.h" },
+        { "name": "corona:version-text", "value": "#define _DNS_SD_H {version}" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "apache-ant",
+      "name": "Apache Ant",
+      "version": "1.8.1",
+      "description": "ant.jar and ant-launcher.jar are shipped.",
+      "licenses": [{ "license": { "id": "Apache-2.0" } }],
+      "cpe": "cpe:2.3:a:apache:ant:1.8.1:*:*:*:*:*:*:*",
+      "properties": [
+        { "name": "corona:version-file", "value": "external/apache-ant-1.8.1/WHATSNEW" },
+        { "name": "corona:version-text", "value": "TO Ant {version}" },
+        { "name": "corona:folder", "value": "external/apache-ant-1.8.1" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "jdk-headers",
+      "name": "JDK headers",
+      "version": "v1.7.45",
+      "scope": "excluded",
+      "description": "Read at compile time only.",
+      "licenses": [{ "license": { "name": "The notice in each file" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": "external/JDK7/ReadMe.txt" },
+        { "name": "corona:version-text", "value": "JDK {version} files" },
+        { "name": "corona:folder", "value": "external/JDK7" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "7za",
+      "name": "7-Zip command line",
+      "version": "9.20",
+      "description": "Shipped as a program.",
+      "licenses": [{ "license": { "id": "LGPL-2.1-or-later" } }],
+      "cpe": "cpe:2.3:a:7-zip:7-zip:9.20:*:*:*:*:*:*:*",
+      "properties": [
+        { "name": "corona:version-file", "value": "platform/windows/Build.Tools/7za.exe" },
+        { "name": "corona:version-text", "value": "7-Zip (A) {version}  Copyright" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "zlib",
+      "name": "zlib",
+      "version": "1.2.3",
+      "description": "Inside zipalign.exe of the Android tools (Apache-2.0), which is shipped as a program and states no version of its own.",
+      "licenses": [{ "license": { "id": "Zlib" } }],
+      "cpe": "cpe:2.3:a:zlib:zlib:1.2.3:*:*:*:*:*:*:*",
+      "properties": [
+        { "name": "corona:version-file", "value": "platform/windows/Build.Tools/zipalign.exe" },
+        { "name": "corona:version-text", "value": " inflate {version} Copyright" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "jetbrains-runtime",
+      "name": "JetBrains Runtime",
+      "version": "17.0.6",
+      "description": "The Java the installer carries.",
+      "licenses": [{ "expression": "GPL-2.0-only WITH Classpath-exception-2.0" }],
+      "properties": [
+        { "name": "corona:version-file", "value": ".github/pins/downloads.txt" },
+        { "name": "corona:version-text", "value": "releases/download/1.0/jre.win32.7z {version}" }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "msvc-runtime",
+      "name": "Microsoft Visual C++ runtime",
+      "version": "1.0",
+      "description": "DLLs the installer carries. The version is that of the archive they come from.",
+      "licenses": [{ "license": { "name": "Microsoft software license terms" } }],
+      "properties": [
+        { "name": "corona:version-file", "value": ".github/pins/downloads.txt" },
+        { "name": "corona:version-text", "value": "releases/download/1.0/redist.win32.7z {version}" }
+      ]
+    }
+  ]
+}
