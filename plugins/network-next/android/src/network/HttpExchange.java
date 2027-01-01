@@ -137,7 +137,7 @@ interface HttpExchange
 			}
 			catch (RuntimeException e)
 			{
-				// Closing a TLS connection writes to the network, and Android may refuse that on the UI thread; the request's own thread closes it then.
+				// Closing a TLS connection writes to the network; Android 5.1 to 7.1 refuse that on the UI thread, after closing the socket.
 				NetworkRequest.debug("The connection could not be closed on this thread: %s", e);
 			}
 		}
