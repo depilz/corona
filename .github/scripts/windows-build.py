@@ -19,11 +19,11 @@ OUTPUTS = {
     "Corona.Shell.sln": ["Bin/Lua/lua.exe", "Bin/Lua/luac.exe", "Bin/Lua/lua.dll", "Bin/Corona/lua.dll",
         "Bin/Corona/pthreads.dll", "Bin/Corona/OpenAL32.dll", "Bin/Corona/ALmixer.dll",
         "Bin/Corona/CoronaLabs.Corona.Native.dll", "Bin/Corona/Corona.Shell.exe",
-        "Bin/Corona/Resources/AppTemplates/Win32/Template.zip"],
+        "Bin/Corona/Resources/AppTemplates/Win32/Template.zip", "Bin/Corona/msvcp140.dll", "Bin/Corona/vcruntime140.dll"],
     "Corona.Simulator.sln": ["Bin/Corona/Corona Simulator.exe", "Bin/Corona/Corona.Console.exe",
         "Bin/Corona/Corona.Debugger.exe", "Bin/Corona/Corona.LiveServer.exe",
         "Bin/Corona/Resources/CoronaLabs.Corona.Native.dll", "Bin/Corona/Resources/homescreen/main.lua",
-        "Bin/Corona/Corona3rdPartyLicenses.txt"],
+        "Bin/Corona/Corona3rdPartyLicenses.txt", "Bin/Corona/mfc140u.dll"],
     "CoronaBuilder.sln": ["Bin/Corona/CoronaBuilder.exe", "Bin/Corona/lfs.dll"],
 }
 WITH_PLACE = re.compile(r"^\s*(?:\d+>)?(?P<file>[^\s(][^(]*?)\((?P<line>\d+)(?:,\d+)*\)\s*:\s*(?:fatal )?error (?P<code>\w+)\s*:\s*(?P<text>.*?)(?:\s+\[(?P<proj>[^\[\]]+)\])?\s*$")

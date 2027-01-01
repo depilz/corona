@@ -17,9 +17,13 @@ Windows runner with no secret, then uses what it built:
    registry held, no value included; when Windows says it is off the line is UNTESTED. The built DLL, Simulator and
    CoronaBuilder must name `bcrypt.dll` and hold no "CryptoPP"; the release's DLL must hold it, or the search proves
    nothing and is UNTESTED. Last, the build's `LuaToCppFile.bat` must compile a good Lua file and refuse a broken one.
-3. `windows-check.py assemble` lays the build over the release into one SDK folder.
+3. `windows-check.py assemble` lays the build over the release into one SDK folder. Microsoft's runtime files there,
+   outside `jre`, must be the compiling Visual Studio's own, stand beside every program that loads them, and have a
+   version not older than `VC_TOOLS_VERSION` nor than the linker of a program that loads them. The release's
+   `msvcp140.dll` is planted in place of the build's, and must be refused.
 4. `windows-check.py pack` packs `.github/smoke-build/project` for Win32, the web and Android with that SDK's
-   CoronaBuilder.
+   CoronaBuilder. The Windows app must carry the template's `msvcp140.dll` and `vcruntime140.dll`, under the same
+   rules.
 5. `windows-check.py simulator` tries to start the Simulator with Mesa's software OpenGL. It is a try: it cannot fail
    the job, and the step "NOT TESTED - the Simulator did not start here" shows when it did not run. When the Simulator
    warns about the video hardware, the try answers "Ignore" as a user can, and it names the OpenGL files that were
