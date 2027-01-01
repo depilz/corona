@@ -3722,8 +3722,6 @@ public class CoronaActivity extends Activity {
 			android.util.Log.d("Corona", "Execute the lua listener task");
 			data.getCoronaActivity().getRuntimeTaskDispatcher().send(invokeListenerTask);
 
-			// Force this task to execute this frame in case we have no other reason to request a render
-			data.getCoronaActivity().getRuntime().getController().getEventManager().sendEvents();
 			data.getPermissionsSettings().markAsServiced();
 		}
 
