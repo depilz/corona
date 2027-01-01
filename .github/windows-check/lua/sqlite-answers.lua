@@ -169,4 +169,41 @@ db:create_function( "json", 1, function( ctx ) ctx:result( "mine" ) end )
 ask( "SELECT json('x')" )
 print( "exec", db:exec( "SELECT 1; SELEC 2" ), db:errmsg() )
 print( "close", db:close() )
+-- Everyday queries whose answer differs between 3.19.0 and 3.55.0, each next to a way of asking that gives the same in
+-- both.
+db = s.open_memory()
+list = [[
+CREATE TABLE player(id INTEGER PRIMARY KEY, name TEXT, team INTEGER, points INTEGER)
+INSERT INTO player VALUES(1,'Ana',1,5),(2,'Bob',2,9),(3,'Cai',1,7),(4,'Dan',2,1)
+SELECT name, count(*) FROM player GROUP BY team
+SELECT name FROM player GROUP BY team
+SELECT min(name), count(*) FROM player GROUP BY team
+SELECT name, max(points) FROM player GROUP BY team
+CREATE VIEW names AS SELECT id, name FROM player
+SELECT names.id FROM names WHERE names.id=1
+SELECT p.id FROM (SELECT id FROM player) p WHERE p.id=1
+SELECT names.id AS id FROM names WHERE names.id=1
+SELECT p.id FROM player p WHERE p.id=1
+CREATE TABLE level(id INTEGER PRIMARY KEY, open BOOLEAN DEFAULT true, done BOOLEAN DEFAULT false, kept BOOLEAN DEFAULT 'true')
+INSERT INTO level(id) VALUES(1)
+SELECT open, done FROM level
+SELECT count(*) FROM level WHERE open='true'
+SELECT kept FROM level
+CREATE TABLE item(id INTEGER PRIMARY KEY, player INTEGER, qty INTEGER)
+INSERT INTO item VALUES(1,4,9),(2,1,9),(3,3,9),(4,2,1)
+SELECT player.name FROM player LEFT JOIN item ON item.player=player.id WHERE item.qty>4
+SELECT player.name FROM player LEFT JOIN item ON item.player=player.id WHERE item.qty>4 ORDER BY player.id
+SELECT printf('%.2f',0.285)
+CREATE TABLE bag(returning)
+CREATE TABLE sack(nothing)
+CREATE TABLE quoted("returning", "nothing")
+CREATE TABLE visit(day TEXT, CHECK(day<=date('now')))
+INSERT INTO visit VALUES('2020-01-01')
+CREATE TABLE trip(day TEXT, CONSTRAINT past CHECK(day<=CURRENT_DATE))
+INSERT INTO trip VALUES('2020-01-01')
+INSERT INTO trip VALUES('9999-12-31')
+SELECT day FROM trip
+]]
+for line in list:gmatch( "[^\n]+" ) do ask( line ) end
+db:close()
 case.done()

@@ -1,0 +1,10 @@
+saved.check.insert
+saved.check.update
+saved.default
+saved.defaultIndex.delete
+saved.defaultIndex.update
+saved.index.integrity
+saved.index.notUsed
+saved.index.reindexed
+saved.nothing
+saved.returning

@@ -504,23 +504,30 @@ def check_lua_cases(programs, goldens, checks, work, plant=True):
                     # A build output that is not there is a failure of the build's check; a release's is not ours.
                     checks.say("UNTESTED" if program["release"] else "FAIL", name, f"no {missing[0]}")
                     continue
-                values, problem, output = run_lua_case(program, case, work, port)
-                if goldens.is_known(case, name, problem):
-                    # The list only says that it fails: what it said this time has to be in the log.
-                    checks.tail(output)
-                    continue
-                if problem:
-                    checks.record(name, False, problem)
-                    checks.tail(output)
-                    continue
-                if program["release"]:
-                    goldens.compare_release(case, program["name"], values)
-                else:
-                    goldens.compare(case, program["name"], values)
-                if plant:
-                    planted, _, _ = run_lua_case(program, case, work, port, ["plant=yes"])
-                    count = len(differences(values, planted))
-                    checks.record(f"{name}, planted wrong answer", count == 1, f"{count} of {len(values)} seen")
+                judge(program, case, goldens, checks,
+                      lambda arguments: run_lua_case(program, case, work, port, arguments), plant)
+
+
+def judge(program, case, goldens, checks, ask, plant=True):
+    """Compare what ask(arguments) answers with the case's golden, and see that one planted wrong answer is noticed."""
+    name = f"{case} in {program['name']}"
+    values, problem, output = ask([])
+    if goldens.is_known(case, name, problem):
+        # The list only says that it fails: what it said this time has to be in the log.
+        checks.tail(output)
+        return
+    if problem:
+        checks.record(name, False, problem)
+        checks.tail(output)
+        return
+    if program["release"]:
+        goldens.compare_release(case, program["name"], values)
+    else:
+        goldens.compare(case, program["name"], values)
+    if plant:
+        planted, _, _ = ask(["plant=yes"])
+        count = len(differences(values, planted))
+        checks.record(f"{name}, planted wrong answer", count == 1, f"{count} of {len(values)} seen")
 
 
 def across_versions(reference, values, listed):
@@ -536,12 +543,16 @@ def across_versions(reference, values, listed):
         [f"changed since the release, as listed: {line}" for line in as_listed]
 
 
+def sqlite_programs(programs):
+    return [p for p in programs if "lsqlite3" in p["has"] and not [n for n in p["needs"] if not os.path.exists(n)]]
+
+
 def check_sqlite_exchange(programs, goldens, checks, work):
     """Each program writes a database, with and without a write-ahead log, and every other one reads it. The programs
     of the build must read the same; one of the release may differ from them only in the names of
     golden/sqlite.changed-since-release.txt."""
     listed = goldens.changed_since_release("sqlite")
-    able = [p for p in programs if "lsqlite3" in p["has"] and not [n for n in p["needs"] if not os.path.exists(n)]]
+    able = sqlite_programs(programs)
     if len({p["release"] for p in able}) < 2:
         checks.say("UNTESTED", "sqlite, databases read across versions", "needs a program of each version")
     reference = None
@@ -566,6 +577,31 @@ def check_sqlite_exchange(programs, goldens, checks, work):
                 found = db.execute("PRAGMA integrity_check").fetchone()[0], \
                     db.execute("SELECT count(*) FROM kinds").fetchone()[0]
             checks.record(f"{label}, read by Python's SQLite {sqlite3.sqlite_version}", found == ("ok", 504), str(found))
+
+
+def check_sqlite_saved(programs, goldens, checks, work):
+    """The release writes the files that SQLite 3.55.0 reads in another way, and every program reads them: the build as
+    golden/sqlite-saved.txt says, the release with the differences of its changed-since-release list."""
+    able = sqlite_programs(programs)
+    writer = next((p for p in able if p["release"]), None)
+    if not writer:
+        checks.say("UNTESTED", "sqlite-saved", "needs the release's program to write the files")
+        return
+    written = os.path.join(work, "saved")
+    os.makedirs(written)
+    _, problem, output = run_lua_case(writer, "sqlite", work, 0, [f"writeSaved={written}"])
+    if problem:
+        checks.record(f"sqlite-saved written by {writer['name']}", False, problem)
+        checks.tail(output)
+        return
+    for reader in able:
+        def ask(arguments):
+            # A reading repairs the files, so each one gets its own copy.
+            copy = os.path.join(work, f"saved{next(CASE_RUNS):04d}")
+            shutil.copytree(written, copy)
+            return run_lua_case(reader, "sqlite", work, 0, [f"readSaved={copy}", *arguments])
+
+        judge(reader, "sqlite-saved", goldens, checks, ask)
 
 
 # ---------------------------------------------------------------- the build's Lua to C++ script
@@ -891,6 +927,7 @@ def libraries(args):
                 ("markdown", lambda: check_markdown(os.path.join(args.host, "check-markdown.exe"), checks, work)),
                 ("Lua cases", lambda: check_lua_cases(programs, goldens, checks, work)),
                 ("SQLite exchange", lambda: check_sqlite_exchange(programs, goldens, checks, work)),
+                ("SQLite saved files", lambda: check_sqlite_saved(programs, goldens, checks, work)),
                 ("exports", lambda: check_exports(
                     os.path.join(args.engine, "platform", "windows", "Bin", "Corona", NATIVE_DLL), goldens, checks)),
                 ("LuaToCppFile.bat", lambda: check_lua_to_cpp(os.path.abspath(args.engine), checks, work))):
@@ -1909,6 +1946,8 @@ def selftest(args):
     selftest_assemble(wrong)
     selftest_simulator(wrong)
     selftest_exchange(wrong)
+    selftest_saved(wrong)
+    selftest_everyday(wrong)
     selftest_fips(wrong)
     selftest_crypto_library(wrong)
     for compiles, code, made, wanted in ((True, 0, True, True), (True, 1, False, False), (True, 0, False, False),
@@ -2215,6 +2254,78 @@ def selftest_exchange(wrong):
            across_versions(built, real, {"content.real", "version"}),
            ([], ["changed since the release, as listed: content.real: expected '2.8782', got '2.8781999999999997'"]),
            wrong)
+
+
+def selftest_saved(wrong):
+    """Files the release saved, with stand-ins for the programs: one wrong answer of each kind is refused."""
+    kept = run_lua_case
+    golden = as_values(read_lines(os.path.join(GOLDEN, "sqlite-saved.txt")))
+    listed = read_lines(os.path.join(GOLDEN, "sqlite-saved.changed-since-release.txt"))
+    old = dict(golden, **{name: f"{golden[name]} before" for name in listed})
+
+    def words(answers, writing="", names=("build", "release"), blind=False):
+        def stand_in(program, case, work, port, arguments=()):
+            if arguments[0].startswith("writeSaved="):
+                return {"saved.close": "0"}, writing, ""
+            values = dict(answers.get(program["name"], old if program["release"] else golden))
+            if "plant=yes" in arguments and not blind:
+                values[min(values)] += "-planted"
+            return values, "", ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            checks = Checks(quiet=True)
+            programs = [program(name, [], "built-in", {"lsqlite3"}, [], is_release=name == "release") for name in names]
+            globals()["run_lua_case"] = stand_in
+            try:
+                check_sqlite_saved(programs, Goldens(GOLDEN, folder, checks), checks, folder)
+            finally:
+                globals()["run_lua_case"] = kept
+            return {word: found for word, found in checks.names.items() if found and word != "ok"}
+
+    build, release = "sqlite-saved in build", "sqlite-saved in release, against the build"
+    for what, got, wanted in (
+            ("right answers", words({}), {}),
+            ("the release cannot write them", words({}, "exit 1"), {"FAIL": ["sqlite-saved written by release"]}),
+            ("no release", words({}, names=("build",)), {"UNTESTED": ["sqlite-saved"]}),
+            ("a planted answer nobody sees", words({}, blind=True),
+             {"FAIL": [f"sqlite-saved in {name}, planted wrong answer" for name in ("build", "release")]}),
+            *((f"the build answers {name} as the release", words({"build": dict(golden, **{name: old[name]})}),
+               {"FAIL": [build]}) for name in listed),
+            *((f"the release answers {name} as the build", words({"release": dict(old, **{name: golden[name]})}),
+               {"FAIL": [release]}) for name in listed),
+            *((f"the build reads {name} wrong", words({"build": dict(golden, **{name: "x"})}), {"FAIL": [build]})
+              for name in sorted(set(golden) - set(listed)))):
+        expect(f"saved files: {what}", got, wanted, wrong)
+
+
+def selftest_everyday(wrong):
+    """The everyday questions of sqlite-answers, which start at q134: each answer that changed is refused when a program
+    of the build gives another one, and when the release gives the build's."""
+    golden = as_values(read_lines(os.path.join(GOLDEN, "sqlite-answers.txt")))
+    listed = read_lines(os.path.join(GOLDEN, "sqlite-answers.changed-since-release.txt"))
+    old = dict(golden, **{name: f"{golden[name]} before" for name in listed})
+    everyday = [name for name in listed if name >= "q134"]
+    expect("everyday queries whose answer changed", sorted(golden[name].split(" => ")[0] for name in everyday), [
+        "CREATE TABLE bag(returning)", "CREATE TABLE sack(nothing)", "INSERT INTO visit VALUES('2020-01-01')",
+        "SELECT count(*) FROM level WHERE open='true'", "SELECT name FROM player GROUP BY team",
+        "SELECT name, count(*) FROM player GROUP BY team",
+        "SELECT names.id FROM names WHERE names.id=1", "SELECT open, done FROM level",
+        "SELECT p.id FROM (SELECT id FROM player) p WHERE p.id=1",
+        "SELECT player.name FROM player LEFT JOIN item ON item.player=player.id WHERE item.qty>4",
+        "SELECT printf('%.2f',0.285)"], wrong)
+
+    def words(method, values):
+        with tempfile.TemporaryDirectory() as folder:
+            checks = Checks(quiet=True)
+            getattr(Goldens(GOLDEN, folder, checks), method)("sqlite-answers", method, values)
+            return [word for word, names in checks.names.items() for _ in names]
+
+    expect("everyday queries, right answers", (words("compare", golden), words("compare_release", old)),
+           (["ok"], ["ok"]), wrong)
+    for name in everyday:
+        expect(f"everyday queries: {name} wrong in the build, and unchanged in the release",
+               (words("compare", dict(golden, **{name: old[name]})),
+                words("compare_release", dict(old, **{name: golden[name]}))), (["FAIL"], ["FAIL"]), wrong)
 
 
 def selftest_fips(wrong):

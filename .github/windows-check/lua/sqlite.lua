@@ -1,6 +1,7 @@
 -- SQLite through lsqlite3. With no argument: the whole round trip in memory and in a file. write=<file> makes the
 -- database another version will read; read=<file> reads one and prints what is in it, so the same golden serves every
--- writer.
+-- writer. writeSaved=<folder> and readSaved=<folder> do the same with the files that 3.55.0 reads in another way than the
+-- 3.19.0 that wrote them.
 local suite = require("harness")
 local sqlite3 = require("lsqlite3")
 
@@ -165,6 +166,92 @@ local function checkDecimals(name, open, file)
 	db:close()
 end
 
+-- What a query gives, or the error's text.
+local function answer(db, query)
+	local ok, text = pcall(rows, db, query)
+	return ok and text or db:errmsg()
+end
+
+-- "ok" for a change that is made, or the error's text.
+local function change(db, sql)
+	return db:exec(sql) == sqlite3.OK and "ok" or db:errmsg()
+end
+
+local SAVED = {
+	returning = "CREATE TABLE bag (a, returning); INSERT INTO bag VALUES (1, 2)",
+	nothing = "CREATE TABLE bag (a, nothing); INSERT INTO bag VALUES (1, 2)",
+	quoted = [[CREATE TABLE bag (a, "returning", "nothing"); INSERT INTO bag VALUES (1, 2, 3)]],
+	default = [[CREATE TABLE player (id INTEGER PRIMARY KEY); INSERT INTO player VALUES (1), (2);
+		ALTER TABLE player ADD COLUMN active BOOLEAN DEFAULT true; INSERT INTO player (id) VALUES (3)]],
+	index = [[CREATE TABLE price (id INTEGER PRIMARY KEY, value REAL); INSERT INTO price (value) VALUES (0.285), (1.5);
+		CREATE INDEX priceRound ON price (round(value, 2))]],
+	defaultIndex = [[CREATE TABLE player (id INTEGER PRIMARY KEY); INSERT INTO player VALUES (1), (2);
+		ALTER TABLE player ADD COLUMN active BOOLEAN DEFAULT true; CREATE INDEX playerActive ON player (active)]],
+	check = [[CREATE TABLE visit (day TEXT, CHECK (day <= date('now'))); INSERT INTO visit VALUES ('2020-01-01')]],
+}
+
+local function writeSaved(folder)
+	for name, sql in pairs(SAVED) do
+		local db = assert(sqlite3.open(folder .. "/" .. name .. ".db"))
+		run(db, "CREATE TABLE other (a); INSERT INTO other VALUES (1);" .. sql)
+		suite.check("saved." .. name .. ".close", db:close())
+	end
+end
+
+local function readSaved(folder)
+	local function open(name)
+		return assert(sqlite3.open(folder .. "/" .. name .. ".db"))
+	end
+	local db
+	for _, name in ipairs({ "returning", "nothing" }) do
+		db = open(name)
+		suite.check("saved." .. name, answer(db, "SELECT a FROM other"))
+		-- The name gets its quotes in the saved text of the table; the file is then read as any other.
+		run(db, "PRAGMA writable_schema = ON")
+		run(db, ([[UPDATE sqlite_master SET sql = 'CREATE TABLE bag (a, "%s")' WHERE name = 'bag']]):format(name))
+		db:close()
+		db = open(name)
+		suite.check("saved." .. name .. ".quotesAdded", answer(db, ([[SELECT a, "%s" FROM bag]]):format(name)))
+		suite.check("saved." .. name .. ".quotesAdded.integrity", answer(db, "PRAGMA integrity_check"))
+		db:close()
+	end
+	db = open("quoted")
+	suite.check("saved.quoted", answer(db, [[SELECT a, "returning", "nothing" FROM bag]]))
+	db:close()
+	db = open("default")
+	suite.check("saved.default", answer(db, "SELECT id, active, typeof(active) FROM player ORDER BY id"))
+	db:close()
+	db = open("index")
+	local rounded = "SELECT id FROM price %s WHERE round(value, 2) = 0.28"
+	suite.check("saved.index", answer(db, rounded:format("")))
+	suite.check("saved.index.notUsed", answer(db, rounded:format("NOT INDEXED")))
+	suite.check("saved.index.integrity", answer(db, "PRAGMA integrity_check"))
+	suite.check("saved.index.reindex", db:exec("REINDEX"))
+	suite.check("saved.index.reindexed", answer(db, rounded:format("")))
+	suite.check("saved.index.reindexed.integrity", answer(db, "PRAGMA integrity_check"))
+	db:close()
+	db = open("defaultIndex")
+	local off = "UPDATE player SET active = 0 WHERE id = 1"
+	suite.check("saved.defaultIndex.update", change(db, off))
+	suite.check("saved.defaultIndex.delete", change(db, "DELETE FROM player WHERE id = 2"))
+	suite.check("saved.defaultIndex.reindex", change(db, "REINDEX"))
+	suite.check("saved.defaultIndex.reindexed.update", change(db, off))
+	suite.check("saved.defaultIndex.reindexed.delete", change(db, "DELETE FROM player WHERE id = 2"))
+	suite.check("saved.defaultIndex.reindexed", answer(db, "SELECT id, active FROM player"))
+	suite.check("saved.defaultIndex.reindexed.integrity", answer(db, "PRAGMA integrity_check"))
+	db:close()
+	db = open("check")
+	suite.check("saved.check", answer(db, "SELECT day FROM visit"))
+	suite.check("saved.check.insert", change(db, "INSERT INTO visit VALUES ('2020-01-02')"))
+	suite.check("saved.check.update", change(db, "UPDATE visit SET day = '2020-01-03' WHERE day = '2020-01-01'"))
+	-- The rows go into a new table whose CHECK both versions accept.
+	suite.check("saved.check.copy", change(db, [[CREATE TABLE new (day TEXT, CHECK (day <= CURRENT_DATE));
+		INSERT INTO new SELECT day FROM visit; DROP TABLE visit; ALTER TABLE new RENAME TO visit]]))
+	suite.check("saved.check.copied.insert", change(db, "INSERT INTO visit VALUES ('2020-01-04')"))
+	suite.check("saved.check.copied.integrity", answer(db, "PRAGMA integrity_check"))
+	db:close()
+end
+
 -- Each section runs on its own: an error in one is its ".completed" value, and the others still run.
 local function section(name, body, ...)
 	local ok, err = pcall(body, ...)
@@ -187,6 +274,12 @@ suite.run(function()
 		-- The other version must also be able to read what this one adds.
 		run(db, "INSERT OR IGNORE INTO words (word) VALUES ('zeta'); DELETE FROM words WHERE word = 'zeta'")
 		suite.check("read.close", db:close())
+		return
+	elseif arguments.writeSaved then
+		writeSaved(arguments.writeSaved)
+		return
+	elseif arguments.readSaved then
+		readSaved(arguments.readSaved)
 		return
 	end
 	suite.info("compile options: " .. (function(db)
