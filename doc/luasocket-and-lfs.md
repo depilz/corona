@@ -27,7 +27,8 @@ them. A program that works today keeps its answers, except for what this page li
 - `lfs.currentdir` in a folder whose path is longer than 1,024 characters. On macOS it failed.
 - On Windows, `lfs.touch` with a path that has letters outside the system's own language. It failed with "No such file
   or directory".
-- On Windows, `lfs.link`. It always failed. A symbolic link needs an administrator or Windows' developer mode.
+- On Windows, `lfs.link`. It always failed. A symbolic link needs a program that runs as administrator; Windows'
+  developer mode is not enough.
 - The garbage collection of a socket or an lfs folder lock whose metatable was replaced with `debug.setmetatable`. It
   raised an error, which could end the app. Now it prints one line to stderr the first time and frees nothing.
 

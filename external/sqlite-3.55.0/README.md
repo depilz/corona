@@ -30,13 +30,35 @@ A platform that moves to this folder has to repeat the call at each place it ope
 
 ## Answers that differ from 3.19.0
 
-Found by the 133 questions of `.github/windows-check/lua/sqlite-answers.lua` and the other SQLite cases of the
-Windows check; SQLite's own list of changes covers the rest.
+Found by the 157 questions of `.github/windows-check/lua/sqlite-answers.lua`, by the other SQLite cases of the
+Windows check, and by comparing both versions on a Mac with more queries; SQLite's own list of changes covers the rest.
 
-- Results SQLite corrected: `round(0.285,2)` gives 0.28 (was 0.29); `date('2026-02-30')` gives `2026-03-02` and
-  `time('24:00:00')` gives `00:00:00`; long sums are more exact (`0.1+0.2+0.3` summed is `0.59999999999999998`, was
-  `0.60000000000000009`); `CAST('1.8446744073709551e19' AS REAL)` is `1.8446744073709552e+19`.
-- `returning` is a keyword: as a table or column name it needs quotes.
+In everyday queries and saved databases. The check asks for an example of each: the last 24 questions of
+`sqlite-answers.lua` and, for files that 3.19.0 wrote, `readSaved` in `sqlite.lua`.
+
+- A column next to `count`, `sum` or `avg`, or chosen by `GROUP BY` alone, comes from the first row of the group (was
+  the last): `SELECT name, count(*) FROM player GROUP BY team`. SQLite promises neither; with one `max` or `min` it is
+  still the row that holds it. `min(name)` gives the same in both versions.
+- A column asked for through a view or a subquery with its table's name loses that name:
+  `SELECT v.id FROM v` names it `id` (was `v.id`), so Lua reads `row.id` and no longer `row["v.id"]`.
+  `SELECT v.id AS id` gives `id` in both.
+- `DEFAULT true` and `DEFAULT false` mean 1 and 0 (were the texts `'true'` and `'false'`). Rows written before keep
+  their text and new ones hold the number, but in a column that `ALTER TABLE` added, the rows older than the column read
+  as the number too. `DEFAULT 'true'` keeps the text.
+- `returning` and `nothing` are keywords: as a name they need quotes. A database with a table, column, index, view or
+  trigger that has one of them without quotes cannot be read at all: each query on its tables fails with "malformed
+  database schema". After `PRAGMA writable_schema=ON` the name can get its quotes in the `sql` column of
+  `sqlite_master`; the file is then read as before, once it is opened again.
+- Rows may come in another order where a query has no `ORDER BY`, for example a `LEFT JOIN` with a condition on the
+  second table.
+- `round(0.285,2)` gives 0.28 (was 0.29), and `printf('%.2f',0.285)` too. An index on such an expression that 3.19.0
+  wrote can miss rows, until `REINDEX`.
+
+Others:
+
+- Results SQLite corrected: `date('2026-02-30')` gives `2026-03-02` and `time('24:00:00')` gives `00:00:00`; long sums
+  are more exact (`0.1+0.2+0.3` summed is `0.59999999999999998`, was `0.60000000000000009`);
+  `CAST('1.8446744073709551e19' AS REAL)` is `1.8446744073709552e+19`.
 - Some error texts have other words: `file is not a database` (was `file is encrypted or is not a database`),
   `incomplete input` (was `near "…": syntax error`), `HAVING clause on a non-aggregate query`, and a failed CHECK
   names its expression.
