@@ -65,6 +65,7 @@ jobs:
         run: git submodule update --init --depth 1 --jobs 8 -- $SUBMODULES
       - name: Look up every file the Windows projects name
         run: |
+          python3 .github/scripts/windows-jre.py selftest
           python3 .github/scripts/windows-build.py selftest
           python3 .github/windows-check/windows-check.py selftest
           python3 .github/scripts/windows-files.py .
