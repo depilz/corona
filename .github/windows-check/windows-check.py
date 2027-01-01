@@ -23,12 +23,19 @@ Modes:
                     write the files a saved job log prints, after checking each one's line count and SHA-256. It takes
                     GitHub's time stamps and a byte-order mark; one file that does not match its first line, or a cut
                     block, and nothing is written. --golden defaults to golden/ beside this script.
-    assemble --engine <tree> --release <sdk dir> --sdk <dir>
-                    an SDK folder as the installer lays it out: the release's files under the ones built here. Its
-                    android-template.zip gets android/verification-metadata.xml and the sum of Gradle's distribution.
-                    Microsoft's runtime files must be the compiling Visual Studio's own, beside every program that
-                    loads them, and not older than VC_TOOLS_VERSION or the linker of such a program; jre is left out.
+    assemble --engine <tree> --release <sdk dir> --jre <dir> --sdk <dir>
+                    an SDK folder as the installer lays it out: the release's files under the ones built here, and the
+                    jre windows-jre.py laid out in place of the release's. Its android-template.zip gets
+                    android/verification-metadata.xml and the sum of Gradle's distribution. Microsoft's runtime files
+                    must be the compiling Visual Studio's own, beside every program that loads them, and not older than
+                    VC_TOOLS_VERSION or the linker of such a program; jre is left out.
                     The release's msvcp140.dll is planted in place of the build's and must be refused.
+    java --jre <dir> --engine <tree>
+                    a jre as the engine uses it, no build needed: the release file and java -version name the version
+                    of windows-jre.py, or the line is UNTESTED with a warning when it is another Temurin 21; javac and
+                    jlink run; keytool lists the alias of platform/android/resources/debug.keystore and jarsigner signs
+                    a copy of _coronatest.jar with it, both as ListKeyStore.cpp calls them. No keystore content is
+                    printed. A wrong password is planted and must be refused.
     pack --sdk <dir> --out <dir> --label <word> [--android-sdk <dir>] [--ant-launches <n>] [--record] <target>...
                     package .github/smoke-build/project with that SDK's CoronaBuilder: win32, html5, android.
                     win32: the app carries the template's msvcp140.dll and vcruntime140.dll, under the same rules.
@@ -103,6 +110,15 @@ TOOLS = "Native/Corona/win/bin"
 LOADED_FROM_ROOT = f"resources/{NATIVE_DLL.lower()}"
 # VS_FIXEDFILEINFO: its signature and structure version, then the file version's major and minor.
 VERSION_RESOURCE = struct.pack("<II", 0xFEEF04BD, 0x10000)
+JRE_SCRIPT = os.path.join(GITHUB, "scripts", "windows-jre.py")
+JAVA_SECONDS = 40
+EXE = ".exe" if WINDOWS else ""
+LINE_END = "\r\n" if WINDOWS else "\n"
+# What platform/shared/ListKeyStore.cpp gives keytool and jarsigner, and the keystore, passwords and alias of a debug
+# build (tools/CoronaBuilder/Rtt_AppPackagerAndroidFactory.cpp), in platform/android/resources beside the test jar.
+JAVA_TOOL_OPTIONS = "-Duser.language=en"
+DEBUG_KEYSTORE = ("debug.keystore", "android", "androiddebugkey")
+TEST_JAR = "_coronatest.jar"
 # The built programs that compute digests: each must name Windows' bcrypt.dll and hold no CryptoPP.
 DIGEST_PROGRAMS = (NATIVE_DLL, "Corona Simulator.exe", "CoronaBuilder.exe")
 FIPS_KEY = r"SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy"
@@ -984,13 +1000,15 @@ def build_host(args):
 
 def assemble(args):
     """What the installer's pre-build does (Corona.SDK.Installer.wixproj), on top of a release: the release gives the
-    parts this machine does not build (the Android library and template, webtemplate.zip, jre), the build the rest."""
+    parts this machine does not build (the Android library and template, webtemplate.zip), the build the rest, and the
+    jre is the one given, as windows-jre.py laid it out."""
     release, sdk = find_release(args.release), os.path.abspath(args.sdk)
     built = os.path.join(os.path.abspath(args.engine), "platform", "windows", "Bin")
     if not os.path.isfile(os.path.join(built, "Corona", "Corona Simulator.exe")):
         raise CannotCheck(f"no Corona Simulator.exe in {built}\\Corona")
     checks = Checks()
     shutil.copytree(release, sdk)
+    put_jre(os.path.abspath(args.jre), sdk)
     named = shutil.ignore_patterns("*.exp", "*.ilk", "*.lib", "*.pdb", "lfs.dll", "CoronaBuilder.exe", "Native", "jre")
 
     def skip(folder, names):
@@ -1140,6 +1158,96 @@ def check_sdk_runtime(release, sdk, checks):
 def check_app_runtime(app, sdk, checks):
     record_rows(app_runtime_rows(app, release_template(sdk), compiler_runtime(), tools_version()), "win32 runtime: ",
                 checks)
+
+
+# ---------------------------------------------------------------- Java
+
+def jre_script():
+    """windows-jre.py, which lays the installer's jre out: its VERSION and MAKER are what the jre must be."""
+    spec = importlib.util.spec_from_file_location("windows_jre", JRE_SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def put_jre(jre, sdk):
+    """The installer carries the jre windows-jre.py laid out, not the release's."""
+    if not os.path.isfile(os.path.join(jre, "bin", "jarsigner.exe")):
+        raise CannotCheck(f"no bin\\jarsigner.exe in {jre}, which the Simulator and CoronaBuilder look for")
+    target = os.path.join(sdk, "jre")
+    old = sum(len(names) for _, _, names in os.walk(target))
+    if os.path.isdir(target):
+        shutil.rmtree(target)
+    shutil.copytree(jre, target)
+    print(f"windows-check: info: assemble: jre: the release's {old} files replaced by the "
+          f"{sum(len(names) for _, _, names in os.walk(target))} of {jre}")
+
+
+def signature(jar):
+    """The signature files of a jar, which jarsigner writes anew; the test jar comes signed already."""
+    with zipfile.ZipFile(jar) as archive:
+        return {name: archive.read(name) for name in archive.namelist()
+                if re.fullmatch(r"META-INF/[^/]+\.SF", name, re.I)}
+
+
+def java_errors(output):
+    """Only the lines that say what went wrong: keytool -rfc prints the keystore's certificates, which stay out."""
+    return "\n".join(line for line in output.splitlines() if re.search(r"error|exception", line, re.I))
+
+
+def check_java(jre, resources, work, checks, run=run):
+    """The jre as the engine uses it: its version, and keytool and jarsigner called as ListKeyStore.cpp calls them."""
+    shipped = jre_script()
+    values = shipped.release_values({"release": (0, lambda: open(os.path.join(jre, "release"), "rb"))})
+    maker, version = values.get("IMPLEMENTOR", "?"), re.sub(r"-LTS$", "", values.get("JAVA_RUNTIME_VERSION", "?"))
+    if maker != shipped.MAKER or re.split(r"[.+-]", version)[0] != "21":
+        checks.record("the jre is a Temurin 21", False, f"{maker} {version}")
+    elif version != shipped.VERSION:
+        checks.say("UNTESTED", "the shipped Java",
+                   f"this jre is Temurin {version}; the installer ships {shipped.VERSION}")
+        if not checks.quiet:
+            print(f"::warning title=Shipped Java not tested::The Java tests ran on Temurin {version}, not on the "
+                  f"{shipped.VERSION} the installer ships.")
+    else:
+        checks.record("the jre is the shipped Java", True, f"{maker} {version}")
+    env = dict(os.environ, JAVA_TOOL_OPTIONS=JAVA_TOOL_OPTIONS)
+
+    def tool(name, *arguments):
+        return run([os.path.join(jre, "bin", name + EXE), *arguments], JAVA_SECONDS, env=env)
+
+    feature = version.split("+")[0]
+    for name, argument, wanted in (("java", "-version", f"Temurin-{version} "),
+                                   ("javac", "-version", f"javac {feature}"), ("jlink", "--version", feature)):
+        code, output = tool(name, argument)
+        if not checks.record(f"{name} {argument} names {version}", code == 0 and wanted in output, ended(code)):
+            checks.tail(output)
+    keystore, password, alias = os.path.join(resources, DEBUG_KEYSTORE[0]), *DEBUG_KEYSTORE[1:]
+    code, output = tool("keytool", "-list", "-keystore", keystore, "-storepass", password, "-rfc")
+    # Split as ListKeyStore.cpp splits it on Windows, where a line that does not end in \r\n is no alias.
+    aliases = [line[len("Alias name: "):] for line in output.split(LINE_END) if line.startswith("Alias name: ")]
+    if not checks.record("keytool lists the debug keystore's alias", code == 0 and aliases == [alias],
+                         f"{ended(code)}, {len(aliases)} aliases"):
+        checks.tail(java_errors(output))
+    jar, planted = os.path.join(work, TEST_JAR), os.path.join(work, "planted.jar")
+    for path in (jar, planted):
+        shutil.copyfile(os.path.join(resources, TEST_JAR), path)
+    before = signature(jar)
+    code, output = tool("jarsigner", "-keystore", keystore, "-storepass", password, "-keypass", password, jar, alias)
+    if not checks.record("jarsigner signs a copy of the test jar", code == 0 and before != signature(jar) != {},
+                         ended(code)):
+        checks.tail(java_errors(output))
+    code, output = tool("jarsigner", "-keystore", keystore, "-storepass", password + "-wrong", "-keypass", password,
+                        planted, alias)
+    checks.record("planted: jarsigner refuses a wrong password", code not in (0, None) and signature(planted) == before,
+                  ended(code))
+
+
+def java(args):
+    checks = Checks()
+    resources = os.path.join(os.path.abspath(args.engine), "platform", "android", "resources")
+    with work_folder() as work:
+        guarded("java", lambda: check_java(os.path.abspath(args.jre), resources, work, checks), checks)
+    return checks.finish()
 
 
 # ---------------------------------------------------------------- Android downloads, pinned
@@ -1909,6 +2017,7 @@ def selftest(args):
     selftest_fips(wrong)
     selftest_crypto_library(wrong)
     selftest_runtime(wrong)
+    selftest_java(wrong)
     for compiles, code, made, wanted in ((True, 0, True, True), (True, 1, False, False), (True, 0, False, False),
                                          (False, 1, False, True), (False, 0, True, False), (False, 1, True, False),
                                          (False, 0, False, False), (False, None, False, False)):
@@ -2446,6 +2555,81 @@ def selftest_runtime(wrong):
                ["Template.zip carries vcruntime140.dll"], wrong)
 
 
+def selftest_java(wrong):
+    """The Java mode with stand-ins for the tools, each answering wrong once."""
+    shipped = jre_script()
+    with tempfile.TemporaryDirectory() as folder:
+        resources, jre = os.path.join(folder, "resources"), os.path.join(folder, "jre")
+        os.makedirs(resources)
+        with zipfile.ZipFile(os.path.join(resources, TEST_JAR), "w") as jar:
+            jar.writestr("META-INF/ANDROIDD.SF", "signed in 2010")
+
+        def words(version=shipped.VERSION, maker=shipped.MAKER, signs="right", aliases=("androiddebugkey",), says=None):
+            write_text(os.path.join(jre, "release"), f'IMPLEMENTOR="{maker}"\nJAVA_RUNTIME_VERSION="{version}-LTS"\n')
+            feature = version.split("+")[0]
+
+            def stand_in(command, seconds, env=None):
+                name = os.path.basename(command[0])[:-len(EXE) or None]
+                # keytool in another language says no "Alias name:"
+                listed = aliases if env.get("JAVA_TOOL_OPTIONS") == JAVA_TOOL_OPTIONS else ()
+                answers = {"java": f"OpenJDK Runtime Environment Temurin-{says or version} (build x)\n",
+                           "javac": f"javac {feature}\n", "jlink": f"{feature}\n",
+                           "keytool": LINE_END.join(["Your keystore contains 1 entry",
+                                                     *(f"Alias name: {a}" for a in listed),
+                                                     "-----BEGIN CERTIFICATE-----", ""])}
+                if name != "jarsigner":
+                    return 0, answers[name]
+                right = command[command.index("-storepass") + 1] == DEBUG_KEYSTORE[1]
+                if signs == "any" or signs in ("right", "ends 1") and right:
+                    with zipfile.ZipFile(command[-2], "w") as jar:
+                        jar.writestr("META-INF/ANDROIDD.SF", "signed now")
+                    return (1, "") if signs == "ends 1" else (0, "")
+                return (0, "") if signs == "silent" else (1, "jarsigner error: keystore password was incorrect\n")
+
+            checks = Checks(quiet=True)
+            with tempfile.TemporaryDirectory() as work:
+                check_java(jre, resources, work, checks, run=stand_in)
+            return len(checks.names["ok"]), {word: names for word, names in checks.names.items()
+                                             if names and word != "ok"}
+
+        signing, planted = "jarsigner signs a copy of the test jar", "planted: jarsigner refuses a wrong password"
+        lists = "keytool lists the debug keystore's alias"
+        for what, got, wanted in (
+                ("the jre as it must be", words(), (7, {})),
+                ("told jarsigner failed", words(signs="never"), (6, {"FAIL": [signing]})),
+                ("jarsigner ends 0 and signs nothing", words(signs="silent"), (5, {"FAIL": [signing, planted]})),
+                ("jarsigner signs and ends 1", words(signs="ends 1"), (6, {"FAIL": [signing]})),
+                ("a wrong password is taken", words(signs="any"), (6, {"FAIL": [planted]})),
+                ("keytool lists another alias", words(aliases=("other",)), (6, {"FAIL": [lists]})),
+                ("java -version names another build", words(says="21.0.13.1+3"),
+                 (6, {"FAIL": [f"java -version names {shipped.VERSION}"]})),
+                ("another Temurin 21", words(version="21.0.14+7"), (6, {"UNTESTED": ["the shipped Java"]})),
+                ("another maker", words(maker="JetBrains s.r.o."), (6, {"FAIL": ["the jre is a Temurin 21"]})),
+                ("another version than 21", words(version="17.0.6+10"), (6, {"FAIL": ["the jre is a Temurin 21"]}))):
+            expect(f"java: {what}", got, wanted, wrong)
+
+        sdk, given = os.path.join(folder, "sdk"), os.path.join(folder, "given")
+
+        def sdk_files():
+            return sorted(os.path.relpath(os.path.join(at, name), sdk).replace(os.sep, "/")
+                          for at, _, names in os.walk(sdk) for name in names)
+
+        write_text(os.path.join(sdk, "jre", "bin", "release-17.dll"), "")
+        write_text(os.path.join(given, "release"), "")
+        try:
+            put_jre(given, sdk)
+            refused = False
+        except CannotCheck:
+            refused = True
+        kept = sdk_files()
+        write_text(os.path.join(given, "bin", "jarsigner.exe"), "")
+        with contextlib.redirect_stdout(io.StringIO()):
+            put_jre(given, sdk)
+        expect("java: assemble refuses a jre with no jarsigner.exe, and puts one that has it",
+               (refused, kept, sdk_files()),
+               (True, ["jre/bin/release-17.dll"], ["jre/bin/jarsigner.exe", "jre/release"]), wrong)
+
+
 def selftest_pack(wrong):
     """What an Android pack is called when it fails, and that both refusals are planted, with stand-ins for the rest."""
     kept = {name: globals()[name] for name in ("android_template", "template_is_pinned", "build_app", "check_downloads",
@@ -2507,7 +2691,8 @@ def main():
     sub.add_argument("--release")
     sub.add_argument("--record", action="store_true")
     sub.add_argument("--fips", action="store_true")
-    mode("assemble", assemble, "--engine", "--release", "--sdk")
+    mode("assemble", assemble, "--engine", "--release", "--jre", "--sdk")
+    mode("java", java, "--jre", "--engine")
     sub = mode("pack", pack, "--sdk", "--out", "--label")
     sub.add_argument("--android-sdk")
     sub.add_argument("--ant-launches", type=int, default=1)

@@ -643,11 +643,16 @@ jobs:
           del /q /f Native\Icon?
           del /q /f /s Native\Corona\tvos\frameworks
           del /q /f /s Native\Corona\mac\frameworks
+      # Adoptium's own zip of Eclipse Temurin JDK 21, its size and SHA-256 compared before windows-jre.py lays it out.
       - name: Put JRE in place
         shell: bash
         run: |
-          curl -sL https://github.com/coronalabs/binary-data/releases/download/1.0/jre.win32.7z -o jre.win32.7z
-          7z x jre.win32.7z -o"platform/windows/Bin" -y
+          curl -fsSL https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip -o temurin-jdk.zip
+          size=$(stat -c %s temurin-jdk.zip)
+          if [ "$size" != 205447663 ]; then echo "::error title=Java::temurin-jdk.zip has $size bytes, not 205447663"; exit 1; fi
+          echo "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2  temurin-jdk.zip" | sha256sum -c -
+          python .github/scripts/windows-jre.py lay temurin-jdk.zip platform/windows/Bin/jre
+          rm temurin-jdk.zip
       - name: Install Codesigning Tools
         shell: cmd
         run: |

@@ -73,7 +73,7 @@ jobs:
   build:
     name: Windows build
     runs-on: windows-2022
-    # The limits of the steps add up to 124 minutes, so a step at its limit still leaves time to upload the logs.
+    # The limits of the steps add up to 132 minutes, so a step at its limit still leaves time to upload the logs.
     timeout-minutes: 140
     steps:
       # The release builds the repository's own bytes, so no line ends are converted here either.
@@ -131,6 +131,22 @@ jobs:
           $missing += $absent
           if ($missing.Count) { $missing | ForEach-Object { Write-Host "::error title=Missing on this machine::$_" }; exit 1 }
           exit 0
+
+      # The installer's jre is laid out by windows-jre.py. Here it is the image's own Temurin JDK 21, which the image took
+      # from Adoptium's zip; when the image has moved to another Temurin 21, the Java tests still run on it and say so.
+      - name: Lay the image's Java out as the jre folder
+        id: jre
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: |
+          if (-not $env:JAVA_HOME_21_X64) { Write-Host '::error title=Java::JAVA_HOME_21_X64 is not set on this machine'; exit 1 }
+          python .github/scripts/windows-jre.py lay "$env:JAVA_HOME_21_X64" "$env:RUNNER_TEMP\jre" --other-temurin-21
+
+      # keytool and jarsigner called as the engine calls them, with a wrong password planted; no build is needed.
+      - name: Test the keystore tools on that Java
+        if: ${{ !cancelled() && steps.jre.outcome == 'success' }}
+        timeout-minutes: 5
+        run: python .github/windows-check/windows-check.py java --jre "$env:RUNNER_TEMP\jre" --engine .
 
       # Each solution builds even after another one failed, so that one run shows every error.
       - name: Build Corona.Shell.sln
@@ -197,12 +213,13 @@ jobs:
           $release = @(if ('${{ steps.release.outcome }}' -eq 'success') { '--release', "$env:RUNNER_TEMP\release" })
           python .github/windows-check/windows-check.py libraries --engine . --host "$env:RUNNER_TEMP\host" --out "$env:RUNNER_TEMP\run-logs\libraries" --fips @release
 
-      # The release gives the parts this job does not build; the Android template gets the list of pinned downloads.
+      # The release gives the parts this job does not build, the jre is the one laid out above, and the Android template
+      # gets the list of pinned downloads.
       - name: Put an SDK folder together
         id: sdk
-        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && steps.jre.outcome == 'success' }}
         timeout-minutes: 5
-        run: python .github/windows-check/windows-check.py assemble --engine . --release "$env:RUNNER_TEMP\release" --sdk "$env:RUNNER_TEMP\sdk"
+        run: python .github/windows-check/windows-check.py assemble --engine . --release "$env:RUNNER_TEMP\release" --jre "$env:RUNNER_TEMP\jre" --sdk "$env:RUNNER_TEMP\sdk"
 
       - name: Package a Windows app and a web app
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
