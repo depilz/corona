@@ -89,7 +89,7 @@ SIMULATOR_SECONDS = 60
 OUTPUT_TAIL_LINES = 40
 CASE_RUNS = itertools.count(1)
 NATIVE_DLL = "CoronaLabs.Corona.Native.dll"
-# The built programs that computed digests with Crypto++ before: each must now ask Windows' bcrypt.dll.
+# The built programs that compute digests: each must name Windows' bcrypt.dll and hold no CryptoPP.
 DIGEST_PROGRAMS = (NATIVE_DLL, "Corona Simulator.exe", "CoronaBuilder.exe")
 FIPS_KEY = r"SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy"
 FIPS_ON = (1, 4)  # 4 is REG_DWORD
@@ -1550,7 +1550,7 @@ def simulator_libraries_line(output, project):
     """A try too, said after worked=: a wrong answer warns, and does not change whether the Simulator ran a project."""
     try:
         word, detail = simulator_libraries(output, project)
-    except Exception as error:  # noqa: BLE001 - the answers could not be judged: that stops the work as a wrong one
+    except Exception as error:  # noqa: BLE001 - answers that cannot be judged count as wrong
         word, detail = "wrong", f"cannot be judged: {type(error).__name__}: {error}"
     print(f"windows-check: the Simulator's libraries: {word}: {detail}")
     if word == "wrong":
