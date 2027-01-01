@@ -2105,8 +2105,9 @@ def selftest_everyday(wrong):
     old = dict(golden, **{name: f"{golden[name]} before" for name in listed})
     everyday = [name for name in listed if name >= "q134"]
     expect("everyday queries whose answer changed", sorted(golden[name].split(" => ")[0] for name in everyday), [
-        "CREATE TABLE bag(returning)", "CREATE TABLE sack(nothing)", "SELECT count(*) FROM level WHERE open='true'",
-        "SELECT name FROM player GROUP BY team", "SELECT name, count(*) FROM player GROUP BY team",
+        "CREATE TABLE bag(returning)", "CREATE TABLE sack(nothing)", "INSERT INTO visit VALUES('2020-01-01')",
+        "SELECT count(*) FROM level WHERE open='true'", "SELECT name FROM player GROUP BY team",
+        "SELECT name, count(*) FROM player GROUP BY team",
         "SELECT names.id FROM names WHERE names.id=1", "SELECT open, done FROM level",
         "SELECT p.id FROM (SELECT id FROM player) p WHERE p.id=1",
         "SELECT player.name FROM player LEFT JOIN item ON item.player=player.id WHERE item.qty>4",

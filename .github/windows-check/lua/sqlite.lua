@@ -172,6 +172,11 @@ local function answer(db, query)
 	return ok and text or db:errmsg()
 end
 
+-- "ok" for a change that is made, or the error's text.
+local function change(db, sql)
+	return db:exec(sql) == sqlite3.OK and "ok" or db:errmsg()
+end
+
 local SAVED = {
 	returning = "CREATE TABLE bag (a, returning); INSERT INTO bag VALUES (1, 2)",
 	nothing = "CREATE TABLE bag (a, nothing); INSERT INTO bag VALUES (1, 2)",
@@ -180,6 +185,9 @@ local SAVED = {
 		ALTER TABLE player ADD COLUMN active BOOLEAN DEFAULT true; INSERT INTO player (id) VALUES (3)]],
 	index = [[CREATE TABLE price (id INTEGER PRIMARY KEY, value REAL); INSERT INTO price (value) VALUES (0.285), (1.5);
 		CREATE INDEX priceRound ON price (round(value, 2))]],
+	defaultIndex = [[CREATE TABLE player (id INTEGER PRIMARY KEY); INSERT INTO player VALUES (1), (2);
+		ALTER TABLE player ADD COLUMN active BOOLEAN DEFAULT true; CREATE INDEX playerActive ON player (active)]],
+	check = [[CREATE TABLE visit (day TEXT, CHECK (day <= date('now'))); INSERT INTO visit VALUES ('2020-01-01')]],
 }
 
 local function writeSaved(folder)
@@ -221,6 +229,26 @@ local function readSaved(folder)
 	suite.check("saved.index.reindex", db:exec("REINDEX"))
 	suite.check("saved.index.reindexed", answer(db, rounded:format("")))
 	suite.check("saved.index.reindexed.integrity", answer(db, "PRAGMA integrity_check"))
+	db:close()
+	db = open("defaultIndex")
+	local off = "UPDATE player SET active = 0 WHERE id = 1"
+	suite.check("saved.defaultIndex.update", change(db, off))
+	suite.check("saved.defaultIndex.delete", change(db, "DELETE FROM player WHERE id = 2"))
+	suite.check("saved.defaultIndex.reindex", change(db, "REINDEX"))
+	suite.check("saved.defaultIndex.reindexed.update", change(db, off))
+	suite.check("saved.defaultIndex.reindexed.delete", change(db, "DELETE FROM player WHERE id = 2"))
+	suite.check("saved.defaultIndex.reindexed", answer(db, "SELECT id, active FROM player"))
+	suite.check("saved.defaultIndex.reindexed.integrity", answer(db, "PRAGMA integrity_check"))
+	db:close()
+	db = open("check")
+	suite.check("saved.check", answer(db, "SELECT day FROM visit"))
+	suite.check("saved.check.insert", change(db, "INSERT INTO visit VALUES ('2020-01-02')"))
+	suite.check("saved.check.update", change(db, "UPDATE visit SET day = '2020-01-03' WHERE day = '2020-01-01'"))
+	-- The rows go into a new table whose CHECK both versions accept.
+	suite.check("saved.check.copy", change(db, [[CREATE TABLE new (day TEXT, CHECK (day <= CURRENT_DATE));
+		INSERT INTO new SELECT day FROM visit; DROP TABLE visit; ALTER TABLE new RENAME TO visit]]))
+	suite.check("saved.check.copied.insert", change(db, "INSERT INTO visit VALUES ('2020-01-04')"))
+	suite.check("saved.check.copied.integrity", answer(db, "PRAGMA integrity_check"))
 	db:close()
 end
 

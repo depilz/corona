@@ -155,3 +155,9 @@ q154=SELECT printf('%.2f',0.285) => printf('%.2f',0.285)=s:0.28
 q155=CREATE TABLE bag(returning) => ERROR 1 near "returning": syntax error
 q156=CREATE TABLE sack(nothing) => ERROR 1 near "nothing": syntax error
 q157=CREATE TABLE quoted("returning", "nothing") => 
+q158=CREATE TABLE visit(day TEXT, CHECK(day<=date('now'))) => 
+q159=INSERT INTO visit VALUES('2020-01-01') => STEP 1 non-deterministic use of date() in a CHECK constraint
+q160=CREATE TABLE trip(day TEXT, CONSTRAINT past CHECK(day<=CURRENT_DATE)) => 
+q161=INSERT INTO trip VALUES('2020-01-01') => 
+q162=INSERT INTO trip VALUES('9999-12-31') => STEP 19 CHECK constraint failed: past
+q163=SELECT day FROM trip => day=s:2020-01-01

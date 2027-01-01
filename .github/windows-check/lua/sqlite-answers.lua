@@ -197,6 +197,12 @@ SELECT printf('%.2f',0.285)
 CREATE TABLE bag(returning)
 CREATE TABLE sack(nothing)
 CREATE TABLE quoted("returning", "nothing")
+CREATE TABLE visit(day TEXT, CHECK(day<=date('now')))
+INSERT INTO visit VALUES('2020-01-01')
+CREATE TABLE trip(day TEXT, CONSTRAINT past CHECK(day<=CURRENT_DATE))
+INSERT INTO trip VALUES('2020-01-01')
+INSERT INTO trip VALUES('9999-12-31')
+SELECT day FROM trip
 ]]
 for line in list:gmatch( "[^\n]+" ) do ask( line ) end
 db:close()

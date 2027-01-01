@@ -1,4 +1,17 @@
+saved.check=2020-01-01
+saved.check.copied.insert=ok
+saved.check.copied.integrity=ok
+saved.check.copy=ok
+saved.check.insert=non-deterministic use of date() in a CHECK constraint
+saved.check.update=non-deterministic use of date() in a CHECK constraint
 saved.default=1,1,integer;2,1,integer;3,true,text
+saved.defaultIndex.delete=database disk image is malformed
+saved.defaultIndex.reindex=ok
+saved.defaultIndex.reindexed=1,0
+saved.defaultIndex.reindexed.delete=ok
+saved.defaultIndex.reindexed.integrity=ok
+saved.defaultIndex.reindexed.update=ok
+saved.defaultIndex.update=database disk image is malformed
 saved.index=
 saved.index.integrity=row 1 missing from index priceRound
 saved.index.notUsed=1

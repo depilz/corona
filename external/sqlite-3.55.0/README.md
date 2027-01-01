@@ -30,10 +30,10 @@ A platform that moves to this folder has to repeat the call at each place it ope
 
 ## Answers that differ from 3.19.0
 
-Found by the 157 questions of `.github/windows-check/lua/sqlite-answers.lua`, by the other SQLite cases of the
+Found by the 163 questions of `.github/windows-check/lua/sqlite-answers.lua`, by the other SQLite cases of the
 Windows check, and by comparing both versions on a Mac with more queries; SQLite's own list of changes covers the rest.
 
-In everyday queries and saved databases. The check asks for an example of each: the last 24 questions of
+In everyday queries and saved databases. The check asks for an example of each: the last 30 questions of
 `sqlite-answers.lua` and, for files that 3.19.0 wrote, `readSaved` in `sqlite.lua`.
 
 - A column next to `count`, `sum` or `avg`, or chosen by `GROUP BY` alone, comes from the first row of the group (was
@@ -43,16 +43,24 @@ In everyday queries and saved databases. The check asks for an example of each: 
   `SELECT v.id FROM v` names it `id` (was `v.id`), so Lua reads `row.id` and no longer `row["v.id"]`.
   `SELECT v.id AS id` gives `id` in both.
 - `DEFAULT true` and `DEFAULT false` mean 1 and 0 (were the texts `'true'` and `'false'`). Rows written before keep
-  their text and new ones hold the number, but in a column that `ALTER TABLE` added, the rows older than the column read
-  as the number too. `DEFAULT 'true'` keeps the text.
+  their text and new ones hold the number, but in a column that `ALTER TABLE` added, the rows older than the column
+  read as the number too. `DEFAULT 'true'` keeps the text. When 3.19.0 made an index on a column added that way, run
+  `REINDEX` before changing that column in the older rows or deleting them: until then both fail with "database disk
+  image is malformed", and a query that uses the index still finds those rows as `'true'`.
 - `returning` and `nothing` are keywords: as a name they need quotes. A database with a table, column, index, view or
-  trigger that has one of them without quotes cannot be read at all: each query on its tables fails with "malformed
-  database schema". After `PRAGMA writable_schema=ON` the name can get its quotes in the `sql` column of
-  `sqlite_master`; the file is then read as before, once it is opened again.
+  trigger that has one of them without quotes, or an alias inside a view or a trigger, cannot be read at all: each
+  query on its tables fails with "malformed database schema". After `PRAGMA writable_schema=ON` the name can get its
+  quotes in the `sql` column of `sqlite_master`, in every row that has it; the file is then read as before, once it is
+  opened again.
 - Rows may come in another order where a query has no `ORDER BY`, for example a `LEFT JOIN` with a condition on the
   second table.
 - `round(0.285,2)` gives 0.28 (was 0.29), and `printf('%.2f',0.285)` too. An index on such an expression that 3.19.0
-  wrote can miss rows, until `REINDEX`.
+  wrote can miss rows, until `REINDEX`. So can an index on a number turned into text or on `quote()`.
+- A `CHECK` that uses `date('now')` refuses every row: each `INSERT`, and each `UPDATE` of a column it names, fails
+  with "non-deterministic use of date() in a CHECK constraint", in new tables and in saved ones. `time`, `datetime`,
+  `julianday` and `strftime` do the same, with `'now'`, `'localtime'`, `'utc'` or no date. The saved rows can be read,
+  but `PRAGMA integrity_check` fails with the same error. `CURRENT_DATE`, `CURRENT_TIME` and `CURRENT_TIMESTAMP` in a
+  `CHECK` work in both versions: for a saved table, copy the rows into a new one that has them.
 
 Others:
 
@@ -62,6 +70,8 @@ Others:
 - Some error texts have other words: `file is not a database` (was `file is encrypted or is not a database`),
   `incomplete input` (was `near "…": syntax error`), `HAVING clause on a non-aggregate query`, and a failed CHECK
   names its expression.
+- A `CHECK` sees the value after it is converted to the column's type: `CHECK (typeof(a) = 'integer')` on an `INTEGER`
+  column accepts the text `'5'` (was refused).
 - A number of 15 digits or more, turned into text, may differ in the last digit.
 - `quote(0.1+0.2)` writes `0.30000000000000004` (was `3.00000000000000044408e-01`), the same number.
 - A decimal written inside a query is read exactly: `-1.25e300` in a query now equals the same number stored from Lua.
