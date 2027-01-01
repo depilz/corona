@@ -598,6 +598,20 @@ StringForLimitState( b2LimitState value )
 	return result;
 }
 
+static void
+PushWrapper( lua_State *L, b2Joint *joint )
+{
+	UserdataWrapper *wrapper = (UserdataWrapper *)joint->GetUserData();
+	if ( wrapper && UserdataWrapper::GetFinalizedValue() != wrapper )
+	{
+		wrapper->Push( L );
+	}
+	else
+	{
+		lua_pushnil( L );
+	}
+}
+
 int
 PhysicsJoint::ValueForKey( lua_State *L )
 {
@@ -978,13 +992,11 @@ PhysicsJoint::ValueForKey( lua_State *L )
 				}
 				else if ( 0 == strcmp( "joint1", key ) )
 				{
-					UserdataWrapper *wrapper = (UserdataWrapper *)joint->GetJoint1()->GetUserData();
-					wrapper->Push();
+					PushWrapper( L, joint->GetJoint1() );
 				}
 				else if ( 0 == strcmp( "joint2", key ) )
 				{
-					UserdataWrapper *wrapper = (UserdataWrapper *)joint->GetJoint2()->GetUserData();
-					wrapper->Push();
+					PushWrapper( L, joint->GetJoint2() );
 				}
 				else
 				{

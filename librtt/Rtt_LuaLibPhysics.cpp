@@ -1107,6 +1107,7 @@ JointTypeForString( const char *value )
 
 static int
 CreateAndPushJoint(
+	lua_State *L,
 	const ResourceHandle< lua_State >& luaStateHandle,
 	const PhysicsWorld& physics,
 	const b2JointDef& jointDef )
@@ -1128,7 +1129,7 @@ CreateAndPushJoint(
 		// and (3) joint has a weak back reference to wrapper.
 		joint->SetUserData( wrapper );
 
-		result = wrapper->Push();
+		result = wrapper->Push( L );
 	}
 
 	return result;
@@ -1219,7 +1220,7 @@ newJoint( lua_State *L )
 
 			jointDef.Initialize( body1, body2, point1, point2 );
 
-			result = CreateAndPushJoint( luaStateHandle, physics, jointDef );
+			result = CreateAndPushJoint( L, luaStateHandle, physics, jointDef );
 		}
 
 		else if ( strcmp( kPivotJointType, jointType ) == 0 )
@@ -1236,7 +1237,7 @@ newJoint( lua_State *L )
 
 			jointDef.Initialize( body1, body2, point1 );
 
-			result = CreateAndPushJoint( luaStateHandle, physics, jointDef );
+			result = CreateAndPushJoint( L, luaStateHandle, physics, jointDef );
 		}
 
 		else if ( strcmp( kPistonJointType, jointType ) == 0 )
@@ -1259,7 +1260,7 @@ newJoint( lua_State *L )
 
 			jointDef.Initialize( body1, body2, anchor, axis );
 
-			result = CreateAndPushJoint( luaStateHandle, physics, jointDef );
+			result = CreateAndPushJoint( L, luaStateHandle, physics, jointDef );
 		}
 
 		else if ( strcmp( kFrictionJointType, jointType ) == 0 )
@@ -1276,7 +1277,7 @@ newJoint( lua_State *L )
 
 			jointDef.Initialize( body1, body2, point1 );
 
-			result = CreateAndPushJoint( luaStateHandle, physics, jointDef );
+			result = CreateAndPushJoint( L, luaStateHandle, physics, jointDef );
 		}
 
 		else if ( strcmp( kWeldJointType, jointType ) == 0 )
@@ -1293,7 +1294,7 @@ newJoint( lua_State *L )
 
 			jointDef.Initialize( body1, body2, point1 );
 
-			result = CreateAndPushJoint( luaStateHandle, physics, jointDef );
+			result = CreateAndPushJoint( L, luaStateHandle, physics, jointDef );
 		}
 
 		else if ( strcmp( kWheelJointType, jointType ) == 0 )
@@ -1320,7 +1321,7 @@ newJoint( lua_State *L )
 
 			jointDef.Initialize( body1, body2, point, axis );
 
-			result = CreateAndPushJoint( luaStateHandle, physics, jointDef );
+			result = CreateAndPushJoint( L, luaStateHandle, physics, jointDef );
 		}
 
 		else if ( strcmp( kPulleyJointType, jointType ) == 0 )
@@ -1356,7 +1357,7 @@ newJoint( lua_State *L )
 
 			jointDef.Initialize( body1, body2, fixedAnchor1, fixedAnchor2, bodyAnchor1, bodyAnchor2, ratio );
 
-			result = CreateAndPushJoint( luaStateHandle, physics, jointDef );
+			result = CreateAndPushJoint( L, luaStateHandle, physics, jointDef );
 		}
 
 		else if ( strcmp( kTouchJointType, jointType ) == 0 )
@@ -1379,7 +1380,7 @@ newJoint( lua_State *L )
 			jointDef.maxForce = 1000.f * body->GetMass();
 			body->SetAwake( true );
 
-			result = CreateAndPushJoint( luaStateHandle, physics, jointDef );
+			result = CreateAndPushJoint( L, luaStateHandle, physics, jointDef );
 		}
 
 		else if ( strcmp( kGearJointType, jointType ) == 0 )
@@ -1397,7 +1398,7 @@ newJoint( lua_State *L )
 
 			jointDef.ratio = luaL_toreal( L, 6 );
 
-			result = CreateAndPushJoint( luaStateHandle, physics, jointDef );
+			result = CreateAndPushJoint( L, luaStateHandle, physics, jointDef );
 		}
 
 		else if ( strcmp( kRopeJointType, jointType ) == 0 )
@@ -1421,7 +1422,7 @@ newJoint( lua_State *L )
 
 			jointDef.maxLength = (body1->GetPosition() - body2->GetPosition()).Length();
 
-			result = CreateAndPushJoint( luaStateHandle, physics, jointDef );
+			result = CreateAndPushJoint( L, luaStateHandle, physics, jointDef );
 		}
         else
         {
