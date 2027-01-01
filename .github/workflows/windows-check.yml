@@ -103,8 +103,7 @@ jobs:
           git update-index --skip-worktree "$script"
           printf '@echo Not signed: %%1\r\n@exit /b 0\r\n' > "$script"
 
-      # The image has Visual Studio 2022 with the v143 tools, their MFC, the SDK and the runtime files: this step
-      # installs nothing, and fails naming what is missing.
+      # The image holds these; installing is a new question, so this step only looks.
       - name: Look for the compiler, MFC, the SDK and the runtime files
         id: tools
         shell: powershell
@@ -132,8 +131,7 @@ jobs:
           if ($missing.Count) { $missing | ForEach-Object { Write-Host "::error title=Missing on this machine::$_" }; exit 1 }
           exit 0
 
-      # The installer's jre is laid out by windows-jre.py. Here it is the image's own Temurin JDK 21, which the image took
-      # from Adoptium's zip; when the image has moved to another Temurin 21, the Java tests still run on it and say so.
+      # The image took this JDK from Adoptium's zip; another Temurin 21 still runs the tests, as UNTESTED.
       - name: Lay the image's Java out as the jre folder
         id: jre
         if: ${{ !cancelled() }}
@@ -146,7 +144,7 @@ jobs:
       - name: Take Adoptium's Java zip once and compare it with the image's
         id: adoptium
         if: ${{ !cancelled() && github.run_attempt == 1 && github.event.action == 'opened' && github.head_ref == 'task/windows-toolset-java' }}
-        timeout-minutes: 4
+        timeout-minutes: 5
         run: |
           $zip = "$env:RUNNER_TEMP\temurin-jdk.zip"
           curl.exe --fail --location --silent --show-error --output $zip https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip
@@ -184,7 +182,7 @@ jobs:
           if ($env:ADOPTIUM_JRE) { $jre = $env:ADOPTIUM_JRE; Write-Host "The Java tests use Adoptium's zip, laid out in $jre" }
           elseif ('${{ steps.jre.outcome }}' -eq 'success') {
             $jre = "$env:RUNNER_TEMP\jre"
-            Write-Host "::notice title=Java::Adoptium's zip was not taken in this run (that step: ${{ steps.adoptium.outcome }}), so the Java tests use the image's copy"
+            Write-Host "::notice title=Java::Adoptium's zip was not used in this run (that step: ${{ steps.adoptium.outcome }}), so the Java tests use the image's copy"
           }
           else { Write-Host '::error title=Java::No jre folder was laid out'; exit 1 }
           Add-Content -LiteralPath $env:GITHUB_OUTPUT "jre=$jre"
@@ -262,8 +260,7 @@ jobs:
           $release = @(if ('${{ steps.release.outcome }}' -eq 'success') { '--release', "$env:RUNNER_TEMP\release" })
           python .github/windows-check/windows-check.py libraries --engine . --host "$env:RUNNER_TEMP\host" --out "$env:RUNNER_TEMP\run-logs\libraries" --fips @release
 
-      # The release gives the parts this job does not build, the jre is the one chosen above, and the Android template
-      # gets the list of pinned downloads.
+      # The release gives the parts this job does not build, the jre the one chosen above; Android gets the pinned downloads.
       - name: Put an SDK folder together
         id: sdk
         if: ${{ !cancelled() && steps.release.outcome == 'success' && steps.java.outcome == 'success' }}
