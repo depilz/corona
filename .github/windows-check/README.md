@@ -40,8 +40,8 @@ Windows runner with no secret, then uses what it built:
   ```
 
   The last one needs the submodules the workflow names in `SUBMODULES`.
-- **On a Windows machine** with Visual Studio 2022, the v142 tools and their MFC: run the `run:` lines of the
-  workflow's build job in their order, from the root of the repository.
+- **On a Windows machine** with Visual Studio 2022, the v143 tools and their MFC, and Windows SDK 10.0.26100: run the
+  `run:` lines of the workflow's build job in their order, from the root of the repository.
 
 `python3 .github/windows-check/windows-check.py --help` lists every mode and its options.
 
