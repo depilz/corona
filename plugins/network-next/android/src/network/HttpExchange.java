@@ -131,7 +131,15 @@ interface HttpExchange
 		public void cancel()
 		{
 			fCancelled = true;
-			fConnection.disconnect();
+			try
+			{
+				fConnection.disconnect();
+			}
+			catch (RuntimeException e)
+			{
+				// Closing a TLS connection writes to the network, and Android may refuse that on the UI thread; the request's own thread closes it then.
+				NetworkRequest.debug("The connection could not be closed on this thread: %s", e);
+			}
 		}
 
 		private void stopIfCancelled() throws IOException
