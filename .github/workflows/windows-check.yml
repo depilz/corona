@@ -48,7 +48,7 @@ env:
   WINDOWS_SDK_VERSION: "10.0.19041.0"
   # The submodules the three solutions read; windows-files.py fails when one of them is left out.
   SUBMODULES: >-
-    external/Box2D external/CryptoPP external/live-libs external/luafilesystem external/luasocket
+    external/Box2D external/CryptoPP external/live-libs
     plugins/gameNetwork plugins/licensing plugins/network simulator-extensions/welcomescreen
     subrepos/composer subrepos/easing subrepos/timer subrepos/transition subrepos/widget
 

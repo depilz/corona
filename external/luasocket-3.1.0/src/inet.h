@@ -20,6 +20,9 @@
 
 #ifdef _WIN32
 #define LUASOCKET_INET_ATON
+#if defined(_WIN32_WINNT) && (_WIN32_WINNT <= 0x0501)
+#define LUASOCKET_INET_PTON
+#endif
 #endif
 
 int inet_open(lua_State *L);

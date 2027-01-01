@@ -32,7 +32,7 @@
     <ClCompile Include="..\..\..\external\hmac\hmac_sha2.c" />
     <ClCompile Include="..\..\..\external\hmac\sha2.c" />
     <ClCompile Include="..\..\..\external\lsqlite3-7\lsqlite3.c" />
-    <ClCompile Include="..\..\..\external\luafilesystem\src\lfs.c" />
+    <ClCompile Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.c" />
     <ClCompile Include="..\..\..\external\LuaHashMap\LuaHashMap.c" />
     <ClCompile Include="..\..\..\external\smoothpolygon\SmoothPolygon.cpp" />
     <ClCompile Include="..\..\..\external\vulkan\utils\volk.c" />
@@ -290,7 +290,7 @@
     <ClCompile Include="Rtt_HTTPClientWindows.cpp" />
     <ClCompile Include="..\..\..\librtt\Rtt_RuntimeDelegate.cpp" />
     <ClCompile Include="..\..\..\librtt\Rtt_RuntimeDelegatePlayer.cpp">
-      <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug.Simulator|Win32'">..\..\..\external\luasocket\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug.Simulator|Win32'">..\..\..\external\luasocket-3.1.0\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="..\..\..\librtt\Rtt_Scheduler.cpp" />
     <ClCompile Include="..\..\..\librtt\Rtt_SimpleCachedPath.cpp" />
@@ -321,7 +321,7 @@
     <ClInclude Include="..\..\..\external\b2Separator-cpp\b2Separator.h" />
     <ClInclude Include="..\..\..\external\hmac\hmac_sha2.h" />
     <ClInclude Include="..\..\..\external\hmac\sha2.h" />
-    <ClInclude Include="..\..\..\external\luafilesystem\src\lfs.h" />
+    <ClInclude Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.h" />
     <ClInclude Include="..\..\..\external\LuaHashMap\LuaHashMap.h" />
     <ClInclude Include="..\..\..\external\smoothpolygon\SmoothPolygon.h" />
     <ClInclude Include="..\..\..\external\vulkan\utils\volk.h" />

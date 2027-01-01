@@ -1,7 +1,8 @@
 name: Library drift
 
-# Fails when the external/luasocket or external/luafilesystem pin differs from the commit that
-# external/luasocket-3.1.0 and external/luafilesystem-1.9.0 were last reviewed against.
+# Linux builds the external/luasocket and external/luafilesystem submodules, every other platform the folders
+# external/luasocket-3.1.0 and external/luafilesystem-1.9.0. Fails when a pin differs from the commit that its
+# folder was last reviewed against.
 
 on:
   pull_request:

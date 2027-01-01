@@ -164,7 +164,7 @@ $(foreach src, $(SRCS), $(eval $(call ruletemp, $(src))) )
 SOCKET_FILES = ftp headers http ltn12 mbox mime smtp socket ssl tp url
 SOCKET_DST = $(patsubst %, ../lua/socket/%.c, $(SOCKET_FILES))
 
-../lua/socket/%.c : ../../../external/luasocket/src/%.lua
+../lua/socket/%.c : ../../../external/luasocket-3.1.0/src/%.lua
 	@mkdir -p ../lua/socket/
 	@../../../bin/mac/lua2c.sh $< ../lua/socket/. $(UPPER_CONFIG) ../../../bin/mac
 

@@ -25,7 +25,7 @@ ifeq ($(config),Debug)
   TARGETDIR  = obj/Debug
   TARGET     = $(TARGETDIR)/libsocket.a
   DEFINES   += -DRtt_DEBUG -DLUA_USE_APICHECK
-  INCLUDES  += -I../../../external/luasocket/src -I../../../external/lua-5.1.3/src -I../../../librtt/Corona
+  INCLUDES  += -I../../../external/luasocket-3.1.0/src -I../../../external/lua-5.1.3/src -I../../../librtt/Corona
   ALL_CPPFLAGS  += $(CPPFLAGS) -MMD -MP $(DEFINES) $(INCLUDES)
   ALL_CFLAGS    += $(CFLAGS) $(ALL_CPPFLAGS) $(ARCH) -g
   ALL_CXXFLAGS  += $(CXXFLAGS) $(ALL_CFLAGS) -fno-exceptions -fno-rtti
@@ -49,7 +49,7 @@ ifeq ($(config),Release)
   TARGETDIR  = obj/Release
   TARGET     = $(TARGETDIR)/libsocket.a
   DEFINES   += -DNDEBUG
-  INCLUDES  += -I../../../external/luasocket/src -I../../../external/lua-5.1.3/src -I../../../librtt/Corona
+  INCLUDES  += -I../../../external/luasocket-3.1.0/src -I../../../external/lua-5.1.3/src -I../../../librtt/Corona
   ALL_CPPFLAGS  += $(CPPFLAGS) -MMD -MP $(DEFINES) $(INCLUDES)
   ALL_CFLAGS    += $(CFLAGS) $(ALL_CPPFLAGS) $(ARCH) -O2
   ALL_CXXFLAGS  += $(CXXFLAGS) $(ALL_CFLAGS) -fno-exceptions -fno-rtti
@@ -152,59 +152,59 @@ $(GCH): $(PCH)
 	$(SILENT) $(CXX) -x c++-header $(ALL_CXXFLAGS) -MMD -MP $(DEFINES) $(INCLUDES) -o "$@" -MF "$(@:%.gch=%.d)" -c "$<"
 endif
 
-$(OBJDIR)/auxiliar.o: ../../../external/luasocket/src/auxiliar.c
+$(OBJDIR)/auxiliar.o: ../../../external/luasocket-3.1.0/src/auxiliar.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/buffer.o: ../../../external/luasocket/src/buffer.c
+$(OBJDIR)/buffer.o: ../../../external/luasocket-3.1.0/src/buffer.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/compat.o: ../../../external/luasocket/src/compat.c
+$(OBJDIR)/compat.o: ../../../external/luasocket-3.1.0/src/compat.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/except.o: ../../../external/luasocket/src/except.c
+$(OBJDIR)/except.o: ../../../external/luasocket-3.1.0/src/except.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/inet.o: ../../../external/luasocket/src/inet.c
+$(OBJDIR)/inet.o: ../../../external/luasocket-3.1.0/src/inet.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/io.o: ../../../external/luasocket/src/io.c
+$(OBJDIR)/io.o: ../../../external/luasocket-3.1.0/src/io.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/luasocket_core.o: ../../../external/luasocket/src/luasocket.c
+$(OBJDIR)/luasocket_core.o: ../../../external/luasocket-3.1.0/src/luasocket.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/mime.o: ../../../external/luasocket/src/mime.c
+$(OBJDIR)/mime.o: ../../../external/luasocket-3.1.0/src/mime.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/options.o: ../../../external/luasocket/src/options.c
+$(OBJDIR)/options.o: ../../../external/luasocket-3.1.0/src/options.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/select.o: ../../../external/luasocket/src/select.c
+$(OBJDIR)/select.o: ../../../external/luasocket-3.1.0/src/select.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/tcp.o: ../../../external/luasocket/src/tcp.c
+$(OBJDIR)/tcp.o: ../../../external/luasocket-3.1.0/src/tcp.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/timeout.o: ../../../external/luasocket/src/timeout.c
+$(OBJDIR)/timeout.o: ../../../external/luasocket-3.1.0/src/timeout.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/udp.o: ../../../external/luasocket/src/udp.c
+$(OBJDIR)/udp.o: ../../../external/luasocket-3.1.0/src/udp.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 
-$(OBJDIR)/usocket.o: ../../../external/luasocket/src/usocket.c
+$(OBJDIR)/usocket.o: ../../../external/luasocket-3.1.0/src/usocket.c
 	@echo $(notdir $<)
 	$(SILENT) $(CC) $(ALL_CFLAGS) $(FORCE_INCLUDE) -o "$@" -MF $(@:%.o=%.d) -c "$<"
 

@@ -181,7 +181,7 @@
     <ClCompile Include="..\..\..\librtt\Rtt_Lua.cpp" />
     <ClCompile Include="..\..\..\librtt\Corona\CoronaLog.c" />
     <ClCompile Include="..\..\..\external\lpeg\lpeg.c" />
-    <ClCompile Include="..\..\..\external\luafilesystem\src\lfs.c" />
+    <ClCompile Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.c" />
     <ClCompile Include="..\..\..\librtt\Core\Rtt_VersionTimestamp.c" />
     <ClCompile Include="..\..\..\librtt\Core\Rtt_Time.c" />
     <ClCompile Include="..\..\..\external\hmac\hmac_sha2.c" />
@@ -338,7 +338,7 @@
     <ClInclude Include="..\..\..\librtt\Rtt_Lua.h" />
     <ClInclude Include="..\..\..\librtt\Corona\CoronaLog.h" />
     <ClInclude Include="..\..\..\external\lpeg\lpeg.h" />
-    <ClInclude Include="..\..\..\external\luafilesystem\src\lfs.h" />
+    <ClInclude Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.h" />
     <ClInclude Include="..\..\..\librtt\Core\Rtt_VersionTimestamp.h" />
     <ClInclude Include="..\..\..\librtt\Core\Rtt_Time.h" />
     <ClInclude Include="..\..\..\external\hmac\hmac_sha2.h" />
@@ -438,6 +438,6 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\..\..\external\luafilesystem\src\lfs.def" />
+    <None Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.def" />
   </ItemGroup>
 </Project>

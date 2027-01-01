@@ -11,10 +11,10 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\..\external\luafilesystem\src\lfs.c" />
+    <ClCompile Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.c" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\..\..\external\luafilesystem\src\lfs.h" />
+    <ClInclude Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.h" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <SccProjectName>luafilesystem_dll</SccProjectName>

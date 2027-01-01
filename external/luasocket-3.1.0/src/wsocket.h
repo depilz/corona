@@ -5,6 +5,16 @@
 * LuaSocket toolkit
 \*=========================================================================*/
 
+/*
+* If project does not target a specific Windows desktop OS version, then target Windows XP.
+* When targeting XP, inet_pton() function won't be defined in "WS2tcpip.h" file,
+* forcing the LuaSocket library to use its internal implementation.
+*/
+#if !defined(WINVER) && !defined(_WIN32_WINNT)
+#define WINVER 0x0501
+#define _WIN32_WINNT WINVER
+#endif
+
 /*=========================================================================*\
 * WinSock include files
 \*=========================================================================*/
@@ -29,5 +39,8 @@ typedef t_socket *p_socket;
 #ifndef AI_NUMERICSERV
 #define AI_NUMERICSERV (0)
 #endif
+
+/* Returns the message of gai_strerror() as a UTF-8 string. */
+char* wsocket_gai_strerror_utf8(int errorCode);
 
 #endif /* WSOCKET_H */
