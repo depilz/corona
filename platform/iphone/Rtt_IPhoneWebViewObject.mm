@@ -447,6 +447,13 @@ static EventTypeForNavigationType( WKNavigationType t )
 
 	using namespace Rtt;
 
+	// WebKit can still report a navigation after the web view object is gone.
+	if ( ! fOwner )
+	{
+		decisionHandler(WKNavigationActionPolicyCancel);
+		return;
+	}
+
 	NSURL *url = navigationAction.request.URL;
 
 	const char *urlString = [[url absoluteString] UTF8String];
@@ -477,7 +484,7 @@ static EventTypeForNavigationType( WKNavigationType t )
 {
 	using namespace Rtt;
 
-	if ( isLoading )
+	if ( isLoading && fOwner )
 	{
 		isLoading = NO;
 
@@ -493,6 +500,11 @@ static EventTypeForNavigationType( WKNavigationType t )
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error
 {
 	using namespace Rtt;
+
+	if ( ! fOwner )
+	{
+		return;
+	}
 
 	isLoading = NO;
 
