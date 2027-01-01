@@ -647,7 +647,7 @@ jobs:
       - name: Put JRE in place
         shell: bash
         run: |
-          curl -fsSL --retry 3 https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip -o temurin-jdk.zip
+          curl -fsSL --retry 3 --retry-all-errors https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip -o temurin-jdk.zip
           size=$(stat -c %s temurin-jdk.zip)
           if [ "$size" != 205447663 ]; then echo "::error title=Java::temurin-jdk.zip has $size bytes, not 205447663"; exit 1; fi
           echo "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2  temurin-jdk.zip" | sha256sum -c -

@@ -130,9 +130,9 @@ jobs:
           $missing += $absent
           # Printed only: what the projects' copy lines get, here and after vcvars32.bat, which the release build calls.
           $project = "$PWD\platform\windows\Corona.Native.Library.Win32\Corona.Native.Library.Win32.vcxproj"
-          $ask = "`"$vs\MSBuild\Current\Bin\MSBuild.exe`" `"$project`" -nologo -p:Configuration=Release -p:Platform=Win32 -getProperty:VCInstallDir -getProperty:VCToolsRedistVersion"
+          $ask = "`"$vs\MSBuild\Current\Bin\MSBuild.exe`" `"$project`" -nologo -p:Configuration=Release.App -p:Platform=Win32 -getProperty:VCInstallDir -getProperty:VCToolsRedistVersion"
           $batch = "$env:RUNNER_TEMP\runtime-folder.cmd"
-          Set-Content -LiteralPath $batch -Encoding ascii -Value '@echo off', 'echo MSBuild in this job:', $ask, "call `"$vs\VC\Auxiliary\Build\vcvars32.bat`" >nul", 'echo MSBuild after vcvars32.bat:', $ask
+          Set-Content -LiteralPath $batch -Encoding ascii -Value '@echo off', 'echo MSBuild in this job:', $ask, "call `"$vs\VC\Auxiliary\Build\vcvars32.bat`" >nul", 'echo MSBuild after vcvars32.bat, VCToolsVersion=%VCToolsVersion%:', $ask
           cmd /d /c $batch
           if ($missing.Count) { $missing | ForEach-Object { Write-Host "::error title=Missing on this machine::$_" }; exit 1 }
           exit 0
