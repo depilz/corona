@@ -15,7 +15,7 @@ Files:
 - `policy.json`: what the checker enforces (minimum OS, denied and allowed APIs, the SDK the policy was last reviewed
   against).
 - `launch-screen-test.lua`: the test of the packager's launch-screen warning.
-- `live-manifest-test.lua`: the test of the two text files the Android packager puts in a Live Build on macOS.
+- `live-manifest-test.lua`: the test of the two text files the Android packager puts in a Live Build.
 
 ## Minimum OS
 
@@ -109,7 +109,7 @@ bin/mac/lua .github/template-guards/live-manifest-test.lua
 ```
 
 It loads the real `platform/android/create_build_properties.lua`, builds small projects with fixed file times in a
-temporary folder, and compares the whole list of files with what Apache Ant 1.8.1 gives for the same projects: names
+temporary folder, and compares the whole list of files with what Apache Ant 1.8.1 gave for the same projects: names
 and order, times, links, default and user excludes, and what happens when a file cannot be read or written. A case
 marked `differs` says where the two are meant to differ. It exits 0 when every case passes. No workflow runs it.
 

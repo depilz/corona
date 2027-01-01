@@ -1,4 +1,4 @@
--- Checks the two text files the Android packager puts in a Live Build on macOS:
+-- Checks the two text files the Android packager puts in a Live Build:
 -- the manifest (one line per project file) and the copy of the exclude list.
 --
 -- Run from anywhere, on a Mac, with the Lua of the repository:
@@ -6,9 +6,9 @@
 --
 -- It loads the real platform/android/create_build_properties.lua, builds small
 -- projects in a temporary folder with fixed file times, and compares the whole
--- manifest. The expected lines are what Apache Ant 1.8.1, which writes these
--- files on the other platforms, gives for the same projects. A case with
--- "differs" says where the two are meant to differ.
+-- manifest. The expected lines are what Apache Ant 1.8.1, which once wrote these
+-- files, gave for the same projects. A case with "differs" says where the two are
+-- meant to differ.
 
 local scriptDir = arg[0]:match("^(.*)/") or "."
 local root = scriptDir .. "/../.."

@@ -172,9 +172,8 @@ function androidCreateProperties(destinationDirectory, packageName, projectDirec
 	buildPropertiesFileHandle:write(json.encode(buildProperties))
 	buildPropertiesFileHandle:close()
 
-	-- Create the build.xml file exclusion list
-	-- (note that build.xml needs the file to exist so we always create it
-	-- even if it's empty)
+	-- Create the list of files a Live Build leaves out
+	-- (androidWriteLiveBuildManifest() needs the file to exist, even if it's empty)
 	errorMessage = nil
 	local excludesFilePath = destinationDirectory .. "/excludesfile.properties"
 	local excludesFileHandle, errorMessage = io.open( excludesFilePath, "wb" )

@@ -17,7 +17,6 @@
 #include "Rtt_MPlatformServices.h"
 #include "Rtt_TargetAndroidAppStore.h"
 #include "Rtt_FileSystem.h"
-#include "Rtt_JavaHost.h"
 #include "Rtt_DeviceBuildData.h"
 
 #include "ListKeyStore.h"
@@ -28,16 +27,14 @@
 #include "stdafx.h"
 #include "WinString.h"
 #include "Interop/Ipc/CommandLine.h"
-#if !defined( Rtt_NO_GUI )
+#if defined( Rtt_NO_GUI )
+#include "Rtt_WinConsolePlatform.h"
+#else
 #include "Simulator.h"
 #endif
 #endif
 
-#if USE_JNI
-#include "AntHost.h"
-#endif
-
-#if defined( Rtt_MAC_ENV )
+#if defined( Rtt_MAC_ENV ) || defined( Rtt_LINUX_ENV )
 #include <pwd.h>
 #include <unistd.h>
 #endif
@@ -560,16 +557,18 @@ AndroidAppPackager::CreateBuildProperties( const AppPackagerParams& params, cons
 	return result;
 }
 
-#if defined( Rtt_MAC_ENV )
-
-// Takes the last folders off the text of a path. A ".." would be followed through a
-// symbolic link instead, away from the folders beside the Simulator.
+// Takes the last folders off the text of a path. On macOS and Linux a ".." would be followed through a
+// symbolic link instead, away from the folders beside the Simulator. Windows resolves it by the text.
 static std::string
 ParentFolder( std::string path, int levels )
 {
 	for ( ; levels > 0; levels-- )
 	{
+#if defined( Rtt_WIN_ENV )
+		path.append( "\\.." );
+#else
 		path = path.substr( 0, path.rfind( '/' ) );
+#endif
 	}
 	return path;
 }
@@ -578,22 +577,29 @@ ParentFolder( std::string path, int levels )
 static std::string
 FindNativeAndroidFolder( const std::string& resourcesDir )
 {
-	// The account's home, which is what Java's "user.home" is on macOS whatever $HOME says.
+#if !defined( Rtt_WIN_ENV )
+	// The account's home, whatever $HOME says.
 	const struct passwd *account = getpwuid( getuid() );
 	const std::string home = ( account && account->pw_dir ) ? account->pw_dir : "";
+#endif
 
-	// Same places and order as the "corona.native.android" conditions of build.xml.
 	const std::string candidates[] = {
 		ParentFolder( resourcesDir, 1 ) + "/Native/Corona/android",
 		ParentFolder( resourcesDir, 3 ) + "/Native/Corona/android",
 		ParentFolder( resourcesDir, 5 ) + "/android",
+#if !defined( Rtt_WIN_ENV )
 		home + "/Library/Application Support/Corona/Native/Corona/android",
+#endif
 		resourcesDir + "/Native/Corona/android",
 	};
-	for ( const std::string& candidate : candidates )
+	for ( std::string candidate : candidates )
 	{
-		if ( 0 == access( candidate.c_str(), F_OK ) )
+		if ( Rtt_FileExists( candidate.c_str() ) )
 		{
+#if defined( Rtt_WIN_ENV )
+			// The path of the template goes to 7za.exe, whose separator is the backslash.
+			ReplaceString( candidate, "/", "\\" );
+#endif
 			return candidate;
 		}
 	}
@@ -626,7 +632,35 @@ WriteLiveBuildFiles( lua_State *L, const char *tmpDir, const char *srcDir )
 	return failure;
 }
 
-#endif // Rtt_MAC_ENV
+// Runs a command and returns its exit code. On Windows it has to be one program with its arguments:
+// the Simulator starts it without a shell.
+static int
+RunStep( const std::string& command, int debugBuildProcess )
+{
+#if defined( Rtt_WIN_ENV )
+	WinString commandLine;
+	commandLine.SetUTF8( command.c_str() );
+#if defined( Rtt_NO_GUI )
+	std::wstring consoleCommand( commandLine.GetUTF16() );
+	if (debugBuildProcess <= 1)
+	{
+		consoleCommand.append( L" > nul" );
+	}
+	return WinConsolePlatform::RunSystemCommand( consoleCommand );
+#else
+	Interop::Ipc::CommandLine::SetOutputCaptureEnabled( true );
+	Interop::Ipc::CommandLineRunResult result = Interop::Ipc::CommandLine::RunUntilExit( commandLine.GetUTF16() );
+	if (debugBuildProcess > 1 || 0 != result.GetExitCode())
+	{
+		Rtt_Log( "%s", result.GetOutput().c_str() );
+	}
+	CSimulatorApp *app = (CSimulatorApp *)AfxGetApp();
+	return ( app && app->IsStopBuildRequested() ) ? -1 : result.GetExitCode();
+#endif
+#else
+	return system( command.c_str() );
+#endif
+}
 
 char *
 AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir )
@@ -682,9 +716,6 @@ AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir 
 			}
 		}
 
-#if defined( Rtt_MAC_ENV )
-
-		// build.xml holds the same steps for the other platforms, which run them with Ant.
 		if (debugBuildProcess > 0)
 		{
 			Rtt_Log("Prepackage: Building server data file");
@@ -703,18 +734,68 @@ AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir 
 			failure.append( fResourcesDir.GetString() );
 		}
 
-		const std::string templateZip = nativeDir + "/resource/android-template.zip";
-		const std::string gradleLibs = nativeDir + "/lib/gradle";
+		const std::string templateZip = nativeDir + LUA_DIRSEP "resource" LUA_DIRSEP "android-template.zip";
+		const std::string gradleLibs = nativeDir + LUA_DIRSEP "lib" LUA_DIRSEP "gradle";
 		const std::string tmpDirStr = EscapeArgument( tmpDir );
+		auto run = [&]( const std::string& command, const std::string& message )
+		{
+			if (! failure.empty())
+			{
+				return;
+			}
+			if (debugBuildProcess > 1)
+			{
+				Rtt_Log("Prepackage: running: %s\n", command.c_str());
+			}
+			if (0 != RunStep( command, debugBuildProcess ))
+			{
+				failure = message;
+			}
+		};
+
+#if defined( Rtt_WIN_ENV )
+
+		const std::string tmpDirPath = tmpDir;
+		const std::string zipToolStr = EscapeArgument( ParentFolder( fResourcesDir.GetString(), 1 ) + "\\7za.exe" );
+
+		run( zipToolStr + " x -y " + EscapeArgument( templateZip ) + " -o" + tmpDirStr,
+			"failed to unpack the Android template " + templateZip );
+		if (failure.empty())
+		{
+			const std::string appLibs = tmpDirPath + "\\template\\app\\libs";
+			CopyDirectoryTreeSettings settings{};
+			settings.ParamsPointer = params;
+			settings.SourceDirectoryPath = gradleLibs.c_str();
+			settings.DestinationDirectoryPath = appLibs.c_str();
+			if (! CopyDirectoryTree( settings ))
+			{
+				failure = "failed to copy the Android libraries from " + gradleLibs;
+				if (! Rtt_StringIsEmpty( params->GetBuildMessage() ))
+				{
+					failure.append( "\n" );
+					failure.append( params->GetBuildMessage() );
+				}
+			}
+		}
+		run( zipToolStr + " a -tzip " + EscapeArgument( tmpDirPath + "\\input.zip" ) + " " + EscapeArgument( tmpDirPath + "\\*" )
+				+ " -x!resource.car",
+			"failed to create input.zip in " + tmpDirPath );
+
+#else
+
 		const std::string appLibsStr = tmpDirStr + "/template/app/libs";
 
-		// "unzip" finds a damaged template, which "ditto" does not. But "unzip" would copy a quarantine
-		// mark of the template to gradlew and setup.sh, which have to run.
+		// "unzip" finds a damaged template, which "ditto" does not. But on macOS "unzip" would copy a
+		// quarantine mark of the template to gradlew and setup.sh, which have to run.
 		const std::string templateZipStr = EscapeArgument( templateZip );
 
 		const struct { std::string command; std::string failure; } steps[] = {
 			{
+#if defined( Rtt_LINUX_ENV )
+				"/usr/bin/unzip -tqq " + templateZipStr + " && /usr/bin/unzip -qq -o " + templateZipStr + " -d " + tmpDirStr,
+#else
 				"/usr/bin/unzip -tqq " + templateZipStr + " && /usr/bin/ditto -x -k --noqtn " + templateZipStr + " " + tmpDirStr,
+#endif
 				"failed to unpack the Android template " + templateZip
 			},
 			{
@@ -726,25 +807,21 @@ AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir 
 				"failed to copy the Android libraries from " + gradleLibs
 			},
 			{
+#if defined( Rtt_LINUX_ENV )
+				// Nothing reads the file, and Linux may not have "zip".
+				"cd " + tmpDirStr + " && { test ! -x /usr/bin/zip || /usr/bin/zip -qr input.zip . -x resource.car; }",
+#else
 				"cd " + tmpDirStr + " && /usr/bin/zip -qr input.zip . -x resource.car",
+#endif
 				"failed to create input.zip in " + std::string( tmpDir )
 			},
 		};
 		for ( const auto& step : steps )
 		{
-			if (! failure.empty())
-			{
-				break;
-			}
-			if (debugBuildProcess > 1)
-			{
-				Rtt_Log("Prepackage: running: %s\n", step.command.c_str());
-			}
-			if (0 != system( step.command.c_str() ))
-			{
-				failure = step.failure;
-			}
+			run( step.command, step.failure );
 		}
+
+#endif // Rtt_WIN_ENV
 
 		if (failure.empty())
 		{
@@ -756,178 +833,6 @@ AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir 
 			Rtt_Log("%s\n", failure.c_str());
 			params->SetBuildMessage( failure.c_str() );
 		}
-
-#else // Windows and Linux
-
-		std::string liveBuildStr;
-		std::string liveBuildTMPManifestFileStr;
-
-		if (params->IsLiveBuild())
-		{
-			liveBuildStr = "YES";
-			liveBuildTMPManifestFileStr = tmpDir;
-			liveBuildTMPManifestFileStr.append("/output/assets/_corona_live_build_manifest.txt");
-			liveBuildTMPManifestFileStr = EscapeArgument(liveBuildTMPManifestFileStr);
-		}
-		else
-		{
-			liveBuildStr = "NO";
-		}
-
-		std::string javaCmd;
-#if defined(Rtt_MAC_ENV) || defined(Rtt_LINUX_ENV)
-		javaCmd = "/usr/bin/java";
-#else // Windows
-		std::string jdkPath = Rtt::JavaHost::GetJdkPath();
-
-		javaCmd = jdkPath + "\\bin\\java.exe";
-#endif
-
-		const char kCmdFormat[] = "\"%s\" -Djava.class.path=%s org.apache.tools.ant.launch.Launcher %s -DTEMP_DIR=%s -DSRC_DIR=%s -DBUNDLE_DIR=%s -DLIVE_BUILD=%s -DLIVE_BUILD_MANIFEST_FILE=%s -f %s/build.xml build-input-zip";
-
-		char cmdBuf[20480];
-
-		std::string jarPathStr;
-		std::string tmpDirStr = EscapeArgument(tmpDir);
-		std::string srcDirStr = EscapeArgument(params->GetSrcDir());
-		std::string resourcesDirStr = EscapeArgument(fResourcesDir.GetString());
-
-		jarPathStr.append(fResourcesDir.GetString());
-		jarPathStr.append("/");
-		jarPathStr.append("ant.jar");
-
-#if defined(Rtt_MAC_ENV) || defined(Rtt_LINUX_ENV)
-		jarPathStr.append(":");
-#else // Windows
-		jarPathStr.append(";");
-#endif
-		jarPathStr.append(fResourcesDir.GetString());
-		jarPathStr.append("/");
-		jarPathStr.append("ant-launcher.jar" );
-
-#if defined(Rtt_MAC_ENV) || defined(Rtt_LINUX_ENV)
-		jarPathStr.append(":");
-#else // Windows
-		jarPathStr.append(";");
-#endif
-		jarPathStr.append(fResourcesDir.GetString());
-		jarPathStr.append("/");
-		jarPathStr.append("AntLiveManifest.jar");
-		jarPathStr = EscapeArgument(jarPathStr);
-
-		const char *antDebugFlag = "-q";
-		if (debugBuildProcess >= 2)
-		{
-			antDebugFlag = "-v";
-		}
-		if (debugBuildProcess > 4)
-		{
-			antDebugFlag = "-d";
-		}
-
-		snprintf(cmdBuf, sizeof(cmdBuf), kCmdFormat,
-				 javaCmd.c_str(),
-				 jarPathStr.c_str(),
-				 antDebugFlag,
-				 tmpDirStr.c_str(),
-				 srcDirStr.c_str(),
-				 resourcesDirStr.c_str(),
-				 liveBuildStr.c_str(),
-				 liveBuildTMPManifestFileStr.c_str(),
-				 resourcesDirStr.c_str() );
-		
-		if (debugBuildProcess > 0)
-		{
-			Rtt_Log("Prepackage: Building server data file");
-		}
-
-		if (debugBuildProcess > 1)
-		{
-			Rtt_Log("Prepackage: running: %s\n", cmdBuf);
-		}
-
-#if defined(Rtt_MAC_ENV) || defined(Rtt_LINUX_ENV)
-
-		iresult = system( cmdBuf );
-		
-#else // Windows
-
-#if !defined( Rtt_NO_GUI )
-		WinString cmdBufStr;
-		cmdBufStr.SetUTF8(cmdBuf);
-
-		std::wstring utf16CommandLine(cmdBufStr.GetUTF16());
-
-		Interop::Ipc::CommandLine::SetOutputCaptureEnabled(true);
-		Interop::Ipc::CommandLineRunResult cmdResult = Interop::Ipc::CommandLine::RunUntilExit(utf16CommandLine.c_str());
-
-		iresult = cmdResult.GetExitCode();
-
-		CSimulatorApp *pApp = ((CSimulatorApp *)AfxGetApp());
-		if (pApp!= NULL && pApp->IsStopBuildRequested())
-		{
-			// A request to stop the build was made while the Java was running
-			iresult = -1;
-		}
-
-		if (debugBuildProcess > 1)
-		{
-			std::string output = cmdResult.GetOutput();
-			Rtt_Log("%s", output.c_str());
-		}
-#else
-		// due to windows bug whole thing must be quoted for some reason
-		int len = strlen(cmdBuf);
-		for (int i = len; i>0; i--) {
-			cmdBuf[i] = cmdBuf[i - 1];
-		}
-		cmdBuf[0] = '"';
-		cmdBuf[len + 1] = '"';
-		cmdBuf[len + 2] = 0;
-		iresult = system(cmdBuf);
-#endif
-
-#endif
-
-#if USE_JNI
-		AntHost	antTask;
-
-		char buildFilePath[1024];
-		snprintf( buildFilePath, sizeof(buildFilePath), "%s%sbuild.xml", fResourcesDir.GetString(), LUA_DIRSEP );
-
-		antTask.SetProperty( "TEMP_DIR", tmpDir );
-		antTask.SetProperty( "SRC_DIR", params->GetSrcDir() );
-		antTask.SetProperty( "BUNDLE_DIR", fResourcesDir.GetString() );
-		antTask.SetProperty( "LIVE_BUILD", liveBuildStr.c_str() );
-		antTask.SetProperty( "LIVE_BUILD_MANIFEST_FILE", liveBuildTMPManifestFileStr.c_str() );
-
-		String debugBuildProcessPref;
-		int debugBuildProcess = 0;
-		fServices.GetPreference( "debugBuildProcess", &debugBuildProcessPref );
-
-		if (! debugBuildProcessPref.IsEmpty())
-		{
-			debugBuildProcess = (int) strtol(debugBuildProcessPref.GetString(), (char **)NULL, 10);
-		}
-		else
-		{
-			debugBuildProcess = 0;
-		}
-
-		String antResult;
-		int antCode;
-
-		antCode = antTask.AntCall( buildFilePath, "build-input-zip", debugBuildProcess, &antResult );
-		Rtt_ASSERT( antCode == 1 );
-		if ( antCode == 0 )
-		{
-			Rtt_TRACE_SIM( ( "ANT build-input-zip failed: %s", antResult.GetString() ) );
-		}
-		if ( antCode == 1 )
-			iresult = 0;
-#endif
-
-#endif // Rtt_MAC_ENV
 
 		if ( iresult == 0 )
 		{
