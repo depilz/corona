@@ -1,7 +1,7 @@
 # Template guards
 
 Checks that keep the prebuilt iOS and tvOS templates, and the apps packaged from them, within what current Apple
-tools accept. There are three:
+tools accept. There are three guards, and beside them a test of the Android packager:
 
 | Guard | Where it runs | On a problem |
 |---|---|---|
@@ -15,6 +15,7 @@ Files:
 - `policy.json`: what the checker enforces (minimum OS, denied and allowed APIs, the SDK the policy was last reviewed
   against).
 - `launch-screen-test.lua`: the test of the packager's launch-screen warning.
+- `live-manifest-test.lua`: the test of the two text files the Android packager puts in a Live Build on macOS.
 
 ## Minimum OS
 
@@ -100,6 +101,17 @@ lua .github/template-guards/launch-screen-test.lua
 It loads the real iOS packager with its modules stubbed and no command run, and checks four cases: `UILaunchImages`
 alone and neither key warn, `UILaunchStoryboardName` alone and both keys do not, and packaging goes on in all four.
 It exits 0 when every case passes.
+
+The Live Build manifest test needs a Mac and the repository's own Lua, and runs from any directory:
+
+```sh
+bin/mac/lua .github/template-guards/live-manifest-test.lua
+```
+
+It loads the real `platform/android/create_build_properties.lua`, builds small projects with fixed file times in a
+temporary folder, and compares the whole list of files with what Apache Ant 1.8.1 gives for the same projects: names
+and order, times, links, default and user excludes, and what happens when a file cannot be read or written. A case
+marked `differs` says where the two are meant to differ. It exits 0 when every case passes. No workflow runs it.
 
 ## Reviewing the policy for a new SDK
 
