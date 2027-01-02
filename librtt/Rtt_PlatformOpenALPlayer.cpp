@@ -609,7 +609,24 @@ PlatformOpenALPlayer::RetainInstance()
 	else
 	{
 #ifdef USE_STATIC_MIXER
+		const bool starts_clean = ( 0 == sRefCount );
+		if ( starts_clean )
+		{
+			// Ending the interruption can already halt channels, and their callbacks belong to a closed Lua state.
+			for ( unsigned int i = 0; i < sOpenALPlayer->numberOfChannels; i++ )
+			{
+				sOpenALPlayer->SwapChannelCallback( (int)i, LUA_NOREF );
+			}
+		}
 		ALmixer_EndInterruption();
+		if ( starts_clean )
+		{
+			ALmixer_HaltChannel( -1 );
+			sOpenALPlayer->isSuspended = false;
+			// Only after the halt: a channel that ends lowers its group's channel count.
+			ALmixer_ResetGroups();
+			sOpenALPlayer->audioGroups = AudioGroups();
+		}
 		Internal_ForceFreePendingData();
 		// The last runtime may have ended ducked while suspended, when the master gain could not be written.
 		sOpenALPlayer->RestoreFromFocusDuck();
