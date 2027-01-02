@@ -162,10 +162,19 @@ class AppleTextBitmap : public AppleBitmap
 		virtual PlatformBitmap::Format GetFormat() const;
 		virtual U32 GetBleedX() const { return fBleedX; }
 		virtual U32 GetBleedY() const { return fBleedY; }
+		virtual PlatformBitmap* NewColorGlyphs( Rtt_Allocator* context );
 
 	protected:
+		typedef enum { kGray, kWhite, kBlack } Ink; // kGray draws a mask, the others RGBA pixels
+
+		AppleTextBitmap( const AppleTextBitmap& mask, void *colors );
+
+		void GetMargins( U32& x, U32& y ) const;
 		void UpdateBleed() const;
-		U8* Draw( Rtt_Allocator* context, U32 bleedX, U32 bleedY ) const;
+		U8* Draw( Rtt_Allocator* context, U32 bleedX, U32 bleedY, Ink ink ) const;
+		U8* Crop( U8 *bits, U32 marginX, U32 marginY, Ink ink ) const;
+		U8* DrawWithBleed( Rtt_Allocator* context, Ink ink ) const;
+		U8* DrawColorGlyphs( Rtt_Allocator* context, void *mask ) const;
 #ifdef Rtt_DEBUG
 		void PrintChannel( const U8 *bytes ) const;
 #endif
@@ -180,6 +189,8 @@ class AppleTextBitmap : public AppleBitmap
 		bool fIsMultiline;
 		bool fIsCutAtHeight; // Taller than the height it was given
 		NSTextAlignment fTextAlignment;
+		bool fIsColor; // Holds the glyphs with colors of their own
+		bool fIsParted; // Those glyphs are in another bitmap
 };
 
 

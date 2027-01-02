@@ -18,7 +18,10 @@
 #include "Display/Rtt_DisplayDefaults.h"
 #include "Display/Rtt_RectPath.h"
 #include "Display/Rtt_Shader.h"
+#include "Display/Rtt_ShaderFactory.h"
+#include "Display/Rtt_TextureFactory.h"
 #include "Renderer/Rtt_Geometry_Renderer.h"
+#include "Renderer/Rtt_Renderer.h"
 #include "Renderer/Rtt_Uniform.h"
 #include "Rtt_GroupObject.h"
 #include "Rtt_LuaProxyVTable.h"
@@ -83,6 +86,33 @@ PlatformAlignment( const char alignment[], bool isPhysical )
 		return isStart ? "left" : ( isEnd ? "right" : alignment );
 	#endif
 #endif
+}
+
+// Quick test on the UTF-8 bytes, so that a text without these characters pays nothing else. It also lets some plain symbols through.
+static bool
+MayHaveColorGlyphs( const char text[] )
+{
+	for ( const U8 *p = (const U8*)text; *p; p++ )
+	{
+		switch ( *p )
+		{
+			case 0xF0: // U+1F000 to U+1FFFF
+				if ( 0x9F == p[1] ) { return true; }
+				break;
+			case 0xE2: // U+203C to U+2BFF
+				if ( ( 0x80 == p[1] && p[2] >= 0xBC ) || ( p[1] > 0x80 && p[1] < 0xB0 ) ) { return true; }
+				break;
+			case 0xE3: // U+3030 to U+303F, U+3280 to U+32BF
+				if ( ( 0x80 == p[1] && p[2] >= 0xB0 ) || 0x8A == p[1] ) { return true; }
+				break;
+			case 0xEF: // U+FE0F, which asks for the emoji look
+				if ( 0xB8 == p[1] && 0x8F == p[2] ) { return true; }
+				break;
+			default:
+				break;
+		}
+	}
+	return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -205,7 +235,11 @@ TextObject::TextObject( Display& display, const char text[], PlatformFont *font,
 	fBoxHeight( Rtt_REAL_0 ),
 	fBleedX( Rtt_REAL_0 ),
 	fBleedY( Rtt_REAL_0 ),
-	fMaskUniform( Rtt_NEW( display.GetAllocator(), Uniform( display.GetAllocator(), Uniform::kMat3 ) ) )
+	fMaskUniform( Rtt_NEW( display.GetAllocator(), Uniform( display.GetAllocator(), Uniform::kMat3 ) ) ),
+	fIsColorEmoji( display.GetDefaults().IsColorEmoji() ),
+	fColorGlyphs( NULL ),
+	fColorGeometry( NULL ),
+	fColorProgram( NULL )
 {
 	if ( ! fOriginalFont )
 	{
@@ -235,6 +269,7 @@ TextObject::~TextObject()
 
 	QueueRelease( fMaskUniform );
 	QueueRelease( fGeometry );
+	ResetColorGlyphs();
 
 #ifdef Rtt_WIN_PHONE_ENV
 	TextObjectCollection& collection = GetCollection();
@@ -292,6 +327,16 @@ TextObject::Initialize()
 	const char *alignment = PlatformAlignment( fAlignment.GetString(), fDisplay.GetDefaults().IsTextAlignPhysical() );
 	BitmapPaint *paint = BitmapPaint::NewBitmap( fDisplay.GetRuntime(), text, *font, pixelW, pixelH, alignment, fBaselineOffset );
 	PlatformBitmap *bitmap = paint->GetBitmap(); Rtt_ASSERT( bitmap );
+
+	ResetColorGlyphs();
+	if ( fIsColorEmoji && MayHaveColorGlyphs( text ) )
+	{
+		PlatformBitmap *colorGlyphs = bitmap->NewColorGlyphs( fDisplay.GetAllocator() );
+		if ( colorGlyphs )
+		{
+			fColorGlyphs = BitmapPaint::NewBitmap( fDisplay.GetTextureFactory(), colorGlyphs, false );
+		}
+	}
 
 	Real contentW = Rtt_IntToReal( bitmap->Width() - 2 * bitmap->GetBleedX() );
 	Real contentH = Rtt_IntToReal( bitmap->Height() - 2 * bitmap->GetBleedY() );
@@ -374,6 +419,7 @@ void
 TextObject::Reset()
 {
 	SetMask( NULL, NULL );
+	ResetColorGlyphs();
 
 	Rtt_DELETE( fScaledFont );
 	fScaledFont = NULL;
@@ -511,6 +557,7 @@ TextObject::Prepare( const Display& display )
 	if ( shouldUpdate )
 	{
 		UpdateTextGeometry();
+		UpdateColorGlyphs();
 	}
 #endif
 }
@@ -548,6 +595,69 @@ TextObject::UpdateTextGeometry()
 }
 #endif
 
+void
+TextObject::ResetColorGlyphs()
+{
+	Rtt_DELETE( fColorGlyphs );
+	fColorGlyphs = NULL;
+	QueueRelease( fColorGeometry );
+	fColorGeometry = NULL;
+}
+
+void
+TextObject::UpdateColorGlyphs()
+{
+	QueueRelease( fColorGeometry );
+	fColorGeometry = NULL;
+
+	Geometry *geometry = GetTextGeometry();
+	if ( ! fColorGlyphs || ! geometry )
+	{
+		return;
+	}
+
+	// The same matrix that finds the letters in the mask, so both stay together whatever the app does to the object
+	Matrix toMask;
+	CalculateMaskMatrix( toMask, GetSrcToDstMatrix(), *GetMask() );
+
+	const U32 count = geometry->GetVerticesUsed();
+	fColorGeometry = Rtt_NEW( fDisplay.GetAllocator(), Geometry( fDisplay.GetAllocator(), geometry->GetPrimitiveType(), count, 0, false ) );
+	const Geometry::Vertex *src = geometry->GetVertexData();
+	Geometry::Vertex *dst = fColorGeometry->GetVertexData();
+	for ( U32 i = 0; i < count; i++ )
+	{
+		Vertex2 uv = { src[i].x, src[i].y };
+		toMask.Apply( uv );
+		dst[i].Zero();
+		dst[i].x = src[i].x;
+		dst[i].y = src[i].y;
+		dst[i].u = uv.x;
+		dst[i].v = uv.y;
+		dst[i].q = Rtt_REAL_1;
+		dst[i].rs = dst[i].gs = dst[i].bs = dst[i].as = src[i].as;
+	}
+	fColorGeometry->SetVerticesUsed( count );
+
+	RenderData data;
+	fDisplay.GetShaderFactory().GetDefault().Prepare( data, 0, 0, ShaderResource::kDefault );
+	fColorProgram = data.fProgram;
+}
+
+void
+TextObject::DrawColorGlyphs( Renderer& renderer ) const
+{
+	if ( fColorGeometry && ShouldDraw() && GetPath().IsFillVisible() )
+	{
+		RenderData data;
+		data.fGeometry = fColorGeometry;
+		data.fProgram = fColorProgram;
+		data.fFillTexture0 = fColorGlyphs->GetTexture();
+		data.fBlendMode = GetFillData().fBlendMode;
+		data.fBlendEquation = GetFillData().fBlendEquation;
+		renderer.Insert( & data );
+	}
+}
+
 Geometry*
 TextObject::GetTextGeometry() const
 {
@@ -578,6 +688,7 @@ TextObject::Draw( Renderer& renderer ) const
 	fillData.fGeometry = GetTextGeometry();
 	Super::Draw( renderer, fillData );
 #endif
+	DrawColorGlyphs( renderer );
 }
 
 const LuaProxyVTable&
@@ -651,6 +762,20 @@ TextObject::SetFont( PlatformFont *newValue )
 		Reset();
 	}
 }
+
+void
+TextObject::SetColorEmoji( bool newValue )
+{
+	if ( newValue != fIsColorEmoji )
+	{
+		fIsColorEmoji = newValue;
+		if ( MayHaveColorGlyphs( fText.GetString() ) )
+		{
+			Reset();
+		}
+	}
+}
+
 void
 TextObject::SetAlignment( const char* newValue )
 {

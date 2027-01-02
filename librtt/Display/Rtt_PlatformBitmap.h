@@ -122,6 +122,9 @@ class PlatformBitmap
 		virtual U32 GetBleedX() const { return 0; }
 		virtual U32 GetBleedY() const { return 0; }
 
+		// Moves the glyphs with colors of their own from a text's mask to a new bitmap of the same size; NULL if there are none
+		virtual PlatformBitmap* NewColorGlyphs( Rtt_Allocator* context ) { return NULL; }
+
 		// Returns width of image when upright
 		virtual U32 UprightWidth() const;
 
@@ -192,6 +195,8 @@ class PlatformBitmap
 	public:
 		static size_t BytesPerPixel( Format format );
 		static S32 CalculateRotation( Orientation start, Orientation end );
+		// Moves what a white and a black drawing (premultiplied RGBA) have alike from the mask to "black"; false if nothing
+		static bool PartColorGlyphs( const U8 *white, U8 *black, U8 *mask, size_t count );
 		static bool GetColorByteIndexesFor(Format format, int *alphaIndex, int *redIndex, int *greenIndex, int *blueIndex);
 
 	protected:

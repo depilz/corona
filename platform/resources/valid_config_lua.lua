@@ -37,6 +37,7 @@ application = {
 		},
 		shaderPrecision = "",
 		physicalTextAlign = false,
+		colorEmoji = false,
 	},
 
 	license = {

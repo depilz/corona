@@ -12,9 +12,9 @@ Files:
 - `config.lua`, `plant.lua`: settings that the script changes in the copy it runs.
 - `../scripts/text-set.py`: the script. It needs Python 3 and nothing else.
 
-The set holds 37 texts: many scripts, both directions, emoji, spaces and line breaks. Each one is drawn with the system
-font and its bold one, in three sizes, with no width and with two widths, and with `left`, `center`, `right`, `start`
-and `end`. Two more rows per text have a fixed height and `xScale` 2. That is 3,404 rows, named
+The set holds 40 texts: many scripts, both directions, emoji, symbols, spaces and line breaks. Each one is drawn with
+the system font and its bold one, in three sizes, with no width and with two widths, and with `left`, `center`, `right`,
+`start` and `end`. Two more rows per text have a fixed height and `xScale` 2. That is 3,680 rows, named
 `<direction>-<text>.<font>.<size>.w<width>.<align>`.
 
 ## macOS Simulator
@@ -35,7 +35,7 @@ Pack the project once with each engine, under two package names, and install bot
 `adb root` (the "Google APIs" images do; the "Google Play" ones do not).
 
 ```sh
-python3 .github/scripts/text-set.py project my-project            # --scale 2 and --physical as needed
+python3 .github/scripts/text-set.py project my-project            # --scale 2, --physical and --color as needed
 python3 .github/scripts/text-set.py android --serial emulator-5554 --package com.example.old old
 python3 .github/scripts/text-set.py android --serial emulator-5554 --package com.example.new new
 python3 .github/scripts/text-set.py compare old new
@@ -57,6 +57,26 @@ outside; such rows are accepted if the same text gains ink outside at `xScale` 1
 `check <run> --sides physical` needs no second run. It looks at the texts with a width and says whether each line touches
 the side that its alignment names. With `--sides reading`, `left` and `right` are the start and the end of each
 paragraph, which is what Android does unless `physicalTextAlign` is `true` in `config.lua`.
+
+## Emoji in their own colors
+
+`--color`, with `mac` and `project`, sets `colorEmoji` to `true` in `config.lua`. Draw the set with and without it, with
+the same engine:
+
+```sh
+python3 .github/scripts/text-set.py compare without with --color
+python3 .github/scripts/text-set.py colors with
+```
+
+`compare --color` lets the colors of the texts with emoji or symbols in their name differ, but never their width, height
+or `baselineOffset`. The alpha of each pixel may differ by 2 of 255 at most, for rounding, so it finds colors that are
+moved, missing or drawn twice. `ltr-plain-form` asks for the plain form of its symbols (U+FE0E), so it must stay the
+same. It fails if no text with emoji differs. It does not know which colors are right, so look at the pictures.
+
+`colors <run>` needs no second run. It says whether each text with emoji has pixels in colors of its own, and no other
+text has any. It fails on a run without the key, and on an engine that does not know the key. It skips the two texts
+with symbols: `ltr-symbols` has colors on Android and none on Apple systems, and `ltr-symbols-dark` holds the symbols
+that the system draws in grey or black.
 
 ## Before you trust a result
 

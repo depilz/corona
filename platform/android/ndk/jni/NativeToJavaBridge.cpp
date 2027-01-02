@@ -910,7 +910,7 @@ NativeToJavaBridge::ResumeSound( uintptr_t id )
 bool
 NativeToJavaBridge::RenderText(
 	const char *text, const char *fontName, float fontSize, bool isBold,
-	int wrapWidth, int clipWidth, int clipHeight, const char *alignment, AndroidImageData &result, Rtt::Real &baselineOffset, int &bleedX, int &bleedY)
+	int wrapWidth, int clipWidth, int clipHeight, const char *alignment, int color, AndroidImageData &result, Rtt::Real &baselineOffset, int &bleedX, int &bleedY)
 {
 	NativeTrace trace( "NativeToJavaBridge::RenderText" );
 
@@ -920,7 +920,7 @@ NativeToJavaBridge::RenderText(
 	{
 		jmethodID methodId = bridge.getEnv()->GetStaticMethodID(
 					bridge.getClass(), "callRenderText",
-					"(Lcom/ansca/corona/CoronaRuntime;JLjava/lang/String;Ljava/lang/String;FZIIILjava/lang/String;[F)Z");
+					"(Lcom/ansca/corona/CoronaRuntime;JLjava/lang/String;Ljava/lang/String;FZIIILjava/lang/String;I[F)Z");
 		if (methodId)
 		{
 			jfloatArray outBaselineOffset = bridge.getEnv()->NewFloatArray(3);
@@ -933,7 +933,7 @@ NativeToJavaBridge::RenderText(
 				wasRendered = bridge.getEnv()->CallStaticBooleanMethod(
 								bridge.getClass(), methodId, fCoronaRuntime, (jlong)(uintptr_t)(&result),
 								textJ.getValue(), fontNameJ.getValue(),
-								jFontSize, isBold, wrapWidth, clipWidth, clipHeight, alignmentJ.getValue(), outBaselineOffset);
+								jFontSize, isBold, wrapWidth, clipWidth, clipHeight, alignmentJ.getValue(), color, outBaselineOffset);
 				HandleJavaException();
 			}
 			jfloat* offsetArrJ = bridge.getEnv()->GetFloatArrayElements(outBaselineOffset, NULL);

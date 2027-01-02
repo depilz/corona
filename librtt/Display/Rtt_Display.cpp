@@ -400,6 +400,10 @@ Display::ReadRenderingConfig( lua_State *L, int index, ProgramHeader& programHea
     GetDefaults().SetTextAlignPhysical( lua_toboolean( L, -1 ) );
     lua_pop( L, 1 );
 
+    lua_getfield( L, index, "colorEmoji" );
+    GetDefaults().SetColorEmoji( lua_toboolean( L, -1 ) );
+    lua_pop( L, 1 );
+
     ScaleMode scaleMode = ToScaleMode( L, index );
 
     if ( kAdaptive == scaleMode )

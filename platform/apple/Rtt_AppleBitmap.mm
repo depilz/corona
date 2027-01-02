@@ -766,7 +766,7 @@ AppleTextBitmapCreateAttributes( UIFont *font )
 }
 
 static NSDictionary*
-AppleTextBitmapCreateAttributes( UIFont *font, NSTextAlignment alignment )
+AppleTextBitmapCreateAttributes( UIFont *font, NSTextAlignment alignment, UIColor *color = [UIColor whiteColor] )
 {
 	NSMutableDictionary *result = [NSMutableDictionary dictionaryWithDictionary:AppleTextBitmapCreateAttributes( font )];
 
@@ -778,8 +778,8 @@ AppleTextBitmapCreateAttributes( UIFont *font, NSTextAlignment alignment )
 	}
 	[paragraph release];
 
-	// NOTE: You must specify the color white b/c CGContextSetGrayFillColor has no effect on the text color
-	[result setValue:[UIColor whiteColor] forKey:NSForegroundColorAttributeName];
+	// NOTE: You must specify the color b/c the context's fill color has no effect on the text color
+	[result setValue:color forKey:NSForegroundColorAttributeName];
 
 	return result;
 }
@@ -811,6 +811,14 @@ AppleTextBitmapCreateAlignedText( NSString *text, NSDictionary *attributes, bool
 	return result;
 }
 
+static NSAttributedString*
+AppleTextBitmapCopyWithColor( NSAttributedString *text, id color )
+{
+	NSMutableAttributedString *result = [text mutableCopy];
+	[result addAttribute:NSForegroundColorAttributeName value:color range:NSMakeRange( 0, result.length )];
+	return result;
+}
+
 #ifdef Rtt_IPHONE_ENV
 static bool
 StartsWithLineBreakAndOverflows( NSString *text, UIFont *font, NSTextAlignment alignment, CGSize size )
@@ -832,7 +840,9 @@ AppleTextBitmap::AppleTextBitmap( const char str[], const PlatformFont& font, Re
 	fBleedY( 0 ),
 	fIsMultiline( w > Rtt_REAL_0 ),
 	fIsCutAtHeight( false ),
-	fTextAlignment(AppleAlignment::AlignmentForString(alignment))
+	fTextAlignment(AppleAlignment::AlignmentForString(alignment)),
+	fIsColor( false ),
+	fIsParted( false )
 {
 	fText = [[NSString alloc] initWithUTF8String:str];
 
@@ -1013,6 +1023,15 @@ HasInk( const U8 *data, size_t width, size_t rows, size_t stride )
 	return false;
 }
 
+void
+AppleTextBitmap::GetMargins( U32& x, U32& y ) const
+{
+	// Even numbers keep the sides of the bitmap multiples of 4
+	const size_t marginMax = ( (size_t)ceil( 0.5 * fFont.pointSize ) + 1 ) & ~1;
+	x = (U32)Min( marginMax, ( ( GetMaxTextureSize() - (size_t)fDimensions.width ) / 2 ) & ~1 );
+	y = (U32)Min( marginMax, ( ( GetMaxTextureSize() - (size_t)fDimensions.height ) / 2 ) & ~1 );
+}
+
 // Draws the text with a margin all around, and keeps as much of the margin as the glyphs reach
 void
 AppleTextBitmap::UpdateBleed() const
@@ -1024,11 +1043,9 @@ AppleTextBitmap::UpdateBleed() const
 		return;
 	}
 
-	// Even numbers keep the sides of the bitmap multiples of 4
-	const size_t marginMax = ( (size_t)ceil( 0.5 * fFont.pointSize ) + 1 ) & ~1;
-	const size_t mx = Min( marginMax, ( ( GetMaxTextureSize() - w ) / 2 ) & ~1 );
-	const size_t my = Min( marginMax, ( ( GetMaxTextureSize() - h ) / 2 ) & ~1 );
-	U8 *bits = Draw( NULL, (U32)mx, (U32)my );
+	U32 mx, my;
+	GetMargins( mx, my );
+	U8 *bits = Draw( NULL, mx, my, kGray );
 	if ( ! bits )
 	{
 		return;
@@ -1036,54 +1053,118 @@ AppleTextBitmap::UpdateBleed() const
 
 	const size_t stride = w + 2 * mx;
 	const size_t rows = h + ( fIsCutAtHeight ? my : 2 * my );
-	// A redraw keeps the size of the first drawing, which the text object and its texture use
-	const bool isRedraw = fBleedX || fBleedY;
-	// The ink can differ in a redraw: a Mac draws it at the scale of the sharpest screen, which can change
-	size_t x = isRedraw ? fBleedX : mx;
-	while ( ! isRedraw && x > 0
+	size_t x = mx;
+	while ( x > 0
 			&& ! HasInk( bits + mx - x, 2, rows, stride )
 			&& ! HasInk( bits + mx + w + x - 2, 2, rows, stride ) )
 	{
 		x -= 2;
 	}
-	size_t y = isRedraw ? fBleedY : my;
-	while ( ! isRedraw && y > 0
+	size_t y = my;
+	while ( y > 0
 			&& ! HasInk( bits + ( my - y ) * stride, stride, 2, stride )
 			&& ( fIsCutAtHeight || ! HasInk( bits + ( my + h + y - 2 ) * stride, stride, 2, stride ) ) )
 	{
 		y -= 2;
 	}
 
-	const size_t width = w + 2 * x;
-	const size_t height = h + 2 * y;
-	U8 *data = (U8*)Rtt_MALLOC( NULL, width * height );
-	if ( ! data )
+	fBleedX = (U32)x;
+	fBleedY = (U32)y;
+	fData = Crop( bits, mx, my, kGray );
+	if ( ! fData )
 	{
-		Rtt_FREE( bits );
-		return;
+		fBleedX = fBleedY = 0;
 	}
-	for ( size_t j = 0; j < height; j++ )
+}
+
+// Keeps the box and the bleed of a drawing with the given margins, which it frees
+U8*
+AppleTextBitmap::Crop( U8 *bits, U32 marginX, U32 marginY, Ink ink ) const
+{
+	const size_t pixelSize = ( kGray == ink ) ? 1 : 4;
+	const size_t w = fDimensions.width;
+	const size_t h = fDimensions.height;
+	const size_t stride = ( w + 2 * marginX ) * pixelSize;
+	const size_t rowSize = ( w + 2 * fBleedX ) * pixelSize;
+	const size_t height = h + 2 * fBleedY;
+	U8 *data = (U8*)Rtt_MALLOC( NULL, rowSize * height );
+	for ( size_t j = 0; data && j < height; j++ )
 	{
-		memcpy( data + j * width, bits + ( my - y + j ) * stride + mx - x, width );
+		memcpy( data + j * rowSize, bits + ( marginY - fBleedY + j ) * stride + ( marginX - fBleedX ) * pixelSize, rowSize );
 	}
 	Rtt_FREE( bits );
 
-	if ( fIsCutAtHeight )
+	if ( data && fIsCutAtHeight )
 	{
-		memset( data + ( y + h ) * width, 0, y * width );
+		memset( data + ( fBleedY + h ) * rowSize, 0, fBleedY * rowSize );
 	}
 
 	// The margin can change the pixels of the box: iOS can put a glyph a fraction of a pixel aside, and NSImage scales by its size
-	U8 *box = Draw( NULL, 0, 0 );
+	U8 *box = data ? Draw( NULL, 0, 0, ink ) : NULL;
 	for ( size_t j = 0; box && j < h; j++ )
 	{
-		memcpy( data + ( y + j ) * width + x, box + j * w, w );
+		memcpy( data + ( fBleedY + j ) * rowSize + fBleedX * pixelSize, box + j * w * pixelSize, w * pixelSize );
 	}
 	Rtt_FREE( box );
 
-	fData = data;
-	fBleedX = (U32)x;
-	fBleedY = (U32)y;
+	return data;
+}
+
+// Keeps the size of the first drawing, which the text object and its texture use
+U8*
+AppleTextBitmap::DrawWithBleed( Rtt_Allocator* context, Ink ink ) const
+{
+	if ( 0 == fBleedX && 0 == fBleedY )
+	{
+		return Draw( context, 0, 0, ink );
+	}
+
+	// The ink can differ in a redraw: a Mac draws it at the scale of the sharpest screen, which can change
+	U32 x, y;
+	GetMargins( x, y );
+	U8 *bits = Draw( NULL, x, y, ink );
+	return bits ? Crop( bits, x, y, ink ) : NULL;
+}
+
+// Returns the glyphs with colors of their own, and takes them out of the given mask; NULL if there are none
+U8*
+AppleTextBitmap::DrawColorGlyphs( Rtt_Allocator* context, void *mask ) const
+{
+	U8 *white = DrawWithBleed( context, kWhite );
+	U8 *black = DrawWithBleed( context, kBlack );
+	if ( ! white || ! black || ! PartColorGlyphs( white, black, (U8*)mask, (size_t)Width() * Height() ) )
+	{
+		Rtt_FREE( black );
+		black = NULL;
+	}
+	Rtt_FREE( white );
+	return black;
+}
+
+AppleTextBitmap::AppleTextBitmap( const AppleTextBitmap& mask, void *colors )
+:	Super(),
+	fText( [mask.fText retain] ),
+	fAlignedText( [mask.fAlignedText retain] ),
+	fFont( [mask.fFont retain] ),
+	fDimensions( mask.fDimensions ),
+	fBleedX( mask.fBleedX ),
+	fBleedY( mask.fBleedY ),
+	fIsMultiline( mask.fIsMultiline ),
+	fIsCutAtHeight( mask.fIsCutAtHeight ),
+	fTextAlignment( mask.fTextAlignment ),
+	fIsColor( true ),
+	fIsParted( false )
+{
+	fData = colors;
+}
+
+PlatformBitmap*
+AppleTextBitmap::NewColorGlyphs( Rtt_Allocator* context )
+{
+	const void *mask = GetBits( context );
+	U8 *colors = mask ? DrawColorGlyphs( context, fData ) : NULL;
+	fIsParted = ( NULL != colors );
+	return colors ? Rtt_NEW( context, AppleTextBitmap( *this, colors ) ) : NULL;
 }
 
 const void*
@@ -1091,13 +1172,19 @@ AppleTextBitmap::GetBits( Rtt_Allocator* context ) const
 {
 	if ( ! fData )
 	{
-		if ( fBleedX || fBleedY )
+		fData = DrawWithBleed( context, kGray );
+		if ( fData && ( fIsColor || fIsParted ) )
 		{
-			UpdateBleed();
-		}
-		else
-		{
-			fData = Draw( context, 0, 0 );
+			U8 *colors = DrawColorGlyphs( context, fData );
+			if ( fIsColor )
+			{
+				Rtt_FREE( fData );
+				fData = colors;
+			}
+			else
+			{
+				Rtt_FREE( colors );
+			}
 		}
 	}
 
@@ -1105,12 +1192,13 @@ AppleTextBitmap::GetBits( Rtt_Allocator* context ) const
 }
 
 U8*
-AppleTextBitmap::Draw( Rtt_Allocator* context, U32 bleedX, U32 bleedY ) const
+AppleTextBitmap::Draw( Rtt_Allocator* context, U32 bleedX, U32 bleedY, Ink ink ) const
 {
 	const size_t width = (size_t)fDimensions.width + 2 * bleedX;
 	const size_t height = (size_t)fDimensions.height + 2 * bleedY;
 
-	const size_t bytesPerRow = width;
+	const size_t pixelSize = ( kGray == ink ) ? 1 : 4;
+	const size_t bytesPerRow = width * pixelSize;
 
 #ifdef Rtt_MAC_ENV
 	// [NSImage lockFocus] throws an exception when width and height are 0
@@ -1130,15 +1218,24 @@ AppleTextBitmap::Draw( Rtt_Allocator* context, U32 bleedX, U32 bleedY ) const
 	NSImage* image = [[NSImage alloc] initWithSize:drawRect.size];
 	NSBitmapImageRep *bitmap = nil;
 	NSDictionary* attributes = AppleTextBitmapCreateAttributes( fFont, fTextAlignment );
+	NSAttributedString *alignedText = fAlignedText;
+	if ( kWhite == ink )
+	{
+		NSMutableDictionary *whiteAttributes = [attributes mutableCopy];
+		[whiteAttributes setObject:[NSColor whiteColor] forKey:NSForegroundColorAttributeName];
+		[attributes release];
+		attributes = whiteAttributes;
+		alignedText = AppleTextBitmapCopyWithColor( fAlignedText, [NSColor whiteColor] );
+	}
 
 	[image lockFocus];
 		[[NSGraphicsContext currentContext] setShouldAntialias:YES];
 		[[NSColor redColor] set];
 
 
-		if ( fAlignedText )
+		if ( alignedText )
 		{
-			[fAlignedText drawInRect:textRect];
+			[alignedText drawInRect:textRect];
 		}
 		else if ( fIsMultiline )
 		{
@@ -1185,11 +1282,15 @@ AppleTextBitmap::Draw( Rtt_Allocator* context, U32 bleedX, U32 bleedY ) const
 
 	size_t srcWidth = bitmap.pixelsWide;
 
-	for ( size_t j = 0; j < height; j++ )
+	for ( size_t j = 0; result && srcData && j < height; j++ )
 	{
 		const U32* srcRowData = srcData;
 		U8* rowData = dstData;
-		for ( size_t i = 0; i < width; i++ )
+		if ( kGray != ink )
+		{
+			memcpy( rowData, srcRowData, bytesPerRow );
+		}
+		for ( size_t i = 0; kGray == ink && i < width; i++ )
 		{
 			const U32 pixel = srcRowData[i];
 			#ifdef Rtt_BIG_ENDIAN
@@ -1201,28 +1302,33 @@ AppleTextBitmap::Draw( Rtt_Allocator* context, U32 bleedX, U32 bleedY ) const
             rowData[i] = r; //( r + g + b + b ) >> 2;
 		}
 		srcData += srcWidth;
-		dstData += width;
+		dstData += bytesPerRow;
 	}
 	// DEBUG NOTE: Both srcData and dstData point to bogus memory here
 
 	[image release];
 	[bitmap release];
     [attributes release];
+	if ( kWhite == ink )
+	{
+		[alignedText release];
+	}
 
 	return result;
 #else // Rtt_IPHONE_ENV || Rtt_TVOS_ENV
 	const size_t bitsPerChannel = 8;
 	void* data = Rtt_CALLOC( context, bytesPerRow, height );
-	CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceGray();
+	CGColorSpaceRef colorSpace = ( kGray == ink ) ? CGColorSpaceCreateDeviceGray() : CGColorSpaceCreateDeviceRGB();
+	UIColor *color = ( kBlack == ink ) ? [UIColor blackColor] : [UIColor whiteColor];
 	CGContextRef bmpContext = CGBitmapContextCreate(
 									data,
 									width, height, bitsPerChannel,
 									bytesPerRow, colorSpace,
-									kCGImageAlphaNone );
+									( kGray == ink ) ? (CGBitmapInfo)kCGImageAlphaNone : (CGBitmapInfo)( kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big ) );
 
 	if ( Rtt_VERIFY( bmpContext ) )
 	{
-		CGContextSetGrayFillColor( bmpContext, 1.0, 1.0 );
+		CGContextSetFillColorWithColor( bmpContext, color.CGColor );
 		CGContextTranslateCTM( bmpContext, 0.0, height );
 		CGContextScaleCTM( bmpContext, 1.0, -1.0 ); //NOTE: NSString draws in UIKit referential i.e. renders upside-down compared to CGBitmapContext referential
 		UIGraphicsPushContext( bmpContext );
@@ -1232,13 +1338,12 @@ AppleTextBitmap::Draw( Rtt_Allocator* context, U32 bleedX, U32 bleedY ) const
 				#ifdef Rtt_IPHONE_ENV
 					// drawAtPoint:withAttributes: puts the baseline of some fonts above or below the ascender that baselineOffset is based on
 					const CGRect rect = { { (CGFloat)bleedX, bleedY + fFont.ascender }, { CGFLOAT_MAX, 0.f } };
-					[fText drawWithRect:rect options:0 attributes:AppleTextBitmapCreateAttributes( fFont, NSTextAlignmentLeft ) context:nil];
+					[fText drawWithRect:rect options:0 attributes:AppleTextBitmapCreateAttributes( fFont, NSTextAlignmentLeft, color ) context:nil];
 				#elif defined( Rtt_TVOS_ENV )
-					// NOTE: On TVOS, you must specify the color white
-					// b/c CGContextSetGrayFillColor has no effect on the text color
+					// NOTE: On TVOS, you must specify the color b/c the context's fill color has no effect on the text color
 					NSDictionary *attributes = @{
 						NSFontAttributeName:fFont,
-						NSForegroundColorAttributeName:[UIColor whiteColor],
+						NSForegroundColorAttributeName:color,
 					};
 					[fText drawAtPoint:CGPointMake( bleedX, bleedY ) withAttributes:attributes];
 				#endif
@@ -1249,7 +1354,9 @@ AppleTextBitmap::Draw( Rtt_Allocator* context, U32 bleedX, U32 bleedY ) const
 
 				if ( fAlignedText )
 				{
-					[fAlignedText drawInRect:rect];
+					NSAttributedString *alignedText = ( kBlack == ink ) ? AppleTextBitmapCopyWithColor( fAlignedText, color ) : [fAlignedText retain];
+					[alignedText drawInRect:rect];
+					[alignedText release];
 				}
 				#ifdef Rtt_IPHONE_ENV
 				else if ( StartsWithLineBreakAndOverflows( fText, fFont, fTextAlignment, rect.size ) )
@@ -1260,7 +1367,7 @@ AppleTextBitmap::Draw( Rtt_Allocator* context, U32 bleedX, U32 bleedY ) const
 				#endif
 				else
 				{
-					[fText drawInRect:rect withAttributes:AppleTextBitmapCreateAttributes( fFont, fTextAlignment )];
+					[fText drawInRect:rect withAttributes:AppleTextBitmapCreateAttributes( fFont, fTextAlignment, color )];
 				}
 			}
 		}
@@ -1322,7 +1429,7 @@ AppleTextBitmap::Height() const
 PlatformBitmap::Format
 AppleTextBitmap::GetFormat() const
 {
-	return PlatformBitmap::kMask;
+	return fIsColor ? PlatformBitmap::kRGBA : PlatformBitmap::kMask;
 }
 
 // ----------------------------------------------------------------------------

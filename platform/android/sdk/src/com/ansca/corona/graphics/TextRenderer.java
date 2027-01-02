@@ -36,6 +36,9 @@ public class TextRenderer {
 	/** The text to be rendered. */
 	private String fText;
 
+	/** The ARGB color to draw with in a bitmap of colors, or 0 to draw a mask. */
+	private int fColor;
+
 	private float fBaselineOffset;
 
 	/** Number of pixels added to the left and to the right of the bitmap for glyphs that reach over its sides. */
@@ -244,6 +247,11 @@ public class TextRenderer {
 		fText = value;
 	}
 
+	/** Sets the ARGB color to draw with, or 0 for a mask. With a color, createBitmap() returns null while high-contrast text is on. */
+	public void setColor(int value) {
+		fColor = value;
+	}
+
 	public float getBaselineOffset(){
 		return fBaselineOffset;
 	}
@@ -340,6 +348,9 @@ public class TextRenderer {
 		if ((fText == null) || (fText.length() <= 0) || (fFontSettings.getPointSize() <= 0)) {
 			return null;
 		}
+		if ((fColor != 0) && isHighContrastTextEnabled()) {
+			return null;
+		}
 
 		// Fetch the typeface for the given font settings.
 		FontServices fontServices = new FontServices(fContext);
@@ -425,7 +436,7 @@ public class TextRenderer {
 		// Draw the text to a bitmap.
 		android.graphics.Bitmap bitmap = null;
 		try {
-			if(!isHighContrastTextEnabled()) {
+			if((fColor == 0) && !isHighContrastTextEnabled()) {
 				bitmap = android.graphics.Bitmap.createBitmap(width + 2 * fBleedX, height + 2 * fBleedY, android.graphics.Bitmap.Config.ALPHA_8);
 			} else {
 				bitmap = android.graphics.Bitmap.createBitmap(width + 2 * fBleedX, height + 2 * fBleedY, android.graphics.Bitmap.Config.ARGB_8888);
@@ -435,11 +446,19 @@ public class TextRenderer {
 			if (isCutAtHeight) {
 				canvas.clipRect(-fBleedX, -fBleedY, width + fBleedX, height);
 			}
+			textPaint.setColor((fColor != 0) ? fColor : android.graphics.Color.WHITE);
 			layout.draw(canvas);
 			fBaselineOffset = height*0.5f + textPaint.getFontMetrics().top;
 		}
 		catch (Exception ex) {
 			ex.printStackTrace();
+		}
+		catch (OutOfMemoryError ex) {
+			// The colors take four times the memory of the mask, and the text can be drawn without them
+			if (fColor == 0) {
+				throw ex;
+			}
+			return null;
 		}
 
 		// Return a bitmap with the rendered text.

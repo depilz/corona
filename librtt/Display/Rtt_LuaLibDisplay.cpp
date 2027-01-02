@@ -1403,6 +1403,7 @@ static int CreateTextObject( lua_State *L, bool isEmbossed )
 	PlatformFont *font = NULL;
 	
 	const char *alignment = "left";
+	bool isColorEmoji = display.GetDefaults().IsColorEmoji();
 	const char* str = NULL;
 	
 	// NOTE: GetParent() increments nextArg if parent found
@@ -1495,6 +1496,18 @@ static int CreateTextObject( lua_State *L, bool isEmbossed )
 			}
 			lua_pop( L, 1 );
 			
+			lua_getfield( L, -1, "colorEmoji" );
+			if (lua_type( L, -1 ) == LUA_TBOOLEAN)
+			{
+				isColorEmoji = lua_toboolean( L, -1 );
+			}
+			else if (lua_type( L, -1 ) != LUA_TNIL)
+			{
+				CoronaLuaWarning( L, "display.%s() ignoring invalid 'colorEmoji' parameter (expected boolean but got %s)",
+								 isEmbossed ? "newEmbossedText" : "newText", lua_typename( L, lua_type( L, -1 ) ) );
+			}
+			lua_pop( L, 1 );
+
 			lua_getfield( L, -1, "fontSize" );
 			if ( lua_isnumber( L, -1 ) )
 			{
@@ -1566,6 +1579,7 @@ static int CreateTextObject( lua_State *L, bool isEmbossed )
         auto * textFactory = ChooseObjectFactory( replacementFactory, &NewText );
         textObject = textFactory( runtime.Allocator(), display, str, font, w, h, alignment );
 	}
+	textObject->SetColorEmoji( isColorEmoji );
 	result = LuaLibDisplay::AssignParentAndPushResult( L, display, textObject, parent );
 	
 	Real width = textObject->GetGeometricProperty( kWidth );

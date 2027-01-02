@@ -121,6 +121,36 @@ PlatformBitmap::GetOrientation() const
 	return kUp;
 }
 
+bool
+PlatformBitmap::PartColorGlyphs( const U8 *white, U8 *black, U8 *mask, size_t count )
+{
+	bool result = false;
+	for ( size_t i = 0; i < 4 * count; i += 4 )
+	{
+		// High-contrast text that the engine does not know of: a box or an outline in the opposite color
+		if ( black[i] > white[i] + 64 )
+		{
+			return false;
+		}
+		// What of the pixel follows the text's color, and what does not
+		const int letter = Max( 0, Min( white[i] - black[i], Min( white[i + 1] - black[i + 1], white[i + 2] - black[i + 2] ) ) );
+		const int color = Max( black[i], Max( black[i + 1], black[i + 2] ) );
+		const int rest = white[i + 3] - letter;
+		black[i + 3] = ( color > 0 || rest > 2 ) ? (U8)Max( color, rest ) : 0;
+		result = result || black[i + 3] > 0;
+	}
+	for ( size_t i = 0; result && i < count; i++ )
+	{
+		if ( black[4 * i + 3] > 0 )
+		{
+			const U8 *w = white + 4 * i;
+			const U8 *b = black + 4 * i;
+			mask[i] = (U8)Max( 0, Min( w[0] - b[0], Min( w[1] - b[1], w[2] - b[2] ) ) );
+		}
+	}
+	return result;
+}
+
 U8
 PlatformBitmap::GetByteAlignment() const
 {
