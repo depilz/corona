@@ -26,7 +26,8 @@ Modes:
     assemble --engine <tree> --release <sdk dir> --sdk <dir>
                     an SDK folder as the installer lays it out: the release's files under the ones built here. Its
                     android-template.zip gets android/verification-metadata.xml and the sum of Gradle's distribution.
-                    The release's files of Apache Ant are left out; the build must not bring them back.
+                    The release's files of Apache Ant, and three that nothing reads, are left out; the build must not
+                    bring them back.
     pack --sdk <dir> --out <dir> --label <word> [--android-sdk <dir>] [--ant-launches <n>] [--record] <target>...
                     package .github/smoke-build/project with that SDK's CoronaBuilder: win32, html5, android.
                     android: Gradle refuses every download that is not in the list or differs from it. What it fetched
@@ -115,6 +116,8 @@ WRAPPER = "gradle/wrapper/gradle-wrapper.properties"
 # What release 3740 carried to run Apache Ant.
 ANT_FILES = ("Resources/ant.jar", "Resources/ant-launcher.jar", "Resources/AntInvoke.jar",
              "Resources/AntLiveManifest.jar", "Resources/build.xml", "APACHE LICENSE", "APACHE NOTICE")
+# What it carried and nothing reads.
+UNUSED_FILES = ("Resources/ListKeyStore.jar", "Resources/zipalign.exe", "Resources/build.properties")
 TEST_JAR = "Resources/_coronatest.jar"
 # The packager's command before Gradle.
 UNPACKS = re.compile(r'7za\.exe" x -y ".*" -o"([^"]+)"$')
@@ -968,7 +971,7 @@ def assemble(args):
     checks = Checks()
     shutil.copytree(release, sdk)
     # The release's own copies would hide a build that still needs them.
-    removed = files_there(sdk, ANT_FILES)
+    removed = files_there(sdk, ANT_FILES + UNUSED_FILES)
     for name in removed:
         os.remove(os.path.join(sdk, name))
     named = shutil.ignore_patterns("*.exp", "*.ilk", "*.lib", "*.pdb", "lfs.dll", "CoronaBuilder.exe", "Native", "jre")
@@ -996,9 +999,10 @@ def assemble(args):
     url = pin_template(android_template(sdk), pins, GRADLE_SHA256)
     print(f"windows-check: info: assemble: android-template.zip pins {len(read_pins(pins))} files and {GRADLE_ZIP}; "
           f"its wrapper names {url}")
-    brought = files_there(sdk, ANT_FILES)
-    checks.record("assemble: no file of Apache Ant", not brought,
-                  f"the build brings {', '.join(brought)}" if brought else f"{len(removed)} of the release removed")
+    for what, names in (("no file of Apache Ant", ANT_FILES), ("no file that nothing reads", UNUSED_FILES)):
+        brought = files_there(sdk, names)
+        checks.record(f"assemble: {what}", not brought, f"the build brings {', '.join(brought)}" if brought else
+                      f"{len(set(removed).intersection(names))} of the release removed")
     own = os.path.join(built, "Corona", TEST_JAR)
     checks.record(f"assemble: {TEST_JAR}", os.path.isfile(own) and same_file(own, os.path.join(sdk, TEST_JAR)),
                   "the build's own file")
@@ -2630,12 +2634,13 @@ def selftest_android_packs(wrong):
 
 
 def selftest_assemble(wrong):
-    """The SDK folder of a made-up release and build: nothing of Apache Ant, and the build's own test library."""
+    """The SDK folder of a made-up release and build: nothing of Apache Ant, nothing unused, and the build's own test
+    library."""
     def assembled(in_build=(), without=()):
         with tempfile.TemporaryDirectory() as folder:
             release, engine = os.path.join(folder, "release"), os.path.join(folder, "engine")
             built = os.path.join(engine, "platform", "windows", "Bin")
-            for name in ("Corona Simulator.exe", TEST_JAR, *ANT_FILES):
+            for name in ("Corona Simulator.exe", TEST_JAR, *ANT_FILES, *UNUSED_FILES):
                 write_text(os.path.join(release, name), "release")
             os.makedirs(os.path.join(release, "Native", "Corona", "win", "bin"))
             os.makedirs(os.path.dirname(android_template(release)))
@@ -2655,6 +2660,9 @@ def selftest_assemble(wrong):
                  "Resources/AntLiveManifest.jar", "Resources/build.xml", "APACHE LICENSE", "APACHE NOTICE"):
         expect(f"an assembled folder with {name}", assembled(in_build=["Corona/" + name]),
                (1, ["no file of Apache Ant"]), wrong)
+    for name in ("Resources/ListKeyStore.jar", "Resources/zipalign.exe", "Resources/build.properties"):
+        expect(f"an assembled folder with {name}", assembled(in_build=["Corona/" + name]),
+               (1, ["no file that nothing reads"]), wrong)
     expect("an assembled folder without the build's test library", assembled(without=["Corona/" + TEST_JAR]),
            (1, [TEST_JAR]), wrong)
 
