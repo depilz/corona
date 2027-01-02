@@ -63,7 +63,7 @@ namespace Rtt
 			int current_stack_argument = 2;
 			if (lua_islightuserdata(L, current_stack_argument))
 			{
-				void* p = lua_touserdata(L, -1);
+				void* p = lua_touserdata(L, current_stack_argument);
 				baseDir = (MPlatform::Directory)EnumForUserdata(
 					LuaLibSystem::Directories(),
 					p,
@@ -150,7 +150,7 @@ namespace Rtt
 			int current_stack_argument = 2;
 			if (lua_islightuserdata(L, current_stack_argument))
 			{
-				void* p = lua_touserdata(L, -1);
+				void* p = lua_touserdata(L, current_stack_argument);
 				baseDir = (MPlatform::Directory)EnumForUserdata(
 					LuaLibSystem::Directories(),
 					p,
