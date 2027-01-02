@@ -58,9 +58,9 @@ static int OGG_init(void);
 static void OGG_quit(void);
 static int OGG_open(Sound_Sample *sample, const char *ext);
 static void OGG_close(Sound_Sample *sample);
-static uint32_t OGG_read(Sound_Sample *sample);
+static size_t OGG_read(Sound_Sample *sample);
 static int OGG_rewind(Sound_Sample *sample);
-static int OGG_seek(Sound_Sample *sample, uint32_t ms);
+static int OGG_seek(Sound_Sample *sample, size_t ms);
 
 static const char *extensions_ogg[] = { "OGG", NULL };
 const Sound_DecoderFunctions __Sound_DecoderFunctions_OGG =
@@ -259,7 +259,7 @@ static void OGG_close(Sound_Sample *sample)
  * However, there may still be some corner cases where the buffer
  * cannot be entirely filled. So be aware.
  */
-static uint32_t OGG_read(Sound_Sample *sample)
+static size_t OGG_read(Sound_Sample *sample)
 {
     int rc;
     int bitstream;
@@ -363,7 +363,7 @@ static int OGG_rewind(Sound_Sample *sample)
 } /* OGG_rewind */
 
 
-static int OGG_seek(Sound_Sample *sample, uint32_t ms)
+static int OGG_seek(Sound_Sample *sample, size_t ms)
 {
     Sound_SampleInternal *internal = (Sound_SampleInternal *) sample->opaque;
     OggVorbis_File *vf = (OggVorbis_File *) internal->decoder_private;
