@@ -257,7 +257,6 @@
 		00B73D5E12B720CA0057F594 /* CoronaSimulator.icns in Resources */ = {isa = PBXBuildFile; fileRef = 00B73C8512B720C90057F594 /* CoronaSimulator.icns */; };
 		00B73D6112B720CA0057F594 /* RememberPreferenceCheckbox.xib in Resources */ = {isa = PBXBuildFile; fileRef = 00B73C8812B720C90057F594 /* RememberPreferenceCheckbox.xib */; };
 		00B73D6712B720CA0057F594 /* debug.keystore in Resources */ = {isa = PBXBuildFile; fileRef = 00B73C8F12B720C90057F594 /* debug.keystore */; };
-		00B73D6812B720CA0057F594 /* zipalign in Resources */ = {isa = PBXBuildFile; fileRef = 00B73C9012B720C90057F594 /* zipalign */; };
 		00B73D6912B720CA0057F594 /* Rtt_AndroidAppPackager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 00B73C9112B720C90057F594 /* Rtt_AndroidAppPackager.cpp */; };
 		00B73D6A12B720CA0057F594 /* build.properties in Resources */ = {isa = PBXBuildFile; fileRef = 00B73C9312B720C90057F594 /* build.properties */; };
 		00B73D6B12B720CA0057F594 /* build.xml in Resources */ = {isa = PBXBuildFile; fileRef = 00B73C9412B720C90057F594 /* build.xml */; };
@@ -2616,7 +2615,6 @@
 		00B73C8D12B720C90057F594 /* ListKeyStore.jar */ = {isa = PBXFileReference; lastKnownFileType = archive.jar; name = ListKeyStore.jar; path = ../android/project/ListKeyStore/ListKeyStore.jar; sourceTree = SOURCE_ROOT; };
 		00B73C8E12B720C90057F594 /* AntInvoke.jar */ = {isa = PBXFileReference; lastKnownFileType = archive.jar; name = AntInvoke.jar; path = ../android/project/AntInvoke/AntInvoke.jar; sourceTree = SOURCE_ROOT; };
 		00B73C8F12B720C90057F594 /* debug.keystore */ = {isa = PBXFileReference; lastKnownFileType = file; name = debug.keystore; path = ../android/resources/debug.keystore; sourceTree = SOURCE_ROOT; };
-		00B73C9012B720C90057F594 /* zipalign */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; name = zipalign; path = ../android/resources/zipalign; sourceTree = SOURCE_ROOT; };
 		00B73C9112B720C90057F594 /* Rtt_AndroidAppPackager.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Rtt_AndroidAppPackager.cpp; path = ../android/Rtt_AndroidAppPackager.cpp; sourceTree = SOURCE_ROOT; };
 		00B73C9212B720C90057F594 /* Rtt_AndroidAppPackager.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_AndroidAppPackager.h; path = ../android/Rtt_AndroidAppPackager.h; sourceTree = SOURCE_ROOT; };
 		00B73C9312B720C90057F594 /* build.properties */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = build.properties; path = ../android/resources/build.properties; sourceTree = SOURCE_ROOT; };
@@ -3263,7 +3261,6 @@
 		C200AAE919626D86005828AA /* CoronaPListSupport.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = CoronaPListSupport.lua; path = ../platform/resources/CoronaPListSupport.lua; sourceTree = "<group>"; };
 		C2038B0F1DDCF1970071594F /* AnalyticsProvider.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = AnalyticsProvider.mm; sourceTree = "<group>"; };
 		C2038B111DDCF1BD0071594F /* AnalyticsProvider.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AnalyticsProvider.h; sourceTree = "<group>"; };
-		C2088D251D8A1B8300F2AD0B /* device-support */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "device-support"; path = "../resources/device-support"; sourceTree = "<group>"; };
 		C20EF65C1C0E542200DF0532 /* launchpad.lua */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = launchpad.lua; path = ../platform/resources/launchpad.lua; sourceTree = "<group>"; };
 		C20F8AD61AD78CAB0034BD21 /* SDKList.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SDKList.h; sourceTree = "<group>"; };
 		C20F8AD71AD78CAB0034BD21 /* SDKList.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SDKList.m; sourceTree = "<group>"; };
@@ -4355,7 +4352,6 @@
 				F5C39D7C23EBCC280058DD5E /* CoronaSimulator.entitlements */,
 				F500FB3F1FED5CE20050B28B /* webtemplate.zip */,
 				F545474A21178F7400D5EDB7 /* linuxtemplate_x64.tgz */,
-				C2088D251D8A1B8300F2AD0B /* device-support */,
 				C220A3B31BFBED7F00161EC8 /* xcodesim_syslog.sh */,
 				C249AAC919D368AB00BB0BDF /* xcodesim_sendapp.sh */,
 				C21D9DC61BF6992D0042C5A9 /* ios_sendapp.sh */,
@@ -4403,7 +4399,6 @@
 				00B73C8D12B720C90057F594 /* ListKeyStore.jar */,
 				00B73C9112B720C90057F594 /* Rtt_AndroidAppPackager.cpp */,
 				00B73C9212B720C90057F594 /* Rtt_AndroidAppPackager.h */,
-				00B73C9012B720C90057F594 /* zipalign */,
 			);
 			name = android;
 			sourceTree = "<group>";
@@ -6191,7 +6186,6 @@
 				00B73EE912B7311B0057F594 /* Run script (codesign utilities) */,
 				C2FD8EDF19C904DA00CBE369 /* Run Script (copy Skins files) */,
 				C2B5FEF11B336C9000DD49E6 /* Run Script (build OSXAppTemplate.zip) */,
-				C2E454671F844BFC00717681 /* Run Script (copy device-support files) */,
 				F5608E22257AB801000612C1 /* Run Script (copy JRE if exists) */,
 			);
 			buildRules = (
@@ -6592,7 +6586,6 @@
 				C21D9DC91BF6992D0042C5A9 /* ios_syslog.sh in Resources */,
 				C21D9DCA1BF6992D0042C5A9 /* ios_devicectl.sh in Resources */,
 				C200AAEA19626D86005828AA /* CoronaPListSupport.lua in Resources */,
-				00B73D6812B720CA0057F594 /* zipalign in Resources */,
 				A40A90701BD99B23001D2038 /* TVOSAppPackageSheet.xib in Resources */,
 				00B73D6A12B720CA0057F594 /* build.properties in Resources */,
 				C220A3B41BFBED7F00161EC8 /* xcodesim_syslog.sh in Resources */,
@@ -6749,7 +6742,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [[ $CONFIGURATION == *-template ]]; then\necho \"Skipping creation of agent app in template build\"\nexit 0\nfi\n\nif [[ $CONFIGURATION == \"Debug\" ]]; then\necho \"Skipping codesign of components in Debug build\"\nexit 0\nfi\n\n# Xcode will sign the main app for us via the normal Xcode settings.\n# But we need to sign any additional external tools we bundle with the simulator that aren't already signed.\n\n# sign zipalign\ncodesign -f -s \"Developer ID Application: Corona Labs Inc\" \"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/zipalign\"\n\n# sign that annoying Corona Terminal shell script which needs to die\ncodesign -f -s \"Developer ID Application: Corona Labs Inc\" \"$SRCROOT/../../bin/mac/Corona Terminal\"\n\n";
+			shellScript = "if [[ $CONFIGURATION == *-template ]]; then\necho \"Skipping creation of agent app in template build\"\nexit 0\nfi\n\nif [[ $CONFIGURATION == \"Debug\" ]]; then\necho \"Skipping codesign of components in Debug build\"\nexit 0\nfi\n\n# Xcode will sign the main app for us via the normal Xcode settings.\n# But we need to sign any additional external tools we bundle with the simulator that aren't already signed.\n\n# sign that annoying Corona Terminal shell script which needs to die\ncodesign -f -s \"Developer ID Application: Corona Labs Inc\" \"$SRCROOT/../../bin/mac/Corona Terminal\"\n\n";
 			showEnvVarsInLog = 0;
 		};
 		A4F7A7A91444D6FE0010CDE1 /* Run script (copy Simulator extensions) */ = {
@@ -6794,21 +6787,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -e\necho \"Building OSXAppTemplate.zip ...\"\nif [ \"$CONFIGURATION\" == \"Release\" -a -d \"$BUILD_ROOT/../CoronaShell/build/$CONFIGURATION/CoronaShell.app\" ]\nthen\n    # this works for command line builds\n    OSX_TEMPLATE_SOURCE_DIR=\"$BUILD_ROOT/../CoronaShell/build/$CONFIGURATION/CoronaShell.app\"\nelif [ -d \"$DSTROOT\" ]\nthen\n    # this works for \"Archive\" builds\n    OSX_TEMPLATE_SOURCE_DIR=\"$DSTROOT/Applications/CoronaShell.app\"\nelse\n    # this works for \"Debug\" builds\n    OSX_TEMPLATE_SOURCE_DIR=\"$TARGET_BUILD_DIR/CoronaShell.app\"\nfi\n\necho \"     Source: $OSX_TEMPLATE_SOURCE_DIR\"\necho \"Destination: $BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/OSXAppTemplate.zip\"\nrm -f \"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/OSXAppTemplate.zip\"\n(\n  cd \"$OSX_TEMPLATE_SOURCE_DIR\"\n  zip -rqy \"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/OSXAppTemplate.zip\" Contents --exclude \"Contents/Resources/CoronaShell.icns\" --exclude \"*.DS_Store\" --exclude \"*_CodeSignature*\"\n  )\nls -l \"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/OSXAppTemplate.zip\"\n";
-			showEnvVarsInLog = 0;
-		};
-		C2E454671F844BFC00717681 /* Run Script (copy device-support files) */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-			);
-			name = "Run Script (copy device-support files)";
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "# Copy the device-support files (which are helpers for installing and running apps on devices)\nset -x\nDEVICE_SUPPORT_DIR=\"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/device-support\"\nmkdir -p \"$DEVICE_SUPPORT_DIR\"\n(cd \"$SRCROOT/../../external/libimobiledevice\" && cp -a device-support/* \"$DEVICE_SUPPORT_DIR\")\n# or to build and then install the tools:\n# (cd \"$SRCROOT/../../external/libimobiledevice\" && sh ./build.sh \"$DEVICE_SUPPORT_DIR\")\n";
 			showEnvVarsInLog = 0;
 		};
 		C2FD8EDF19C904DA00CBE369 /* Run Script (copy Skins files) */ = {

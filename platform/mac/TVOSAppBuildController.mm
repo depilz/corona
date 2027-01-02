@@ -1040,18 +1040,7 @@ static NSString *kValueNone = @"None";
 
 	[self runLengthyOperationForWindow:[self window] delayProgressWindowBy:0 allowStop:NO withBlock:sendToDeviceBlock];
 
-	if ([ideviceinstallerOutput contains:@"can't find 'ideviceinstaller'"])
-	{
-		NSString *errorMsg = @"*ideviceinstaller* does not appear to be installed on this computer\n\n"
-		"To enable device installation:\n\n"
-		"1. install Homebrew: [https://brew.sh/](https://brew.sh/) (_if not already installed_)\n"
-		"2. run the Terminal command:\n\n"
-		"\t`brew install ideviceinstaller`\n\n"
-		"[More info](https://libimobiledevice.org/)";
-
-		[self showError:@"Device Installation Utility Not Found" message:errorMsg helpURL:nil parentWindow:[self window]];
-	}
-	else if ([ideviceinstallerOutput contains:@"ERROR:"] || [ideviceinstallerOutput contains:@"Error occurred:"])
+	if ([ideviceinstallerOutput contains:@"ERROR:"] || [ideviceinstallerOutput contains:@"Error occurred:"])
 	{
 		[self logEvent:@"build-bungled" key:@"reason" value:@"failed-to-copy-to-device"];
 
