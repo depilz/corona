@@ -147,6 +147,9 @@ CASES = {
     "suite-socket": (os.path.join(SUITE, "cases", "socket", "main.lua"), {"socket"}),
     "suite-library-finalizers": (os.path.join(SUITE, "cases", "library-finalizers", "main.lua"), {"socket", "lfs"}),
 }
+# GitHub's machines run on UTC, where some answers about local time look right when they are not. Windows' C library and
+# the others read TZ when a program starts: EST5 is five hours behind UTC all year.
+CASE_ENV = {"sqlite-answers": {"TZ": "EST5"}}
 
 
 class CannotCheck(Exception):
@@ -479,7 +482,7 @@ def run_lua_case(program, case, work, port, arguments=()):
     result = folder + ".txt"
     command = [*program["command"], os.path.join(OWN, "run.lua"), path, case, program["libraries"], folder, result,
                f"harness={os.path.join(SUITE, 'harness.lua')}", f"port={port}", *arguments]
-    env = dict(os.environ, **program.get("env", {}))
+    env = dict(os.environ, **program.get("env", {}), **CASE_ENV.get(case, {}))
     env["PATH"] = os.pathsep.join([*program.get("path", []), env.get("PATH", "")])
     code, output = run(command, CASE_SECONDS, env=env, cwd=folder)
     text = ""
@@ -2306,8 +2309,18 @@ def selftest_everyday(wrong):
     old = dict(golden, **{name: f"{golden[name]} before" for name in listed})
     everyday = [name for name in listed if name >= "q134"]
     expect("everyday queries whose answer changed", sorted(golden[name].split(" => ")[0] for name in everyday), [
+        "ALTER TABLE score ADD COLUMN level INTEGER DEFAULT 0 CHECK(level>0)",
         "CREATE TABLE bag(returning)", "CREATE TABLE sack(nothing)", "INSERT INTO visit VALUES('2020-01-01')",
-        "SELECT count(*) FROM level WHERE open='true'", "SELECT name FROM player GROUP BY team",
+        "PRAGMA table_info(typed)", "SELECT 2 IN ((SELECT id FROM player)), 2 IN (SELECT id FROM player)",
+        "SELECT NOT 0.5, 0.5 AND 1, 0.5 OR 0",
+        "SELECT best.name AS name FROM (SELECT id, name, points FROM player ORDER BY points DESC) best "
+        "JOIN item ON item.player=best.id",
+        "SELECT count(*) FROM level WHERE open='true'",
+        "SELECT datetime('now','localtime','localtime')=datetime('now','-5 hours'), "
+        "datetime('now','localtime','localtime')=datetime('now','-10 hours')",
+        "SELECT datetime('now','utc')=datetime('now'), datetime('now','utc')=datetime('now','+5 hours')",
+        "SELECT item.id, names.id FROM item JOIN names ON names.id=item.player WHERE item.id=1",
+        "SELECT name FROM player GROUP BY team",
         "SELECT name, count(*) FROM player GROUP BY team",
         "SELECT names.id FROM names WHERE names.id=1", "SELECT open, done FROM level",
         "SELECT p.id FROM (SELECT id FROM player) p WHERE p.id=1",
