@@ -49,6 +49,20 @@ tasks.create<Copy>("updateWidgetResources") {
     }
 }
 
+tasks.create<Copy>("updateLicenseResources") {
+    group = "Corona"
+    val licenseResLocation = "$buildDirectory/generated/licenseResources"
+    from("../../../sdk/dmg/Corona3rdPartyLicensesForAndroid.txt")
+    into("$licenseResLocation/raw")
+    rename { "corona_3rd_party_licenses.txt" }
+    val task = this
+    android.libraryVariants.all {
+        registerGeneratedResFolders(files(licenseResLocation) {
+            builtBy(task)
+        })
+    }
+}
+
 val networkHelperOutputDir = file("$buildDirectory/generated/source/networkJava")
 val networkHelper = tasks.register<Copy>("generateNetworkHelper") {
     from("../../../plugins/network/android/src/")
