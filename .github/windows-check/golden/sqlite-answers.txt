@@ -26,7 +26,7 @@ q025=SELECT sum(x), avg(x), total(x) FROM (SELECT 1e308 AS x UNION ALL SELECT 1e
 q026=SELECT sum(x) FROM (SELECT 0.1 AS x UNION ALL SELECT 0.2 UNION ALL SELECT 0.3) => sum(x)=n:0.59999999999999998
 q027=SELECT sum(x) FROM (SELECT 9223372036854775807 AS x UNION ALL SELECT 1) => STEP 1 integer overflow
 q028=SELECT group_concat(x) IS NULL, group_concat(x) FROM (SELECT '' AS x) => group_concat(x) IS NULL=n:0,group_concat(x)=s:
-q029=SELECT date('2026-01-31','+1 month'), datetime('2026-12-30 10:00:00','utc')=datetime('2026-12-30 10:00:00','localtime'), strftime('%s','2026-01-01'), julianday('2026-01-01') => date('2026-01-31','+1 month')=s:2026-03-03,datetime('2026-12-30 10:00:00','utc')=datetime('2026-12-30 10:00:00','localtime')=n:1,strftime('%s','2026-01-01')=s:1767225600,julianday('2026-01-01')=n:2461041.5
+q029=SELECT date('2026-01-31','+1 month'), datetime('2026-12-30 10:00:00','utc')=datetime('2026-12-30 10:00:00','localtime'), strftime('%s','2026-01-01'), julianday('2026-01-01') => date('2026-01-31','+1 month')=s:2026-03-03,datetime('2026-12-30 10:00:00','utc')=datetime('2026-12-30 10:00:00','localtime')=n:0,strftime('%s','2026-01-01')=s:1767225600,julianday('2026-01-01')=n:2461041.5
 q030=SELECT date('now','subsec') IS NULL, datetime(1700000000,'auto'), datetime(1700000000,'unixepoch'), datetime(1700000000), strftime('%e|%F|%G','2026-01-02') => date('now','subsec') IS NULL=n:0,datetime(1700000000,'auto')=s:2023-11-14 22:13:20,datetime(1700000000,'unixepoch')=s:2023-11-14 22:13:20,datetime(1700000000)=nil,strftime('%e|%F|%G','2026-01-02')=s: 2|2026-01-02|2026
 q031=SELECT date('2026-02-30'), date('2026-13-01'), time('24:00:00'), date('') => date('2026-02-30')=s:2026-03-02,date('2026-13-01')=nil,time('24:00:00')=s:00:00:00,date('')=nil
 q032=SELECT typeof(json('{"a":1}')), json_extract('{"a":1}','$.a') => typeof(json('{"a":1}'))=s:text,json_extract('{"a":1}','$.a')=n:1
@@ -161,3 +161,19 @@ q160=CREATE TABLE trip(day TEXT, CONSTRAINT past CHECK(day<=CURRENT_DATE)) =>
 q161=INSERT INTO trip VALUES('2020-01-01') => 
 q162=INSERT INTO trip VALUES('9999-12-31') => STEP 19 CHECK constraint failed: past
 q163=SELECT day FROM trip => day=s:2020-01-01
+q164=SELECT item.id, names.id FROM item JOIN names ON names.id=item.player WHERE item.id=1 => id=n:1,id=n:4
+q165=SELECT item.id AS item, names.id AS player FROM item JOIN names ON names.id=item.player WHERE item.id=1 => item=n:1,player=n:4
+q166=SELECT 2 IN ((SELECT id FROM player)), 2 IN (SELECT id FROM player) => 2 IN ((SELECT id FROM player))=n:1,2 IN (SELECT id FROM player)=n:1
+q167=SELECT datetime('now','utc')=datetime('now'), datetime('now','utc')=datetime('now','+5 hours') => datetime('now','utc')=datetime('now')=n:1,datetime('now','utc')=datetime('now','+5 hours')=n:0
+q168=SELECT datetime('now','localtime','localtime')=datetime('now','-5 hours'), datetime('now','localtime','localtime')=datetime('now','-10 hours') => datetime('now','localtime','localtime')=datetime('now','-5 hours')=n:1,datetime('now','localtime','localtime')=datetime('now','-10 hours')=n:0
+q169=SELECT datetime('now','localtime')=datetime('now','-5 hours') => datetime('now','localtime')=datetime('now','-5 hours')=n:1
+q170=SELECT NOT 0.5, 0.5 AND 1, 0.5 OR 0 => NOT 0.5=n:0,0.5 AND 1=n:1,0.5 OR 0=n:1
+q171=SELECT NOT 0.5<>0, 0.5<>0 AND 1, 0.5<>0 OR 0 => NOT 0.5<>0=n:0,0.5<>0 AND 1=n:1,0.5<>0 OR 0=n:1
+q172=CREATE TABLE typed(a integer, b varchar(10)) => 
+q173=PRAGMA table_info(typed) => cid=n:0,name=s:a,type=s:INTEGER,notnull=n:0,dflt_value=nil,pk=n:0 | cid=n:1,name=s:b,type=s:varchar(10),notnull=n:0,dflt_value=nil,pk=n:0
+q174=CREATE TABLE score(id INTEGER PRIMARY KEY, points INTEGER) => 
+q175=INSERT INTO score VALUES(1,5) => 
+q176=ALTER TABLE score ADD COLUMN level INTEGER DEFAULT 0 CHECK(level>0) => STEP 1 CHECK constraint failed
+q177=ALTER TABLE score ADD COLUMN stars INTEGER DEFAULT 1 CHECK(stars>0) => 
+q178=SELECT best.name AS name FROM (SELECT id, name, points FROM player ORDER BY points DESC) best JOIN item ON item.player=best.id => name=s:Dan | name=s:Ana | name=s:Cai | name=s:Bob
+q179=SELECT best.name AS name FROM (SELECT id, name, points FROM player ORDER BY points DESC) best JOIN item ON item.player=best.id ORDER BY best.points DESC => name=s:Bob | name=s:Cai | name=s:Ana | name=s:Dan

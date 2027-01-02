@@ -170,7 +170,7 @@ ask( "SELECT json('x')" )
 print( "exec", db:exec( "SELECT 1; SELEC 2" ), db:errmsg() )
 print( "close", db:close() )
 -- Everyday queries whose answer differs between 3.19.0 and 3.55.0, each next to a way of asking that gives the same in
--- both.
+-- both. The questions with 'now' count on the time zone that windows-check.py gives this case: five hours behind UTC.
 db = s.open_memory()
 list = [[
 CREATE TABLE player(id INTEGER PRIMARY KEY, name TEXT, team INTEGER, points INTEGER)
@@ -203,6 +203,22 @@ CREATE TABLE trip(day TEXT, CONSTRAINT past CHECK(day<=CURRENT_DATE))
 INSERT INTO trip VALUES('2020-01-01')
 INSERT INTO trip VALUES('9999-12-31')
 SELECT day FROM trip
+SELECT item.id, names.id FROM item JOIN names ON names.id=item.player WHERE item.id=1
+SELECT item.id AS item, names.id AS player FROM item JOIN names ON names.id=item.player WHERE item.id=1
+SELECT 2 IN ((SELECT id FROM player)), 2 IN (SELECT id FROM player)
+SELECT datetime('now','utc')=datetime('now'), datetime('now','utc')=datetime('now','+5 hours')
+SELECT datetime('now','localtime','localtime')=datetime('now','-5 hours'), datetime('now','localtime','localtime')=datetime('now','-10 hours')
+SELECT datetime('now','localtime')=datetime('now','-5 hours')
+SELECT NOT 0.5, 0.5 AND 1, 0.5 OR 0
+SELECT NOT 0.5<>0, 0.5<>0 AND 1, 0.5<>0 OR 0
+CREATE TABLE typed(a integer, b varchar(10))
+PRAGMA table_info(typed)
+CREATE TABLE score(id INTEGER PRIMARY KEY, points INTEGER)
+INSERT INTO score VALUES(1,5)
+ALTER TABLE score ADD COLUMN level INTEGER DEFAULT 0 CHECK(level>0)
+ALTER TABLE score ADD COLUMN stars INTEGER DEFAULT 1 CHECK(stars>0)
+SELECT best.name AS name FROM (SELECT id, name, points FROM player ORDER BY points DESC) best JOIN item ON item.player=best.id
+SELECT best.name AS name FROM (SELECT id, name, points FROM player ORDER BY points DESC) best JOIN item ON item.player=best.id ORDER BY best.points DESC
 ]]
 for line in list:gmatch( "[^\n]+" ) do ask( line ) end
 db:close()
