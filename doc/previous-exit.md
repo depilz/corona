@@ -168,6 +168,11 @@ The counts:
 - **It is about the process, not about the game.** `native.requestExit()` closes the app's screen and leaves its process
   alive, so it makes no record. If the app starts again in that process, the answer is the same as before.
 - **Only the app's main process counts.** A library can run a process of its own, and its end is not reported here.
+- **Only the newest record is read, and the player may not have seen that process.** Android can start the app's process
+  without its screen, for a push message or a job for example. When that process ends, its record hides the one before, a
+  crash included. `importance` is a hint: it is then `"service"` or `"cached"`, for example, as it also is when a game in
+  the background ends.
+- **The record does not say which version of the app ended.** After an update it can still be about the version before.
 - **The engine's mark takes the place of the app's.** Android keeps one short text per process for the next start, the
   process state summary. In the two cases of `engineTag`, and only then, the engine writes its mark there and replaces
   what the app or a library had written. If the game starts again in the same process, after a change of the system's
@@ -187,6 +192,7 @@ And about `exitReport`:
 - **A user who closes the app from the app switcher** counts as `normal`.
 - **Only a listener gets reports.** The engine asks for them while an `exitReport` listener exists, and does not keep a
   report that came when nobody listened. Add the listener in `main.lua`.
+- **Several reports can come at once,** one event each. A listener that removes itself at the first one loses the others.
 - **Not in a simulator.** Apple gives reports on a real device only.
 
 ## Personal data
