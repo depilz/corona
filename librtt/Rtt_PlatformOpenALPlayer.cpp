@@ -30,6 +30,7 @@
 #endif
 
 static unsigned int s_playerFrequency = 0;
+static bool s_playerFrequencyConfigured = false;
 static bool s_idlePauseEnabled = true;
 static unsigned int s_maxSources = 0;
 static const char kCompressedCacheKeyMarker[] = "\x01" "compressed:";
@@ -414,9 +415,20 @@ PlatformOpenALPlayer::InitializeOpenALPlayer()
 	((IPhoneAudioSessionManager*)(audioSessionMananger))->SetProperty(kAudioSessionProperty_PreferredHardwareSampleRate, (Float64)s_playerFrequency);
 
 #endif
+	unsigned int frequency = s_playerFrequency;
 #ifdef Rtt_ANDROID_ENV
 	NativeToJavaBridge::OnAudioEnabled();
 	ALmixer_SetIdlePauseDelay( s_idlePauseEnabled ? kIdlePauseSilenceMilliseconds : 0 );
+	// With no audioPlayFrequency key in config.lua, open the output at the device's native rate.
+	if ( ! s_playerFrequencyConfigured )
+	{
+		std::vector<int> settings;
+		NativeToJavaBridge::getAudioOutputSettings( settings );
+		if ( ! settings.empty() && settings[0] >= 44100 && settings[0] <= 48000 )
+		{
+			frequency = settings[0];
+		}
+	}
 #endif
 	audioSessionMananger->SetAudioSessionActive(true);
 	
@@ -426,7 +438,7 @@ PlatformOpenALPlayer::InitializeOpenALPlayer()
 		Internal_RaiseMixerBusses( numberOfChannels );
 	}
 #endif
-	ALboolean did_init = ALmixer_Init(s_playerFrequency, numberOfChannels, 0);
+	ALboolean did_init = ALmixer_Init(frequency, numberOfChannels, 0);
 	if( did_init && kOpenALPlayerDefaultNumberOfSources != numberOfChannels && ! Internal_HasSourceForEveryChannel( numberOfChannels ) )
 	{
 		ALmixer_Quit();
@@ -438,7 +450,7 @@ PlatformOpenALPlayer::InitializeOpenALPlayer()
 		numberOfChannels = kOpenALPlayerDefaultNumberOfSources;
 		InitializeCallbacks();
 		Rtt_LogException( "WARNING: could not create %u audio channels; using %u.\n", requested_channels, numberOfChannels );
-		did_init = ALmixer_Init(s_playerFrequency, numberOfChannels, 0);
+		did_init = ALmixer_Init(frequency, numberOfChannels, 0);
 	}
 	// Windows users may not have sound cards	
 //	Rtt_ASSERT( AL_TRUE == did_init );
@@ -582,6 +594,12 @@ void
 PlatformOpenALPlayer::SetIdlePauseEnabled( bool enabled )
 {
 	s_idlePauseEnabled = enabled;
+}
+
+void
+PlatformOpenALPlayer::SetFrequencyConfigured( bool configured )
+{
+	s_playerFrequencyConfigured = configured;
 }
 
 
