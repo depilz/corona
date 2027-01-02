@@ -160,6 +160,7 @@ settings =
 			MinimumOSVersion = "",
 			UIRequiredDeviceCapabilities = { },
 			UIAppFonts = { "DEPRECATED", },
+			CoronaSkipFontRegistration = false,
 			UIInterfaceOrientation = "",
 			UISupportedInterfaceOrientation =
 			{
@@ -316,6 +317,7 @@ settings =
 			UIApplicationExitsOnSuspend = true,
 			NSVideoSubscriberAccountUsageDescription = "",
 			ITSAppUsesNonExemptEncryption = false,
+			CoronaSkipFontRegistration = false,
 		},
 	},
 

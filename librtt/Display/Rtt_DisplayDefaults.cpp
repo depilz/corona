@@ -59,6 +59,7 @@ DisplayDefaults::DisplayDefaults()
 	fIsImageSheetSampledInsideFrame( false ),
 	fIsImageSheetFrameTrimCorrected( false ),
 	fIsExternalTextureRetina( true ),
+	fIsTextAlignPhysical( false ),
     fSkipsCull( false ),
     fSkipsHitTest( false ),
     fEnableDepthInScene( false ),

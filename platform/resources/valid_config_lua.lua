@@ -36,6 +36,7 @@ application = {
 		imageSuffix = {
 		},
 		shaderPrecision = "",
+		physicalTextAlign = false,
 	},
 
 	license = {

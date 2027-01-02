@@ -72,6 +72,9 @@ class DisplayDefaults
     bool IsExternalTextureRetina() const { return fIsExternalTextureRetina;}
 		void SetExternalTextureRetina( bool newValue ) { fIsExternalTextureRetina = newValue; }
 
+		bool IsTextAlignPhysical() const { return fIsTextAlignPhysical; }
+		void SetTextAlignPhysical( bool newValue ) { fIsTextAlignPhysical = newValue; }
+
 	public:
 		bool IsV1Compatibility() const { return fV1Compatibility; }
 		void SetV1Compatibility( bool newValue ) { fV1Compatibility = newValue; }
@@ -144,6 +147,7 @@ class DisplayDefaults
         bool fIsImageSheetSampledInsideFrame;
 		bool fIsImageSheetFrameTrimCorrected;
 		bool fIsExternalTextureRetina;
+		bool fIsTextAlignPhysical;
         bool fSkipsCull;
         bool fSkipsHitTest;
         bool fEnableDepthInScene;

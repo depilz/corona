@@ -396,6 +396,10 @@ Display::ReadRenderingConfig( lua_State *L, int index, ProgramHeader& programHea
     }
     lua_pop( L, 1 );
 
+    lua_getfield( L, index, "physicalTextAlign" );
+    GetDefaults().SetTextAlignPhysical( lua_toboolean( L, -1 ) );
+    lua_pop( L, 1 );
+
     ScaleMode scaleMode = ToScaleMode( L, index );
 
     if ( kAdaptive == scaleMode )

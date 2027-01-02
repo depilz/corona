@@ -58,6 +58,7 @@
 			static void ClearCacheAndLoadedFonts();
 		private:
 			static NSMutableDictionary<NSString*, NSString*>* sFontCache;
+			static NSMutableDictionary<NSString*, id>* sFileFontCache; // CTFontDescriptor of each font used without registering it
 			static NSMutableSet<NSURL*> * sActivatedFonts;
 		};
 	}
