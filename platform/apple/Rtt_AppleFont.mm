@@ -35,13 +35,35 @@ static bool ShouldSkipFontRegistration()
 	return [sValue respondsToSelector:@selector(boolValue)] && [sValue boolValue];
 }
 
-static bool IsRegisteredFromAnotherFile( AppleFont *font, NSString *filePath )
+static NSString* ResolvedPath( NSURL *url )
 {
-	NSNumber *scope = [(NSNumber *)CTFontCopyAttribute( (CTFontRef)font, kCTFontRegistrationScopeAttribute ) autorelease];
+	return [[url path] stringByResolvingSymlinksInPath];
+}
+
+static bool IsRegisteredFromAnotherFile( AppleFont *font, NSString *filePath, NSSet<NSURL*> *activatedFonts )
+{
 	NSURL *url = [(NSURL *)CTFontCopyAttribute( (CTFontRef)font, kCTFontURLAttribute ) autorelease];
-	return url
-		&& [scope unsignedIntValue] == kCTFontManagerScopeProcess
-		&& ! [[[url path] stringByResolvingSymlinksInPath] isEqualToString:[filePath stringByResolvingSymlinksInPath]];
+	NSString *path = ResolvedPath( url );
+	if ( ! path || [path isEqualToString:[filePath stringByResolvingSymlinksInPath]] )
+	{
+		return false;
+	}
+
+	NSNumber *scope = [(NSNumber *)CTFontCopyAttribute( (CTFontRef)font, kCTFontRegistrationScopeAttribute ) autorelease];
+	if ( [scope unsignedIntValue] == kCTFontManagerScopeProcess )
+	{
+		return true;
+	}
+
+	// iOS can report no scope for any font: look for the files registered here, and for those of the app, which iOS registers if UIAppFonts lists them
+	for (NSURL *activatedFont in activatedFonts)
+	{
+		if ( [path isEqualToString:ResolvedPath( activatedFont )] )
+		{
+			return true;
+		}
+	}
+	return [path hasPrefix:[ResolvedPath( [[NSBundle mainBundle] bundleURL] ) stringByAppendingString:@"/"]];
 }
 
 static id DescriptorFromFile( NSString *filePath, NSString *postScriptName )
@@ -134,7 +156,7 @@ AppleFont* AppleFontHelper::AllocNativeFont( const char *fontName, Rtt_Real size
 					fFont = [AppleFont fontWithName:postScriptName size:size];
 					
 					// if the face name belongs to another file, or no file may be registered, use this file without registering it
-					if ( fFont ? IsRegisteredFromAnotherFile( fFont, filePath ) : ShouldSkipFontRegistration() )
+					if ( fFont ? IsRegisteredFromAnotherFile( fFont, filePath, sActivatedFonts ) : ShouldSkipFontRegistration() )
 					{
 						id descriptor = DescriptorFromFile( filePath, postScriptName );
 						if ( descriptor )
