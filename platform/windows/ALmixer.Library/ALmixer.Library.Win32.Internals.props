@@ -16,7 +16,7 @@
       <PreprocessorDefinitions>SOUND_SUPPORTS_WAV;SOUND_SUPPORTS_OGG;ALMIXER_BUILD_LIBRARY;ENABLE_ALMIXER_THREADS;WIN32;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>Msacm32.lib;ole32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(SolutionDir)Bin\Corona\OpenAL32.lib;Msacm32.lib;ole32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup />

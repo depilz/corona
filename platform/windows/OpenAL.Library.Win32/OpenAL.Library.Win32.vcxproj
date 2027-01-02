@@ -22,24 +22,16 @@
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
-    <ConfigurationType>DynamicLibrary</ConfigurationType>
-    <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v142</PlatformToolset>
-    <CharacterSet>Unicode</CharacterSet>
+    <ConfigurationType>Utility</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
-    <ConfigurationType>DynamicLibrary</ConfigurationType>
-    <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v142</PlatformToolset>
-    <WholeProgramOptimization>true</WholeProgramOptimization>
-    <CharacterSet>Unicode</CharacterSet>
+    <ConfigurationType>Utility</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='PreRelease|Win32'" Label="Configuration">
-    <ConfigurationType>DynamicLibrary</ConfigurationType>
-    <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v142</PlatformToolset>
-    <WholeProgramOptimization>false</WholeProgramOptimization>
-    <CharacterSet>Unicode</CharacterSet>
+    <ConfigurationType>Utility</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="ExtensionSettings">
@@ -60,112 +52,46 @@
     <Import Project="OpenAL.Library.Win32.Internals.props" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-    <LinkIncremental>true</LinkIncremental>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <LinkIncremental>false</LinkIncremental>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='PreRelease|Win32'">
-    <LinkIncremental>true</LinkIncremental>
-  </PropertyGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-    <ClCompile>
-      <PrecompiledHeader>
-      </PrecompiledHeader>
-      <WarningLevel>Level3</WarningLevel>
-      <Optimization>Disabled</Optimization>
-      <MinimalRebuild>false</MinimalRebuild>
-    </ClCompile>
-    <Link>
-      <SubSystem>Windows</SubSystem>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
-    </Link>
-  </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <ClCompile>
-      <WarningLevel>Level3</WarningLevel>
-      <PrecompiledHeader>
-      </PrecompiledHeader>
-      <Optimization>MaxSpeed</Optimization>
-      <FunctionLevelLinking>true</FunctionLevelLinking>
-      <IntrinsicFunctions>true</IntrinsicFunctions>
-    </ClCompile>
-    <Link>
-      <SubSystem>Windows</SubSystem>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
-      <EnableCOMDATFolding>true</EnableCOMDATFolding>
-      <OptimizeReferences>true</OptimizeReferences>
-    </Link>
     <PostBuildEvent>
-      <Command>call "$(SolutionDir)Build.Tools\CoronaLabsInc.Sign.bat" "$(TargetPath)"</Command>
+      <Command>%(Command)
+call "$(SolutionDir)Build.Tools\CoronaLabsInc.Sign.bat" "$(TargetPath)"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='PreRelease|Win32'">
-    <ClCompile>
-      <WarningLevel>Level3</WarningLevel>
-      <PrecompiledHeader>
-      </PrecompiledHeader>
-      <Optimization>MaxSpeed</Optimization>
-      <FunctionLevelLinking>true</FunctionLevelLinking>
-      <IntrinsicFunctions>true</IntrinsicFunctions>
-      <MultiProcessorCompilation>true</MultiProcessorCompilation>
-      <WholeProgramOptimization>false</WholeProgramOptimization>
-    </ClCompile>
-    <Link>
-      <SubSystem>Windows</SubSystem>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
-      <EnableCOMDATFolding>false</EnableCOMDATFolding>
-      <OptimizeReferences>false</OptimizeReferences>
-    </Link>
     <PostBuildEvent>
-      <Command>call "$(SolutionDir)Build.Tools\CoronaLabsInc.Sign.bat" "$(TargetPath)"</Command>
+      <Command>%(Command)
+call "$(SolutionDir)Build.Tools\CoronaLabsInc.Sign.bat" "$(TargetPath)"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\Alc\ALc.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\Alc\alcConfig.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\Alc\alcEcho.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\Alc\alcReverb.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\Alc\alcRing.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\Alc\alcThread.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\Alc\ALu.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\Alc\bs2b.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\Alc\dsound.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\Alc\wave.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\alAuxEffectSlot.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\alBuffer.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\alDatabuffer.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\alEffect.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\alError.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\alExtension.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\alFilter.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\alListener.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\alSource.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\alState.c" />
-    <ClCompile Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\alThunk.c" />
-  </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\include\AL\al.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\include\AL\alc.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\include\AL\alext.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\include\AL\efx.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alAuxEffectSlot.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alBuffer.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alDatabuffer.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alEffect.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alError.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alFilter.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alListener.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alMain.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alSource.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alState.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alThunk.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\alu.h" />
-    <ClInclude Include="..\..\..\external\openal-soft-1.12.854\OpenAL32\Include\bs2b.h" />
-    <ClInclude Include="config.h" />
+    <None Include="alsoft.ini" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <PropertyGroup>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+    <OpenALSoftDir>$(ProjectDir)..\..\..\external\openal-soft-1.25.2</OpenALSoftDir>
+    <OpenALSoftBuildDir>$(ProjectDir)$(IntDir)cmake</OpenALSoftBuildDir>
+    <OpenALSoftConfig>Release</OpenALSoftConfig>
+    <OpenALSoftConfig Condition="'$(Configuration)'=='Debug'">Debug</OpenALSoftConfig>
+    <OpenALSoftGenerator>Visual Studio $(VisualStudioVersion.Substring(0, $(VisualStudioVersion.IndexOf('.'))))</OpenALSoftGenerator>
+    <OpenALSoftToolset>$(PlatformToolset)</OpenALSoftToolset>
+    <OpenALSoftToolset Condition="'$(VCToolsVersion)'!=''">$(PlatformToolset),version=$(VCToolsVersion)</OpenALSoftToolset>
+    <OpenALSoftOptions>-DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF -DALSOFT_INSTALL=OFF -DALSOFT_INSTALL_CONFIG=OFF -DALSOFT_INSTALL_HRTF_DATA=OFF -DALSOFT_EMBED_HRTF_DATA=OFF -DALSOFT_INSTALL_AMBDEC_PRESETS=OFF -DALSOFT_EAX=OFF -DALSOFT_UPDATE_BUILD_VERSION=OFF -DALSOFT_ENABLE_MODULES=OFF</OpenALSoftOptions>
+    <CMakeExe>$(VsInstallRoot)\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe</CMakeExe>
+    <CMakeExe Condition="!Exists('$(CMakeExe)')">cmake</CMakeExe>
+  </PropertyGroup>
+  <Target Name="BuildOpenALSoft" BeforeTargets="PostBuildEvent">
+    <Exec Command="&quot;$(CMakeExe)&quot; -S &quot;$(OpenALSoftDir)&quot; -B &quot;$(OpenALSoftBuildDir)&quot; -G &quot;$(OpenALSoftGenerator)&quot; -A Win32 -T &quot;$(OpenALSoftToolset)&quot; &quot;-DCMAKE_GENERATOR_INSTANCE=$(VsInstallRoot)&quot; &quot;-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$&lt;$&lt;CONFIG:Debug&gt;:Debug&gt;&quot; $(OpenALSoftOptions)" />
+    <Exec Command="&quot;$(CMakeExe)&quot; --build &quot;$(OpenALSoftBuildDir)&quot; --config $(OpenALSoftConfig) --target OpenAL" />
+    <ItemGroup>
+      <OpenALSoftOutput Include="$(OpenALSoftBuildDir)\$(OpenALSoftConfig)\OpenAL32.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(OpenALSoftOutput)" DestinationFolder="$(OutDir)" />
+  </Target>
+  <Target Name="CleanOpenALSoft" AfterTargets="Clean">
+    <RemoveDir Directories="$(OpenALSoftBuildDir)" />
+  </Target>
 </Project>
