@@ -9,6 +9,9 @@ start:
 
 The engine reads the record only when the app asks, and asks Android again on each call.
 
+iPhone and iPad have no such record. They give an app reports about its past days instead, and the `exitReport` event
+brings them to an app that listens for it.
+
 ## Example
 
 ```lua
@@ -98,7 +101,64 @@ reads `"userRequested"` and still has the trace of the earlier moment.
 `"none"` means that the system keeps records and has none of this app. `"unsupported"` means that the system does not
 tell apps.
 
-iPhone and iPad answer `"unsupported"` because iOS does not tell an app how its last run ended.
+iPhone and iPad answer `"unsupported"` because iOS does not tell an app how its last run ended. What it does tell comes
+with the `exitReport` event.
+
+## exitReport
+
+On iPhone and iPad, Apple's MetricKit gives an app reports about its own past runs: how many times it ended and why, and
+its crashes and hangs. The engine sends each of them to `Runtime` as an `exitReport` event:
+
+```lua
+local function onExitReport( event )
+    if event.kind == "exits" and event.foreground then
+        print( "Ended for memory on screen: " .. event.foreground.memoryLimit )
+    elseif event.kind == "crash" then
+        print( "Crashed, version " .. tostring( event.appVersion ), event.signal )
+    elseif event.kind == "hang" then
+        print( "Did not respond for " .. tostring( event.duration ) .. " seconds" )
+    end
+end
+
+Runtime:addEventListener( "exitReport", onExitReport )
+```
+
+On other platforms the listener is never called, and `Runtime:hasEventSource( "exitReport" )` is `false`.
+
+| `kind` | One event for each |
+|---|---|
+| `"exits"` | Report of how many times the app ended, by reason. |
+| `"crash"` | Crash. |
+| `"hang"` | Time that the app did not respond to the user. |
+
+A field that Apple does not give is absent:
+
+| Field | `kind` | Value |
+|---|---|---|
+| `name` | all | `"exitReport"` |
+| `kind` | all | One of the three words above. |
+| `from`, `to` | all | The period that Apple's report covers, in whole seconds, as `os.time()` gives them. |
+| `appVersion` | all | The version of the app that the report is about. For `"exits"`, the newest one of the period. |
+| `foreground`, `background` | `"exits"` | Two tables of counts: the times the app ended on the screen, and off the screen. |
+| `signal` | `"crash"` | The number of the signal. |
+| `exceptionType`, `exceptionCode` | `"crash"` | The numbers of the system's (Mach) exception. A very large code loses its last digits, as any number in Lua. |
+| `terminationReason` | `"crash"` | Apple's own text about the ending. |
+| `duration` | `"hang"` | How long it lasted, in seconds. |
+
+The counts:
+
+| Count | In | The app |
+|---|---|---|
+| `normal` | both | Ended normally, or the system closed it in good order. |
+| `memoryLimit` | both | Used more memory than the system allows an app. |
+| `badAccess` | both | Used memory that it may not use. |
+| `abnormal` | both | Ended abnormally, with `abort()` or an error that nothing caught for example. |
+| `illegalInstruction` | both | Ran an instruction that does not exist. |
+| `watchdog` | both | Took too long to start, to end or to answer the system. |
+| `memoryPressure` | `background` | Was closed because the system needed the memory. |
+| `cpuLimit` | `background` | Used more processor time than the system allows. |
+| `lockedFile` | `background` | Was suspended while it held a lock on a file or a database. |
+| `backgroundTask` | `background` | Did not end its background work in time. |
 
 ## What can surprise
 
@@ -111,12 +171,25 @@ iPhone and iPad answer `"unsupported"` because iOS does not tell an app how its 
 - **The engine's mark takes the place of the app's.** Android keeps one short text per process for the next start, the
   process state summary. In the two cases of `engineTag`, and only then, the engine writes its mark there and replaces
   what the app or a library had written.
+- **`os.exit()` can read `"crashNative"`.** The process can crash while it closes. On an Android 14 emulator it did every
+  time, in the graphics driver, and Android recorded that crash.
 - **An update** of the app reads `"userRequested"` before Android 14, and `"packageUpdated"` since.
 - **"none" does not prove a first start.** When the device restarts soon after an ending, Android can lose all the
   records. This was seen on Android 13.
 
+And about `exitReport`:
+
+- **It can arrive late, or never.** Apple decides when to give a report: some time after a start, and not at every
+  start. Do not wait for it.
+- **The counts are of a day.** They do not say how the last run ended.
+- **`from` and `to` are the period of the report,** not the time of a crash. Apple does not give that time.
+- **A user who closes the app from the app switcher** counts as `normal`.
+- **Only a listener gets reports.** The engine asks for them while an `exitReport` listener exists, and does not keep a
+  report that came when nobody listened. Add the listener in `main.lua`.
+- **Not in a simulator.** Apple gives reports on a real device only.
+
 ## Personal data
 
-`description` and the trace are free text and bytes from the system. They can hold anything, personal data included.
-The engine keeps and sends none of it. An app that sends them somewhere is responsible for what they contain: send only
-the fixed words and the numbers.
+`description`, the trace and `terminationReason` are free text and bytes from the system. They can hold anything,
+personal data included. The engine keeps and sends none of it. An app that sends them somewhere is responsible for what
+they contain: send only the fixed words and the numbers.

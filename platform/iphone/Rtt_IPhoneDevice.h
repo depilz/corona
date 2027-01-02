@@ -21,6 +21,7 @@
 
 @class AppleCallback;
 @class CMMotionManager;
+@class CoronaExitReportSubscriber;
 @class CoronaView;
 
 namespace Rtt
@@ -84,6 +85,7 @@ class IPhoneDevice : public MPlatformDevice
 		DeviceNotificationTracker fTracker;
 		mutable DeviceOrientation::Type fPreviousOrientation;
 		AppleInputDeviceManager fInputDeviceManager;
+		mutable CoronaExitReportSubscriber *fExitReportSubscriber;
 };
 
 // ----------------------------------------------------------------------------

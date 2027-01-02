@@ -46,6 +46,7 @@ class MPlatformDevice
 			kInputDeviceStatusEvent,
 			kMouseEvent,
 			kFoldEvent,
+			kExitReportEvent,
 
 			kNumTypes
 		}

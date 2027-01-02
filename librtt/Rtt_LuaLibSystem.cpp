@@ -1329,6 +1329,9 @@ static const char kKeyName[] = "key";
 static const char kInputDeviceStatusName[] = "inputDeviceStatus";
 static const char kMouseName[] = "mouse";
 static const char kFoldName[] = "fold";
+#if defined( Rtt_IPHONE_ENV )
+static const char kExitReportName[] = "exitReport";
+#endif
 
 static MPlatformDevice::EventType
 EventTypeForName( const char *eventName )
@@ -1391,6 +1394,12 @@ EventTypeForName( const char *eventName )
     {
         result = MPlatformDevice::kFoldEvent;
     }
+#if defined( Rtt_IPHONE_ENV )
+    else if ( strcmp( kExitReportName, eventName ) == 0 )
+    {
+        result = MPlatformDevice::kExitReportEvent;
+    }
+#endif
     
     return result;
 }
