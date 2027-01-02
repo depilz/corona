@@ -158,6 +158,8 @@ public class CoronaLuaErrorHandler implements com.naef.jnlua.JavaFunction {
 		// By default or if the "unhandledError" listener returns false, we shutdown the app
 		if (bail)
 		{
+			PreviousExit.tag(CoronaEnvironment.getApplicationContext(), "luaError");
+
 			RuntimeException exception = new RuntimeException(builder.toString());
 			exception.setStackTrace(new StackTraceElement[] {});
 

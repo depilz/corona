@@ -378,6 +378,7 @@ public class Controller {
 			RuntimeException error = new RuntimeException("The suspend work has not ended "
 					+ (SystemClock.uptimeMillis() - mySuspendAskedAt) + " ms after it was asked for");
 			error.setStackTrace(mySuspendThread.getStackTrace());
+			PreviousExit.tag(CoronaEnvironment.getApplicationContext(), "stuckSuspend");
 			throw error;
 		}
 	};
