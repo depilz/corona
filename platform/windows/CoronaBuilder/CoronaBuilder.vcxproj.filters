@@ -269,7 +269,6 @@
     <Filter Include="%28root%29\external\rcedit\src">
       <UniqueIdentifier>{ed043c10-6e2d-426f-9634-9e56f5a80a2a}</UniqueIdentifier>
     </Filter>
-    <ClInclude Include="Resource.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="..\..\..\tools\car\Rtt_Car.h" />
     <ClInclude Include="..\..\..\librtt\Rtt_Archive.h" />
