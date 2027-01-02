@@ -140,6 +140,10 @@ xcodebuild -create-xcframework \
 # Also copy device library as standard .a for backward compatibility
 cp -v "$SYMROOT"/$CONFIG-iphoneos/${XCODE_TARGET}-angle.a "$DST_LIB_DIR"/libplayer-angle.a
 
+# MetalANGLE.framework carries its own privacy manifest (same text as the iOS and tvOS packagers write)
+cp -v "$path/MetalANGLE-PrivacyInfo.xcprivacy" "$SYMROOT"/$CONFIG-iphoneos/MetalANGLE.framework/PrivacyInfo.xcprivacy
+cp -v "$path/MetalANGLE-PrivacyInfo.xcprivacy" "$SYMROOT"/$CONFIG-iphonesimulator/MetalANGLE.framework/PrivacyInfo.xcprivacy
+
 # Create MetalANGLE xcframework (supports both arm64 device and arm64 simulator)
 rm -rf "$DST_LIB_DIR"/MetalANGLE.xcframework
 xcodebuild -create-xcframework \

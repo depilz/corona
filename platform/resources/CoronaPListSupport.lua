@@ -585,14 +585,155 @@ function CoronaPListSupport.captureCommandOutput( cmd, debugLevel )
 	return result
 end
 
+-- Required-reason APIs the engine itself calls on iOS and tvOS
+local engineAccessedAPITypes = {
+	{ NSPrivacyAccessedAPIType = "NSPrivacyAccessedAPICategoryFileTimestamp", NSPrivacyAccessedAPITypeReasons = { "C617.1" } },
+	{ NSPrivacyAccessedAPIType = "NSPrivacyAccessedAPICategorySystemBootTime", NSPrivacyAccessedAPITypeReasons = { "35F9.1" } },
+	{ NSPrivacyAccessedAPIType = "NSPrivacyAccessedAPICategoryUserDefaults", NSPrivacyAccessedAPITypeReasons = { "CA92.1" } },
+}
+
+local function shallowCopy( t )
+	local copy = {}
+	for k, v in pairs(t) do
+		copy[k] = v
+	end
+	return copy
+end
+
+local function asList( value )
+	if type(value) == "table" then
+		return shallowCopy(value)
+	end
+	return { value }
+end
+
+local function contains( list, value )
+	for _, item in ipairs(list) do
+		if item == value then
+			return true
+		end
+	end
+	return false
+end
+
+local function addMissingReasons( entry, reasons )
+	local merged = shallowCopy(entry)
+	merged.NSPrivacyAccessedAPITypeReasons = asList(entry.NSPrivacyAccessedAPITypeReasons)
+	for _, reason in ipairs(reasons) do
+		if not contains(merged.NSPrivacyAccessedAPITypeReasons, reason) then
+			table.insert(merged.NSPrivacyAccessedAPITypeReasons, reason)
+		end
+	end
+	return merged
+end
+
+-- Returns a copy of the app's xcprivacy table with the engine's API types joined in by type;
+-- the app's own entries, reasons and order are kept and the settings table is left untouched
+local function mergeEngineAccessedAPITypes( xcprivacy )
+	local appTypes = xcprivacy.NSPrivacyAccessedAPITypes
+	if appTypes ~= nil and type(appTypes) ~= "table" then
+		return xcprivacy
+	end
+
+	-- a single entry written without its list is read as a list of one
+	if appTypes and appTypes.NSPrivacyAccessedAPIType ~= nil then
+		appTypes = { appTypes }
+	end
+
+	local mergedTypes = asList(appTypes)
+	local indexByType = {}
+	for i, entry in ipairs(mergedTypes) do
+		if type(entry) == "table" and entry.NSPrivacyAccessedAPIType and not indexByType[entry.NSPrivacyAccessedAPIType] then
+			indexByType[entry.NSPrivacyAccessedAPIType] = i
+		end
+	end
+
+	for _, engineEntry in ipairs(engineAccessedAPITypes) do
+		local i = indexByType[engineEntry.NSPrivacyAccessedAPIType]
+		if i then
+			mergedTypes[i] = addMissingReasons(mergedTypes[i], engineEntry.NSPrivacyAccessedAPITypeReasons)
+		else
+			table.insert(mergedTypes, addMissingReasons(engineEntry, {}))
+		end
+	end
+
+	local merged = shallowCopy(xcprivacy)
+	merged.NSPrivacyAccessedAPITypes = mergedTypes
+	return merged
+end
+
 function CoronaPListSupport.generateXcprivacy( settings, platform )
 	local platformSettings = settings[platform]
 	local ret = ""
 	if platformSettings and platformSettings.xcprivacy then
-		ret = ret .. CoronaPListSupport.valueToPlistEntry(platformSettings.xcprivacy)
+		local xcprivacy = platformSettings.xcprivacy
+		if (platform == "iphone" or platform == "tvos") and type(xcprivacy) == "table" then
+			xcprivacy = mergeEngineAccessedAPITypes(xcprivacy)
+		end
+		ret = ret .. CoronaPListSupport.valueToPlistEntry(xcprivacy)
 	end
 
 	return ret
+end
+
+-- MetalANGLE.framework's own privacy manifest: the required-reason APIs the framework itself calls.
+-- platform/iphone/enterprise/MetalANGLE-PrivacyInfo.xcprivacy holds the same text for Native builds.
+local metalANGLEXcprivacy = [[
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
+]]
+
+-- Writes MetalANGLE.framework's privacy manifest into an app bundle that embeds the framework; does nothing
+-- when it doesn't. Call it before the frameworks are signed. Without a signing identity nothing signs the
+-- framework later, so it is re-signed ad hoc when the new file broke the template's signature.
+-- Returns an error message or nil on success
+function CoronaPListSupport.addMetalANGLEXcprivacy( appBundleDir, withoutSigningIdentity )
+	local lfs = require("lfs")
+	local frameworkDir = appBundleDir .. "/Frameworks/MetalANGLE.framework"
+	if lfs.attributes(frameworkDir, "mode") ~= "directory" then
+		return nil
+	end
+
+	local outFile, errMsg = io.open(frameworkDir .. "/PrivacyInfo.xcprivacy", "wb")
+	if not outFile then
+		return errMsg
+	end
+	local written, writeErr = outFile:write(metalANGLEXcprivacy)
+	local closed, closeErr = outFile:close()
+	if not written or not closed then
+		return writeErr or closeErr
+	end
+
+	if withoutSigningIdentity and os.execute("/usr/bin/codesign --verify " .. quoteString(frameworkDir) .. " 2>/dev/null") ~= 0 then
+		if os.execute("/usr/bin/codesign --force --sign - --timestamp=none " .. quoteString(frameworkDir)) ~= 0 then
+			return "ad hoc signing " .. frameworkDir .. " failed"
+		end
+	end
+
+	return nil
 end
 
 function CoronaPListSupport.generateEntitlements( settings, platform, provisionProfile )
