@@ -61,6 +61,7 @@ suite.run(function()
 	waitMs(1000)
 	suite.check("rest.entryStays", entryStays())
 
+	collectgarbage("stop") -- again: the last steps of the first cycle may have started it, and garbage would never pile up
 	makeGarbage()
 	waitForEntryToGo()
 	suite.check("afterRest.entryFreedByIdleSteps", not entryStays())
