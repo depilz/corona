@@ -53,7 +53,7 @@ extern "C"
 	extern int jsAudioInit();
 	extern int jsAudioDecode(const char* file_path, const void* data, int size);
 	extern int jsAudioGet(const char* file_path);
-	extern int jsAudioPlay(int channel, int soundID, int loops, int ticks, const void* callback, int fade_ticks);
+	extern int jsAudioPlay(int channel, int soundID, int loops, int ticks, const void* callback, int fade_ticks, float pitch, float pan);
 	extern int jsAudioPause(int channel);
 	extern int jsAudioResume(int channel);
 	extern int jsAudioStop(int channel);
@@ -82,12 +82,17 @@ extern "C"
 	extern float jsAudioGetMinVolumeChannel(int which_channel);
 	extern int jsAudioStopWithDelay();
 	extern int jsAudioSetPitch(int ch, float val);
+	extern bool jsAudioSetPitchChannel(int ch, float val);
+	extern float jsAudioGetPitchChannel(int ch);
+	extern bool jsAudioSetPanChannel(int ch, float val);
+	extern float jsAudioGetPanChannel(int ch);
+	extern int jsAudioGetPositionChannel(int ch);
 }
 #else
 	int jsAudioInit() { return 0; };
 	int jsAudioDecode(const char* file_path, const void* data, int size) { return 0; };
 	int jsAudioGet(const char* file_path) { return 0; };
-	int jsAudioPlay(int channel, int soundID, int loops, int ticks, const void* callback, int fade_ticks) { return 0; };
+	int jsAudioPlay(int channel, int soundID, int loops, int ticks, const void* callback, int fade_ticks, float pitch, float pan) { return 0; };
 	int jsAudioPause(int channel) { return 0; };
 	int jsAudioResume(int channel) { return 0; };
 	int jsAudioStop(int channel) { return 0; };
@@ -116,6 +121,11 @@ extern "C"
 	float jsAudioGetMinVolumeChannel(int which_channel) { return 0; };
 	int jsAudioStopWithDelay() { return 0; };
 	int jsAudioSetPitch(int ch, float val) { return 0; }
+	bool jsAudioSetPitchChannel(int ch, float val) { return 0; }
+	float jsAudioGetPitchChannel(int ch) { return 0; }
+	bool jsAudioSetPanChannel(int ch, float val) { return 0; }
+	float jsAudioGetPanChannel(int ch) { return 0; }
+	int jsAudioGetPositionChannel(int ch) { return 0; }
 #endif 
 
 	// local event
@@ -256,9 +266,9 @@ extern "C"
 		jsFreeData(id);
 	}
 
-	int PlatformWebAudioPlayer::PlayChannelTimed(int channel, int soundID, int loops, int ticks, PlatformSDLmixerPlaybackFinishedCallback *callback, int fade_ticks)
+	int PlatformWebAudioPlayer::PlayChannelTimed(int channel, int soundID, int loops, int ticks, PlatformSDLmixerPlaybackFinishedCallback *callback, int fade_ticks, float pitch, float pan)
 	{
-		return jsAudioPlay(channel, soundID, loops, ticks, callback, fade_ticks);
+		return jsAudioPlay(channel, soundID, loops, ticks, callback, fade_ticks, pitch, pan);
 	}
 
 	int PlatformWebAudioPlayer::PauseChannel(int channel)
@@ -407,6 +417,31 @@ extern "C"
 	float PlatformWebAudioPlayer::GetVolumeChannel(int channel) const
 	{
 		return jsAudioGetVolume(channel);
+	}
+
+	bool PlatformWebAudioPlayer::SetPitchChannel(int channel, float pitch)
+	{
+		return jsAudioSetPitchChannel(channel, pitch);
+	}
+
+	float PlatformWebAudioPlayer::GetPitchChannel(int channel) const
+	{
+		return jsAudioGetPitchChannel(channel);
+	}
+
+	bool PlatformWebAudioPlayer::SetPanChannel(int channel, float pan)
+	{
+		return jsAudioSetPanChannel(channel, pan);
+	}
+
+	float PlatformWebAudioPlayer::GetPanChannel(int channel) const
+	{
+		return jsAudioGetPanChannel(channel);
+	}
+
+	int PlatformWebAudioPlayer::GetPositionChannel(int channel) const
+	{
+		return jsAudioGetPositionChannel(channel);
 	}
 
 	bool PlatformWebAudioPlayer::SetMaxVolumeChannel(int which_channel, float new_volume)
