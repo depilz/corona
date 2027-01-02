@@ -7,8 +7,8 @@ The list of software projects is subject to change.
 MIT License
 Lua Copyright (C) 1994-2008 Lua.org, PUC-Rio.
 LPeg Copyright (C) 2008 Lua.org, PUC-Rio.
-LuaSocket 3.1.0 (3.0-rc1 on Windows)  Copyright (C) 2004-2022 Diego Nehab
-LuaFileSystem 1.9.0 (1.5.0 on Windows)  Copyright (C) 2003-2010 Kepler Project, 2010-2022 The LuaFileSystem authors
+LuaSocket 3.1.0  Copyright (C) 2004-2022 Diego Nehab
+LuaFileSystem 1.9.0  Copyright (C) 2003-2010 Kepler Project, 2010-2022 The LuaFileSystem authors
 RemDebug  Copyright (c) 2006 The Kepler Project.
 LuaSQLite3 Copyright (C) 2002-2007 Tiago Dionizio, Doug Currie 
 dkjson Copyright (C) 2010, 2011, 2012, 2014 David Heiko Kolf

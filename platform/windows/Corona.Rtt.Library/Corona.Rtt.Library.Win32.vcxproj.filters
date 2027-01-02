@@ -100,10 +100,10 @@
     <Filter Include="subrepos\widget\widgetLibrary">
       <UniqueIdentifier>{66748d1f-62a4-4548-bc71-cabe53d016e4}</UniqueIdentifier>
     </Filter>
-    <Filter Include="external\luafilesystem">
+    <Filter Include="external\luafilesystem-1.9.0">
       <UniqueIdentifier>{a0d536ba-4def-4e83-8de9-61133dcd1e80}</UniqueIdentifier>
     </Filter>
-    <Filter Include="external\luafilesystem\src">
+    <Filter Include="external\luafilesystem-1.9.0\src">
       <UniqueIdentifier>{b322cd1f-43f2-4efb-aad2-22c87f0975fa}</UniqueIdentifier>
     </Filter>
     <Filter Include="external\hmac">
@@ -152,9 +152,6 @@
     </ClCompile>
     <ClCompile Include="..\..\..\external\smoothpolygon\SmoothPolygon.cpp">
       <Filter>external\smoothpolygon</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\shared\Rtt_DependencyLoader.cpp">
-      <Filter>platform\shared</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\librtt\Rtt_PlatformNotifier.cpp">
       <Filter>librtt</Filter>
@@ -840,8 +837,8 @@
     <ClCompile Include="..\..\..\plugins\shared\CoronaLuaLibraryMetadata.cpp">
       <Filter>plugins\shared</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\external\luafilesystem\src\lfs.c">
-      <Filter>external\luafilesystem\src</Filter>
+    <ClCompile Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.c">
+      <Filter>external\luafilesystem-1.9.0\src</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\librtt\Core\Rtt_FileSystem.cpp">
       <Filter>librtt\Core</Filter>
@@ -875,9 +872,6 @@
     </ClCompile>
     <ClCompile Include="..\..\..\external\hmac\sha2.c">
       <Filter>external\hmac</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\shared\Rtt_DependencyUtilsWin.cpp">
-      <Filter>platform\shared</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\plugins\licensing\shared\CoronaLicensingLibrary.cpp">
       <Filter>plugins\licensing\shared</Filter>
@@ -967,12 +961,6 @@
     </ClInclude>
     <ClInclude Include="..\..\..\external\smoothpolygon\SmoothPolygon.h">
       <Filter>external\smoothpolygon</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\shared\Rtt_DependencyLoader.h">
-      <Filter>platform\shared</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\shared\Rtt_DependencyUtils.h">
-      <Filter>platform\shared</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\librtt\Rtt_PlatformNotifier.h">
       <Filter>librtt</Filter>
@@ -1781,8 +1769,8 @@
     <ClInclude Include="..\..\..\plugins\shared\CoronaLuaLibrary.h">
       <Filter>plugins\shared</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\external\luafilesystem\src\lfs.h">
-      <Filter>external\luafilesystem\src</Filter>
+    <ClInclude Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.h">
+      <Filter>external\luafilesystem-1.9.0\src</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\plugins\ads\shared\CoronaAdsLibrary.h">
       <Filter>plugins\ads\shared</Filter>

@@ -17,6 +17,10 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
+#if defined(_WIN32)
+#define _CRT_RAND_S	/* rand_s(), has to come before <stdlib.h> */
+#endif
+
 #include "markdown.h"
 #include "stack.h"
 
@@ -24,6 +28,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #if defined(_WIN32)
 #define strncasecmp	_strnicmp
@@ -47,8 +52,9 @@
 
 /* link_ref: reference to a link */
 struct link_ref {
-	unsigned int id;
+	uint64_t id;
 
+	struct buf *label;
 	struct buf *link;
 	struct buf *title;
 
@@ -111,6 +117,7 @@ struct sd_markdown {
 	void *opaque;
 
 	struct link_ref *refs[REF_TABLE_SIZE];
+	uint64_t refs_key[2];
 	uint8_t active_char[256];
 	struct stack work_bufs[2];
 	unsigned int ext_flags;
@@ -167,21 +174,101 @@ unscape_text(struct buf *ob, struct buf *src)
 	}
 }
 
-static unsigned int
-hash_link_ref(const uint8_t *link_ref, size_t length)
+/* new_refs_key: random key for the hashes of the reference labels */
+/*   the HTML does not depend on it, so a system without random numbers is not an error */
+static void
+new_refs_key(uint64_t key[2])
+{
+	key[0] = key[1] = 0;
+
+#if defined(_WIN32)
+	{
+		size_t i;
+
+		for (i = 0; i < 4; ++i) {
+			unsigned int value = 0;
+
+			rand_s(&value);
+			key[i / 2] = (key[i / 2] << 32) | value;
+		}
+	}
+#else
+	{
+		FILE *file = fopen("/dev/urandom", "rb");
+
+		if (file) {
+			if (fread(key, sizeof(uint64_t), 2, file) != 2)
+				key[0] = key[1] = 0;
+			fclose(file);
+		}
+	}
+#endif
+}
+
+#define SIP_ROTATE(x, b) (((x) << (b)) | ((x) >> (64 - (b))))
+#define SIP_ROUND(v) do { \
+	v[0] += v[1]; v[1] = SIP_ROTATE(v[1], 13); v[1] ^= v[0]; v[0] = SIP_ROTATE(v[0], 32); \
+	v[2] += v[3]; v[3] = SIP_ROTATE(v[3], 16); v[3] ^= v[2]; \
+	v[0] += v[3]; v[3] = SIP_ROTATE(v[3], 21); v[3] ^= v[0]; \
+	v[2] += v[1]; v[1] = SIP_ROTATE(v[1], 17); v[1] ^= v[2]; v[2] = SIP_ROTATE(v[2], 32); \
+} while (0)
+
+/* hash_link_ref: SipHash-2-4 of a reference label, ignoring its case */
+static uint64_t
+hash_link_ref(const uint64_t key[2], const uint8_t *link_ref, size_t length)
+{
+	uint64_t v[4], word = 0;
+	size_t i;
+
+	v[0] = key[0] ^ 0x736f6d6570736575ULL;
+	v[1] = key[1] ^ 0x646f72616e646f6dULL;
+	v[2] = key[0] ^ 0x6c7967656e657261ULL;
+	v[3] = key[1] ^ 0x7465646279746573ULL;
+
+	for (i = 0; i < length; ++i) {
+		word |= (uint64_t)(tolower(link_ref[i]) & 0xFF) << (8 * (i % 8));
+
+		if (i % 8 == 7) {
+			v[3] ^= word;
+			SIP_ROUND(v);
+			SIP_ROUND(v);
+			v[0] ^= word;
+			word = 0;
+		}
+	}
+
+	word |= (uint64_t)(length & 0xFF) << 56;
+	v[3] ^= word;
+	SIP_ROUND(v);
+	SIP_ROUND(v);
+	v[0] ^= word;
+
+	v[2] ^= 0xFF;
+	for (i = 0; i < 4; ++i)
+		SIP_ROUND(v);
+
+	return v[0] ^ v[1] ^ v[2] ^ v[3];
+}
+
+/* is_label: compares a reference label with a name, ignoring their case */
+static int
+is_label(const struct buf *label, const uint8_t *name, size_t length)
 {
 	size_t i;
-	unsigned int hash = 0;
+
+	if (label->size != length)
+		return 0;
 
 	for (i = 0; i < length; ++i)
-		hash = tolower(link_ref[i]) + (hash << 6) + (hash << 16) - hash;
+		if (tolower(label->data[i]) != tolower(name[i]))
+			return 0;
 
-	return hash;
+	return 1;
 }
 
 static struct link_ref *
 add_link_ref(
-	struct link_ref **references,
+	struct sd_markdown *md,
 	const uint8_t *name, size_t name_size)
 {
 	struct link_ref *ref = calloc(1, sizeof(struct link_ref));
@@ -189,23 +276,33 @@ add_link_ref(
 	if (!ref)
 		return NULL;
 
-	ref->id = hash_link_ref(name, name_size);
-	ref->next = references[ref->id % REF_TABLE_SIZE];
+	ref->label = bufnew(64);
+	if (ref->label)
+		bufput(ref->label, name, name_size);
 
-	references[ref->id % REF_TABLE_SIZE] = ref;
+	if (!ref->label || ref->label->size != name_size) {
+		bufrelease(ref->label);
+		free(ref);
+		return NULL;
+	}
+
+	ref->id = hash_link_ref(md->refs_key, name, name_size);
+	ref->next = md->refs[ref->id % REF_TABLE_SIZE];
+
+	md->refs[ref->id % REF_TABLE_SIZE] = ref;
 	return ref;
 }
 
 static struct link_ref *
-find_link_ref(struct link_ref **references, uint8_t *name, size_t length)
+find_link_ref(struct sd_markdown *md, const uint8_t *name, size_t length)
 {
-	unsigned int hash = hash_link_ref(name, length);
+	uint64_t hash = hash_link_ref(md->refs_key, name, length);
 	struct link_ref *ref = NULL;
 
-	ref = references[hash % REF_TABLE_SIZE];
+	ref = md->refs[hash % REF_TABLE_SIZE];
 
 	while (ref != NULL) {
-		if (ref->id == hash)
+		if (ref->id == hash && is_label(ref->label, name, length))
 			return ref;
 
 		ref = ref->next;
@@ -225,6 +322,7 @@ free_link_refs(struct link_ref **references)
 
 		while (r) {
 			next = r->next;
+			bufrelease(r->label);
 			bufrelease(r->link);
 			bufrelease(r->title);
 			free(r);
@@ -991,7 +1089,7 @@ char_link(struct buf *ob, struct sd_markdown *rndr, uint8_t *data, size_t offset
 			id.size = link_e - link_b;
 		}
 
-		lr = find_link_ref(rndr->refs, id.data, id.size);
+		lr = find_link_ref(rndr, id.data, id.size);
 		if (!lr)
 			goto cleanup;
 
@@ -1026,7 +1124,7 @@ char_link(struct buf *ob, struct sd_markdown *rndr, uint8_t *data, size_t offset
 		}
 
 		/* finding the link_ref */
-		lr = find_link_ref(rndr->refs, id.data, id.size);
+		lr = find_link_ref(rndr, id.data, id.size);
 		if (!lr)
 			goto cleanup;
 
@@ -2252,7 +2350,7 @@ parse_block(struct buf *ob, struct sd_markdown *rndr, uint8_t *data, size_t size
 
 /* is_ref • returns whether a line is a reference or not */
 static int
-is_ref(const uint8_t *data, size_t beg, size_t end, size_t *last, struct link_ref **refs)
+is_ref(const uint8_t *data, size_t beg, size_t end, size_t *last, struct sd_markdown *md)
 {
 /*	int n; */
 	size_t i = 0;
@@ -2345,10 +2443,10 @@ is_ref(const uint8_t *data, size_t beg, size_t end, size_t *last, struct link_re
 	if (last)
 		*last = line_end;
 
-	if (refs) {
+	if (md) {
 		struct link_ref *ref;
 
-		ref = add_link_ref(refs, data + id_offset, id_end - id_offset);
+		ref = add_link_ref(md, data + id_offset, id_end - id_offset);
 		if (!ref)
 			return 0;
 
@@ -2449,6 +2547,7 @@ sd_markdown_new(
 	md->opaque = opaque;
 	md->max_nesting = max_nesting;
 	md->in_link_body = 0;
+	new_refs_key(md->refs_key);
 
 	return md;
 }
@@ -2481,7 +2580,7 @@ sd_markdown_render(struct buf *ob, const uint8_t *document, size_t doc_size, str
 		beg += 3;
 
 	while (beg < doc_size) /* iterating over lines */
-		if (is_ref(document, beg, doc_size, &end, md->refs))
+		if (is_ref(document, beg, doc_size, &end, md))
 			beg = end;
 		else { /* skipping to the next line */
 			end = beg;

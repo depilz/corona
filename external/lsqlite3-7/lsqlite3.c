@@ -2160,6 +2160,10 @@ static int lsqlite_do_open(lua_State *L, const char *filename, int flags) {
     }
 #else
     if (SQLITE3_OPEN(filename, &db->db, flags) == SQLITE_OK) {
+#ifdef _WIN32
+        /* SQLite writes decimals as text with 17 digits by default; 36 is SQLITE_TESTCTRL_FP_DIGITS. */
+        sqlite3_test_control(36, db->db, 15, (int *)0);
+#endif
         /* database handle already in the stack - return it */
         return 1;
     }

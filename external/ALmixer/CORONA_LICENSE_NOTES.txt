@@ -1,3 +1,5 @@
+ALmixer version: 0.2.0 (the numbers in ALmixer.h)
+
 ALmixer copyright belongs to Eric Wing/PlayControl Software LLC and is under the LGPL. However, his contract with Corona Labs Inc. grants Corona Labs Inc. a separate license to use this code that is not bound by the LGPL.
 
 

@@ -18,7 +18,12 @@
 #endif
 
 #ifdef _WIN32
+#ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x600
+#endif
+#ifndef _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS 1       /* Corona: strerror, strcpy, strcat and sprintf are used on purpose */
+#endif
 #endif
 
 #ifndef LFS_DO_NOT_USE_LARGE_FILE
@@ -46,9 +51,6 @@
 #endif
 
 #include <fcntl.h>
-
-/* MAX_PATH seems to be 260. Seems kind of small. Is there a better one? */
-#define LFS_MAXPATHLEN MAX_PATH
 
 #else
 
@@ -119,10 +121,6 @@ typedef struct dir_data {
 #define STAT_STRUCT struct _stati64
 #endif
 
-#ifndef _S_IFLNK
-#define _S_IFLNK 0x400
-#endif
-
 #ifndef S_ISDIR
 #define S_ISDIR(mode)  (mode&_S_IFDIR)
 #endif
@@ -130,7 +128,7 @@ typedef struct dir_data {
 #define S_ISREG(mode)  (mode&_S_IFREG)
 #endif
 #ifndef S_ISLNK
-#define S_ISLNK(mode)  (mode&_S_IFLNK)
+#define S_ISLNK(mode)  (0)
 #endif
 #ifndef S_ISSOCK
 #define S_ISSOCK(mode)  (0)
@@ -145,8 +143,8 @@ typedef struct dir_data {
 #define S_ISBLK(mode)  (0)
 #endif
 
-#define STAT_FUNC _stati64
-#define LSTAT_FUNC lfs_win32_lstat
+#define STAT_FUNC lua_wstati64
+#define LSTAT_FUNC STAT_FUNC    /* follows links */
 
 #else
 
@@ -160,13 +158,66 @@ typedef struct dir_data {
 #endif
 
 #ifdef _WIN32
-#define lfs_mkdir _mkdir
+#define lfs_mkdir(path) (lfs_win32_mkdir(path))
+#define chdir(path) (lua_wchdir(path))
+#define rmdir(path) (lfs_win32_rmdir(path))
+#define utime(path, times) (lfs_win32_utime(path, times))
 #else
 #define lfs_mkdir(path) (mkdir((path), \
     S_IRUSR | S_IWUSR | S_IXUSR | S_IRGRP | S_IWGRP | S_IXGRP | S_IROTH | S_IXOTH))
 #endif
 
 #ifdef _WIN32
+
+/*
+** Corona: every path is UTF-8 and goes to Windows as UTF-16, in ANSI and in UNICODE builds alike.
+** The lua_* converters are the engine's, from luaconf.h.
+*/
+static int lfs_win32_mkdir(const char *path)
+{
+  wchar_t *wide = lua_create_utf16_string_from(path);
+  int result = _wmkdir(wide);
+  lua_destroy_utf16_string(wide);
+  return result;
+}
+
+static int lfs_win32_rmdir(const char *path)
+{
+  wchar_t *wide = lua_create_utf16_string_from(path);
+  int result = _wrmdir(wide);
+  lua_destroy_utf16_string(wide);
+  return result;
+}
+
+static int lfs_win32_utime(const char *path, struct utimbuf *times)
+{
+  struct __utimbuf64 wide_times;
+  wchar_t *wide = lua_create_utf16_string_from(path);
+  int result;
+  if (times) {
+    wide_times.actime = times->actime;
+    wide_times.modtime = times->modtime;
+  }
+  result = _wutime64(wide, times ? &wide_times : NULL);
+  lua_destroy_utf16_string(wide);
+  /* a path in the system's code page works too */
+  return result == 0 ? 0 : _utime64(path, times ? &wide_times : NULL);
+}
+
+static intptr_t lfs_win32_findfirst(const char *pattern, struct _wfinddata_t *data)
+{
+  wchar_t *wide = lua_create_utf16_string_from(pattern);
+  intptr_t result = _wfindfirst(wide, data);
+  lua_destroy_utf16_string(wide);
+  return result;
+}
+
+static void lfs_win32_pushwide(lua_State * L, const wchar_t *wide)
+{
+  char *utf8 = lua_create_utf8_string_from(wide);
+  lua_pushstring(L, utf8);
+  lua_destroy_utf8_string(utf8);
+}
 
 static int lfs_win32_pusherror(lua_State * L)
 {
@@ -177,40 +228,6 @@ static int lfs_win32_pusherror(lua_State * L)
   else
     lua_pushstring(L, strerror(en));
   return 2;
-}
-
-#define TICKS_PER_SECOND 10000000
-#define EPOCH_DIFFERENCE 11644473600LL
-static time_t windowsToUnixTime(FILETIME ft)
-{
-  ULARGE_INTEGER uli;
-  uli.LowPart = ft.dwLowDateTime;
-  uli.HighPart = ft.dwHighDateTime;
-  return (time_t) (uli.QuadPart / TICKS_PER_SECOND - EPOCH_DIFFERENCE);
-}
-
-static int lfs_win32_lstat(const char *path, STAT_STRUCT * buffer)
-{
-  WIN32_FILE_ATTRIBUTE_DATA win32buffer;
-  if (GetFileAttributesEx(path, GetFileExInfoStandard, &win32buffer)) {
-    if (!(win32buffer.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
-      return STAT_FUNC(path, buffer);
-    }
-    buffer->st_mode = _S_IFLNK;
-    buffer->st_dev = 0;
-    buffer->st_ino = 0;
-    buffer->st_nlink = 0;
-    buffer->st_uid = 0;
-    buffer->st_gid = 0;
-    buffer->st_rdev = 0;
-    buffer->st_atime = windowsToUnixTime(win32buffer.ftLastAccessTime);
-    buffer->st_mtime = windowsToUnixTime(win32buffer.ftLastWriteTime);
-    buffer->st_ctime = windowsToUnixTime(win32buffer.ftCreationTime);
-    buffer->st_size = 0;
-    return 0;
-  } else {
-    return 1;
-  }
 }
 
 #endif
@@ -278,6 +295,13 @@ static int get_dir(lua_State * L)
   lua_pushnil(L);
   lua_pushstring(L, "Function 'getcwd' not provided by system");
   return 2;
+#elif defined(_WIN32)
+  wchar_t *wide = _wgetcwd(NULL, MAX_PATH);     /* allocates more if the path needs it */
+  if (wide == NULL)
+    return pusherror(L, "get_dir getcwd() failed");
+  lfs_win32_pushwide(L, wide);
+  free(wide);
+  return 1;
 #else
   char *path = NULL;
   /* Passing (NULL, 0) is not guaranteed to work.
@@ -416,6 +440,7 @@ static int lfs_lock_dir(lua_State * L)
   HANDLE fd;
   lfs_Lock *lock;
   char *ln;
+  wchar_t *wide;
   const char *lockfile = "/lockfile.lfs";
   const char *path = luaL_checklstring(L, 1, &pathl);
   ln = (char *) malloc(pathl + strlen(lockfile) + 1);
@@ -426,12 +451,17 @@ static int lfs_lock_dir(lua_State * L)
   }
   strcpy(ln, path);
   strcat(ln, lockfile);
-  fd = CreateFile(ln, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
-                  FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+  wide = lua_create_utf16_string_from(ln);
   free(ln);
+  /* CREATE_NEW: a lock file that is already there is "File exists" */
+  fd = CreateFileW(wide, GENERIC_WRITE, 0, NULL, CREATE_NEW,
+                   FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, NULL);
   if (fd == INVALID_HANDLE_VALUE) {
-    return lfs_win32_pusherror(L);
+    int pushed = lfs_win32_pusherror(L);        /* first: freeing may change the last error */
+    lua_destroy_utf16_string(wide);
+    return pushed;
   }
+  lua_destroy_utf16_string(wide);
   lock = (lfs_Lock *) lua_newuserdata(L, sizeof(lfs_Lock));
   lock->fd = fd;
   luaL_getmetatable(L, LOCK_METATABLE);
@@ -584,6 +614,8 @@ static int make_link(lua_State * L)
   int symbolic = lua_toboolean(L, 3);
   STAT_STRUCT oldpathinfo;
   int is_dir = 0;
+  int result;
+  wchar_t *wideold, *widenew;
   if (STAT_FUNC(oldpath, &oldpathinfo) == 0) {
     is_dir = S_ISDIR(oldpathinfo.st_mode) != 0;
   }
@@ -594,11 +626,16 @@ static int make_link(lua_State * L)
     return 2;
   }
 
-  int result = symbolic ? CreateSymbolicLink(newpath, oldpath, is_dir)
-      : CreateHardLink(newpath, oldpath, NULL);
+  wideold = lua_create_utf16_string_from(oldpath);
+  widenew = lua_create_utf16_string_from(newpath);
+  result = symbolic ? CreateSymbolicLinkW(widenew, wideold, is_dir)
+      : CreateHardLinkW(widenew, wideold, NULL);
+  lua_destroy_utf16_string(wideold);
+  lua_destroy_utf16_string(widenew);
 
   if (result) {
-    return pushresult(L, result, NULL);
+    lua_pushinteger(L, 0);      /* Corona: 0, as on the other systems */
+    return 1;
   } else {
     lua_pushnil(L);
     lua_pushstring(L, symbolic ? "make_link CreateSymbolicLink() failed"
@@ -637,7 +674,7 @@ static int remove_dir(lua_State * L)
 static int dir_iter(lua_State * L)
 {
 #ifdef _WIN32
-  struct _finddata_t c_file;
+  struct _wfinddata_t c_file;
 #else
   struct dirent *entry;
 #endif
@@ -645,23 +682,23 @@ static int dir_iter(lua_State * L)
   luaL_argcheck(L, d->closed == 0, 1, "closed directory");
 #ifdef _WIN32
   if (d->hFile == 0L) {         /* first entry */
-    if ((d->hFile = _findfirst(d->pattern, &c_file)) == -1L) {
+    if ((d->hFile = lfs_win32_findfirst(d->pattern, &c_file)) == -1L) {
       lua_pushnil(L);
       lua_pushstring(L, strerror(errno));
       d->closed = 1;
       return 2;
     } else {
-      lua_pushstring(L, c_file.name);
+      lfs_win32_pushwide(L, c_file.name);
       return 1;
     }
   } else {                      /* next entry */
-    if (_findnext(d->hFile, &c_file) == -1L) {
+    if (_wfindnext(d->hFile, &c_file) == -1L) {
       /* no more entries => close directory */
       _findclose(d->hFile);
       d->closed = 1;
       return 0;
     } else {
-      lua_pushstring(L, c_file.name);
+      lfs_win32_pushwide(L, c_file.name);
       return 1;
     }
   }
@@ -851,7 +888,12 @@ static int file_utime(lua_State * L)
     buf = NULL;
   else {
     utb.actime = (time_t) luaL_optnumber(L, 2, 0);
+#if defined(_WIN32) || defined(__EMSCRIPTEN__)
+    /* Corona: lua_Integer has only 32 bits here */
+    utb.modtime = (time_t) luaL_optnumber(L, 3, (lua_Number) utb.actime);
+#else
     utb.modtime = (time_t) luaL_optinteger(L, 3, utb.actime);
+#endif
     buf = &utb;
   }
 
@@ -1089,6 +1131,7 @@ static int file_info(lua_State * L)
 }
 
 
+#ifndef _WIN32
 /*
 ** Push the symlink target to the top of the stack.
 ** Assumes the file name is at position 1 of the stack.
@@ -1098,14 +1141,6 @@ static int file_info(lua_State * L)
 static int push_link_target(lua_State * L)
 {
   const char *file = luaL_checkstring(L, 1);
-#ifdef _WIN32
-  HANDLE h = CreateFile(file, GENERIC_READ,
-                        FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-  if (h == INVALID_HANDLE_VALUE) {
-    return lfs_win32_pusherror(L);
-  }
-#endif
   char *target = NULL;
   int tsize = 0, size = 256;        /* size = initial buffer capacity */
   int ok = 0;
@@ -1115,21 +1150,11 @@ static int push_link_target(lua_State * L)
       break;
     }
     target = target2;
-#ifdef _WIN32
-    tsize = (int)GetFinalPathNameByHandle(h, target, size, FILE_NAME_OPENED);
-#else
     tsize = (int)readlink(file, target, size);
-#endif
     if (tsize < 0) {            /* a readlink() error occurred */
       break;
     }
     if (tsize < size) {
-#ifdef _WIN32
-      if (tsize > 4 && strncmp(target, "\\\\?\\", 4) == 0) {
-        memmove(target, target + 4, tsize - 3);
-        tsize -= 4;
-      }
-#endif
       ok = 1;
       break;
     }
@@ -1140,18 +1165,22 @@ static int push_link_target(lua_State * L)
     target[tsize] = '\0';
     lua_pushlstring(L, target, tsize);
   }
-#ifdef _WIN32
-  CloseHandle(h);
-#endif
   free(target);
   return ok;
 }
+#endif
 
 /*
 ** Get symbolic link information using lstat.
 */
 static int link_info(lua_State * L)
 {
+#ifdef _WIN32
+  /* no link targets on Windows */
+  if (lua_type(L, 2) == LUA_TSTRING && strcmp(lua_tostring(L, 2), "target") == 0)
+    return 0;
+  return _file_info_(L, LSTAT_FUNC);
+#else
   int ret;
   if (lua_isstring(L, 2) && (strcmp(lua_tostring(L, 2), "target") == 0)) {
     int ok = push_link_target(L);
@@ -1165,6 +1194,7 @@ static int link_info(lua_State * L)
     }
   }
   return ret;
+#endif
 }
 
 

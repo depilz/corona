@@ -103,11 +103,11 @@
     </Lib>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\..\external\sqlite3\sqlite3.c" />
+    <ClCompile Include="..\..\..\external\sqlite-3.55.0\sqlite3.c" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\..\..\external\sqlite3\sqlite3.h" />
-    <ClInclude Include="..\..\..\external\sqlite3\sqlite3ext.h" />
+    <ClInclude Include="..\..\..\external\sqlite-3.55.0\sqlite3.h" />
+    <ClInclude Include="..\..\..\external\sqlite-3.55.0\sqlite3ext.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -198,6 +198,9 @@ Rtt::OperationResult SQLiteStoredPreferences::DatabaseConnection::Open(bool isFo
 			break;
 		}
 
+		// SQLite writes decimals as text with 17 digits by default; 36 is SQLITE_TESTCTRL_FP_DIGITS.
+		sqlite3_test_control(36, fDatabasePointer, 15, (int *)0);
+
 		// Create the preferences table if not done already.
 		// Note: If the file is corrupted or not a SQLite database file, then it'll be detected here.
 		const char kSqlCreatePreferencesTableString[] =

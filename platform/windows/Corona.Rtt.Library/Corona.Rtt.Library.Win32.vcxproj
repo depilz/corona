@@ -32,7 +32,7 @@
     <ClCompile Include="..\..\..\external\hmac\hmac_sha2.c" />
     <ClCompile Include="..\..\..\external\hmac\sha2.c" />
     <ClCompile Include="..\..\..\external\lsqlite3-7\lsqlite3.c" />
-    <ClCompile Include="..\..\..\external\luafilesystem\src\lfs.c" />
+    <ClCompile Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.c" />
     <ClCompile Include="..\..\..\external\LuaHashMap\LuaHashMap.c" />
     <ClCompile Include="..\..\..\external\smoothpolygon\SmoothPolygon.cpp" />
     <ClCompile Include="..\..\..\external\vulkan\utils\volk.c" />
@@ -290,7 +290,7 @@
     <ClCompile Include="Rtt_HTTPClientWindows.cpp" />
     <ClCompile Include="..\..\..\librtt\Rtt_RuntimeDelegate.cpp" />
     <ClCompile Include="..\..\..\librtt\Rtt_RuntimeDelegatePlayer.cpp">
-      <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug.Simulator|Win32'">..\..\..\external\luasocket\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug.Simulator|Win32'">..\..\..\external\luasocket-3.1.0\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="..\..\..\librtt\Rtt_Scheduler.cpp" />
     <ClCompile Include="..\..\..\librtt\Rtt_SimpleCachedPath.cpp" />
@@ -310,8 +310,6 @@
     <ClCompile Include="..\..\..\plugins\network\win32\WinTimer.cpp" />
     <ClCompile Include="..\..\..\plugins\shared\CoronaLuaLibrary.cpp" />
     <ClCompile Include="..\..\..\plugins\shared\CoronaLuaLibraryMetadata.cpp" />
-    <ClCompile Include="..\..\shared\Rtt_DependencyLoader.cpp" />
-    <ClCompile Include="..\..\shared\Rtt_DependencyUtilsWin.cpp" />
     <ClCompile Include="..\..\shared\Rtt_NativeWindowMode.cpp" />
     <ClCompile Include="..\..\shared\Rtt_ProjectSettings.cpp" />
     <ClCompile Include="..\..\shared\Rtt_ReadOnlyProjectSettings.cpp" />
@@ -321,7 +319,7 @@
     <ClInclude Include="..\..\..\external\b2Separator-cpp\b2Separator.h" />
     <ClInclude Include="..\..\..\external\hmac\hmac_sha2.h" />
     <ClInclude Include="..\..\..\external\hmac\sha2.h" />
-    <ClInclude Include="..\..\..\external\luafilesystem\src\lfs.h" />
+    <ClInclude Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.h" />
     <ClInclude Include="..\..\..\external\LuaHashMap\LuaHashMap.h" />
     <ClInclude Include="..\..\..\external\smoothpolygon\SmoothPolygon.h" />
     <ClInclude Include="..\..\..\external\vulkan\utils\volk.h" />
@@ -632,8 +630,6 @@
     <ClInclude Include="..\..\..\plugins\network\win32\WinTimer.h" />
     <ClInclude Include="..\..\..\plugins\shared\CoronaLuaLibrary.h" />
     <ClInclude Include="..\..\..\plugins\shared\CoronaLuaLibraryMetadata.h" />
-    <ClInclude Include="..\..\shared\Rtt_DependencyLoader.h" />
-    <ClInclude Include="..\..\shared\Rtt_DependencyUtils.h" />
     <ClInclude Include="..\..\shared\Rtt_NativeWindowMode.h" />
     <ClInclude Include="..\..\shared\Rtt_ProjectSettings.h" />
     <ClInclude Include="..\..\shared\Rtt_ReadOnlyProjectSettings.h" />
@@ -805,9 +801,6 @@
     </ProjectReference>
     <ProjectReference Include="..\Box2D.Library\Box2D.Library.Win32.vcxproj">
       <Project>{eb74da6f-6ebc-422e-8b7b-88a93ad5f8d6}</Project>
-    </ProjectReference>
-    <ProjectReference Include="..\CryptoPP.Library\CryptoPP.Library.Win32.vcxproj">
-      <Project>{c3520d49-0731-4bcb-be0f-db3f33cd807e}</Project>
     </ProjectReference>
     <ProjectReference Include="..\Glew.Library.Win32\Glew.Library.Win32.vcxproj">
       <Project>{16c93ea1-5a41-4097-bc1d-16aa6268bfc5}</Project>

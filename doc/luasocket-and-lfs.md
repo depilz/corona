@@ -2,11 +2,11 @@
 
 What changes for an app that uses `require( "socket" )`, its modules such as `socket.http`, or `require( "lfs" )`.
 
-| Platform                                                        | LuaSocket | LuaFileSystem |
-|-----------------------------------------------------------------|-----------|---------------|
-| Android, iOS, tvOS, macOS (the Simulator and CoronaBuilder too) | 3.1.0     | 1.9.0         |
-| Windows, Linux                                                  | 3.0-rc1   | 1.5.0         |
-| HTML5                                                           | none      | 1.5.0         |
+| Platform                                                                 | LuaSocket | LuaFileSystem |
+|--------------------------------------------------------------------------|-----------|---------------|
+| Android, iOS, tvOS, macOS, Windows (the Simulator and CoronaBuilder too) | 3.1.0     | 1.9.0         |
+| HTML5                                                                    | none      | 1.9.0         |
+| Linux                                                                    | 3.0-rc1   | 1.5.0         |
 
 `socket._VERSION` and `lfs._VERSION` say which one an app has.
 
@@ -25,6 +25,10 @@ them. A program that works today keeps its answers, except for what this page li
   permissions and the number of blocks.
 - A failed `lfs.attributes` says why, for example "No such file or directory".
 - `lfs.currentdir` in a folder whose path is longer than 1,024 characters. On macOS it failed.
+- On Windows, `lfs.touch` with a path that has letters outside the system's own language. It failed with "No such file
+  or directory".
+- On Windows, `lfs.link`. It always failed. A symbolic link needs a program that runs as administrator; Windows'
+  developer mode is not enough.
 - The garbage collection of a socket or an lfs folder lock whose metatable was replaced with `debug.setmetatable`. It
   raised an error, which could end the app. Now it prints one line to stderr the first time and frees nothing.
 
@@ -77,10 +81,12 @@ socket, in both versions, and a `sendto` to an IPv4 address then fails.
 ## What is new
 
 - More socket options, among them `recv-buffer-size`, `send-buffer-size`, `tcp-keepintvl` and `tcp-keepcnt`, and on
-  Android `tcp-keepidle`.
+  Android and Windows `tcp-keepidle`.
 - `maxredirects` in the table given to `http.request`: how many redirects it follows. Without it the limit is 5, as
   before.
 - `ltn12.source.table`, a source that gives the strings of an array one by one.
 - In lfs, a failed call such as `lfs.mkdir` or `lfs.attributes` returns the system's error number as a third result:
-  2 when the path does not exist, 17 when it already does. In LuaFileSystem 1.5.0 only `lfs.link` returns it.
-- The table that `lfs.symlinkattributes( path )` makes has a `target` field: the path that the link names.
+  2 when the path does not exist, 17 when it already does. On HTML5 those two are 44 and 20. In LuaFileSystem 1.5.0 only
+  `lfs.link` returns it.
+- The table that `lfs.symlinkattributes( path )` makes has a `target` field: the path that the link names. Windows does
+  not have it.

@@ -1,0 +1,179 @@
+q001=SELECT "not a column" => "not a column"=s:not a column
+q002=CREATE TABLE q(a DEFAULT "x", b CHECK(b<>"y")) => 
+q003=INSERT INTO q(b) VALUES("z") => 
+q004=SELECT * FROM q WHERE b="z" => a=s:x,b=s:z
+q005=CREATE TABLE parent(id INTEGER PRIMARY KEY, v) => 
+q006=CREATE TABLE child(id INTEGER PRIMARY KEY, p REFERENCES parent(id)) => 
+q007=CREATE VIEW vw AS SELECT v FROM parent => 
+q008=CREATE TRIGGER trg AFTER INSERT ON child BEGIN UPDATE parent SET v=1 WHERE id=new.p; END => 
+q009=SELECT rowid FROM vw => 
+q010=ALTER TABLE parent RENAME TO parent_old => 
+q011=SELECT name, sql FROM sqlite_master WHERE name IN ('child','vw','trg') ORDER BY name => name=s:child,sql=s:CREATE TABLE child(id INTEGER PRIMARY KEY, p REFERENCES parent(id)) | name=s:trg,sql=s:CREATE TRIGGER trg AFTER INSERT ON child BEGIN UPDATE parent SET v=1 WHERE id=new.p; END | name=s:vw,sql=s:CREATE VIEW vw AS SELECT v FROM parent
+q012=SELECT v FROM vw => ERROR 1 no such table: main.parent
+q013=CREATE TABLE parent(id INTEGER PRIMARY KEY, v, extra) => 
+q014=INSERT INTO parent(id,v) SELECT id,v FROM parent_old => 
+q015=DROP TABLE parent_old => 
+q016=INSERT INTO child VALUES(1,1) => 
+q017=SELECT v FROM vw => 
+q018=SELECT (1.23*2.34) || '', 'v'||(0.1+0.2), CAST(1.23*2.34 AS TEXT) => (1.23*2.34) || ''=s:2.8782,'v'||(0.1+0.2)=s:v0.3,CAST(1.23*2.34 AS TEXT)=s:2.8782
+q019=SELECT (0.1+0.2) || '', quote(0.1+0.2), printf('%s',0.1+0.2), length(0.1+0.2), (0.1+0.2) LIKE '0.3' => (0.1+0.2) || ''=s:0.3,quote(0.1+0.2)=s:0.30000000000000004,printf('%s',0.1+0.2)=s:0.3,length(0.1+0.2)=n:3,(0.1+0.2) LIKE '0.3'=n:1
+q020=SELECT 0.1+0.2 => 0.1+0.2=n:0.30000000000000004
+q021=SELECT 47.49 || '', 1e15 || '', 1e100 || '', 1.0 || '', 123456789012345678 || '', 1.0/3 || '' => 47.49 || ''=s:47.49,1e15 || ''=s:1.0e+15,1e100 || ''=s:1.0e+100,1.0 || ''=s:1.0,123456789012345678 || ''=s:123456789012345678,1.0/3 || ''=n:0.33333333333333331
+q022=SELECT CAST('1.8446744073709551e19' AS REAL), CAST('0.1' AS REAL), CAST('9007199254740993' AS REAL) => CAST('1.8446744073709551e19' AS REAL)=n:1.8446744073709552e+19,CAST('0.1' AS REAL)=n:0.10000000000000001,CAST('9007199254740993' AS REAL)=n:9007199254740992
+q023=SELECT round(2.5), round(1.005,2), round(0.285,2), round(1234.5678,-2), round(9007199254740993.0) => round(2.5)=n:3,round(1.005,2)=n:1,round(0.285,2)=n:0.28000000000000003,round(1234.5678,-2)=n:1235,round(9007199254740993.0)=n:9007199254740992
+q024=SELECT printf('%.2f',2.675), printf('%g',0.1), printf('%.20f',0.1), printf('%!.20g',0.1), printf('%s|%5s|','\195\169','\195\169'), printf('%#x',255), printf('%#6x',255) => printf('%.2f',2.675)=s:2.67,printf('%g',0.1)=s:0.1,printf('%.20f',0.1)=s:0.10000000000000000000,printf('%!.20g',0.1)=s:0.1000000000000000056,printf('%s|%5s|','\195\169','\195\169')=s:\195\169|   \195\169|,printf('%#x',255)=s:0xff,printf('%#6x',255)=s:  0xff
+q025=SELECT sum(x), avg(x), total(x) FROM (SELECT 1e308 AS x UNION ALL SELECT 1e308) => sum(x)=n:inf,avg(x)=n:inf,total(x)=n:inf
+q026=SELECT sum(x) FROM (SELECT 0.1 AS x UNION ALL SELECT 0.2 UNION ALL SELECT 0.3) => sum(x)=n:0.59999999999999998
+q027=SELECT sum(x) FROM (SELECT 9223372036854775807 AS x UNION ALL SELECT 1) => STEP 1 integer overflow
+q028=SELECT group_concat(x) IS NULL, group_concat(x) FROM (SELECT '' AS x) => group_concat(x) IS NULL=n:0,group_concat(x)=s:
+q029=SELECT date('2026-01-31','+1 month'), datetime('2026-12-30 10:00:00','utc')=datetime('2026-12-30 10:00:00','localtime'), strftime('%s','2026-01-01'), julianday('2026-01-01') => date('2026-01-31','+1 month')=s:2026-03-03,datetime('2026-12-30 10:00:00','utc')=datetime('2026-12-30 10:00:00','localtime')=n:0,strftime('%s','2026-01-01')=s:1767225600,julianday('2026-01-01')=n:2461041.5
+q030=SELECT date('now','subsec') IS NULL, datetime(1700000000,'auto'), datetime(1700000000,'unixepoch'), datetime(1700000000), strftime('%e|%F|%G','2026-01-02') => date('now','subsec') IS NULL=n:0,datetime(1700000000,'auto')=s:2023-11-14 22:13:20,datetime(1700000000,'unixepoch')=s:2023-11-14 22:13:20,datetime(1700000000)=nil,strftime('%e|%F|%G','2026-01-02')=s: 2|2026-01-02|2026
+q031=SELECT date('2026-02-30'), date('2026-13-01'), time('24:00:00'), date('') => date('2026-02-30')=s:2026-03-02,date('2026-13-01')=nil,time('24:00:00')=s:00:00:00,date('')=nil
+q032=SELECT typeof(json('{"a":1}')), json_extract('{"a":1}','$.a') => typeof(json('{"a":1}'))=s:text,json_extract('{"a":1}','$.a')=n:1
+q033=SELECT iif(1,2,3) => iif(1,2,3)=n:2
+q034=SELECT sqrt(4) => ERROR 1 no such function: sqrt
+q035=SELECT substring('hello',2,3), substr('hello',0,3), instr('hello','l'), trim('  a '), hex('\195\169'), upper('\195\169'), length('\195\169'), unicode('\195\169'), char(233) => substring('hello',2,3)=s:ell,substr('hello',0,3)=s:he,instr('hello','l')=n:3,trim('  a ')=s:a,hex('\195\169')=s:C3A9,upper('\195\169')=s:\195\169,length('\195\169')=n:1,unicode('\195\169')=n:233,char(233)=s:\195\169
+q036=SELECT 'a' LIKE 'A', 'abc' LIKE 'a%', 'a\b' LIKE 'a\\b' ESCAPE '\', 'x' LIKE '%' ESCAPE '%', 10 LIKE '1%' => 'a' LIKE 'A'=n:1,'abc' LIKE 'a%'=n:1,'a\b' LIKE 'a\\b' ESCAPE '\'=n:1,'x' LIKE '%' ESCAPE '%'=n:0,10 LIKE '1%'=n:1
+q037=SELECT 1/0, 5%0, -5%3, 1<<64, ~0, 0x10, '5'+5, '5x'+5, 'x'+5, NULL+1 => 1/0=nil,5%0=nil,-5%3=n:-2,1<<64=n:0,~0=n:-1,0x10=n:16,'5'+5=n:10,'5x'+5=n:10,'x'+5=n:5,NULL+1=nil
+q038=SELECT 1 IN (SELECT 1), (1) IN ((SELECT 2 UNION SELECT 1)) => 1 IN (SELECT 1)=n:1,(1) IN ((SELECT 2 UNION SELECT 1))=n:1
+q039=SELECT CAST('abc' AS INTEGER), CAST(9.99 AS INTEGER), CAST('9223372036854775808' AS INTEGER), CAST(1e30 AS INTEGER), CAST(x'3132' AS TEXT) => CAST('abc' AS INTEGER)=n:0,CAST(9.99 AS INTEGER)=n:9,CAST('9223372036854775808' AS INTEGER)=n:9.2233720368547758e+18,CAST(1e30 AS INTEGER)=n:9.2233720368547758e+18,CAST(x'3132' AS TEXT)=s:12
+q040=CREATE TABLE t(a INTEGER PRIMARY KEY AUTOINCREMENT, b TEXT UNIQUE NOT NULL, c REAL DEFAULT 1.5, CHECK(length(b)>1)) => 
+q041=INSERT INTO t(b) VALUES('aa'),('bb') => 
+q042=INSERT INTO t(b) VALUES('aa') => STEP 19 UNIQUE constraint failed: t.b
+q043=INSERT INTO t(b) VALUES(NULL) => STEP 19 NOT NULL constraint failed: t.b
+q044=INSERT INTO t(b) VALUES('c') => STEP 19 CHECK constraint failed: length(b)>1
+q045=INSERT OR REPLACE INTO t(b) VALUES('aa') => 
+q046=SELECT a,b,c FROM t ORDER BY a => a=n:2,b=s:bb,c=n:1.5 | a=n:3,b=s:aa,c=n:1.5
+q047=SELECT a,b FROM t => a=n:3,b=s:aa | a=n:2,b=s:bb
+q048=SELECT DISTINCT b FROM t => b=s:aa | b=s:bb
+q049=SELECT b, count(*) FROM t GROUP BY b => b=s:aa,count(*)=n:1 | b=s:bb,count(*)=n:1
+q050=SELECT b FROM t UNION SELECT 'zz' UNION SELECT 'ab' => b=s:aa | b=s:ab | b=s:bb | b=s:zz
+q051=SELECT nocol FROM t => ERROR 1 no such column: nocol
+q052=SELECT * FROM notable => ERROR 1 no such table: notable
+q053=SELEC 1 => ERROR 1 near "SELEC": syntax error
+q054=SELECT 1 + => ERROR 1 incomplete input
+q055=SELECT nofunc(1) => ERROR 1 no such function: nofunc
+q056=SELECT count(1,2,3) => ERROR 1 wrong number of arguments to function count()
+q057=SELECT * FROM t WHERE => ERROR 1 incomplete input
+q058=INSERT INTO t VALUES(1) => ERROR 1 table t has 3 columns but 1 values were supplied
+q059=CREATE TABLE t(a) => ERROR 1 table t already exists
+q060=CREATE TABLE IF NOT EXISTS t(a) => 
+q061=DROP TABLE nope => ERROR 1 no such table: nope
+q062=CREATE TABLE bad(a, a) => ERROR 1 duplicate column name: a
+q063=CREATE TABLE lazy(a, CHECK(nocol>1)) => ERROR 1 no such column: nocol
+q064=CREATE TABLE returning(filter, over, window, do, nothing, generated, always, materialized, first, last, nulls, within) => ERROR 1 near "returning": syntax error
+q065=SELECT first FROM returning => ERROR 1 near "returning": syntax error
+q066=SELECT max(a) first FROM t => first=n:3
+q067=SELECT a returning FROM t => ERROR 1 near "returning": syntax error
+q068=SELECT a AS window, 1 filter, 2 over FROM t => window=n:3,filter=n:1,over=n:2 | window=n:2,filter=n:1,over=n:2
+q069=SELECT a FROM t WHERE rowid=1 HAVING 1 => ERROR 1 HAVING clause on a non-aggregate query
+q070=SELECT max(a) FROM t HAVING 1 => max(a)=n:3
+q071=SELECT cast(a as text) k FROM t ORDER BY k COLLATE NOCASE DESC LIMIT 1 OFFSET 1 => k=s:2
+q072=SELECT * FROM t AS x JOIN t AS y USING(a) WHERE a=2 => a=n:2,b=s:bb,c=n:1.5,b=s:bb,c=n:1.5
+q073=SELECT x.a, y.a FROM t x LEFT JOIN t y ON y.a=x.a+1 ORDER BY 1 => a=n:2,a=n:3 | a=n:3,a=nil
+q074=CREATE INDEX ti ON t(c) => 
+q075=CREATE INDEX ti ON t(c) => ERROR 1 index ti already exists
+q076=PRAGMA foreign_keys => foreign_keys=n:0
+q077=PRAGMA journal_mode => journal_mode=s:memory
+q078=PRAGMA synchronous => synchronous=n:2
+q079=PRAGMA encoding => encoding=s:UTF-8
+q080=PRAGMA page_size => page_size=n:4096
+q081=PRAGMA cache_size => cache_size=n:-2000
+q082=PRAGMA auto_vacuum => auto_vacuum=n:0
+q083=PRAGMA user_version=5 => 
+q084=PRAGMA user_version => user_version=n:5
+q085=PRAGMA schema_version => schema_version=n:10
+q086=PRAGMA table_info(t) => cid=n:0,name=s:a,type=s:INTEGER,notnull=n:0,dflt_value=nil,pk=n:1 | cid=n:1,name=s:b,type=s:TEXT,notnull=n:1,dflt_value=nil,pk=n:0 | cid=n:2,name=s:c,type=s:REAL,notnull=n:0,dflt_value=s:1.5,pk=n:0
+q087=PRAGMA index_list(t) => seq=n:0,name=s:ti,unique=n:0,origin=s:c,partial=n:0 | seq=n:1,name=s:sqlite_autoindex_t_1,unique=n:1,origin=s:u,partial=n:0
+q088=PRAGMA foreign_key_list(child) => id=n:0,seq=n:0,table=s:parent,from=s:p,to=s:id,on_update=s:NO ACTION,on_delete=s:NO ACTION,match=s:NONE
+q089=PRAGMA integrity_check => integrity_check=s:ok
+q090=PRAGMA quick_check => quick_check=s:ok
+q091=PRAGMA case_sensitive_like=1 => 
+q092=SELECT 'a' LIKE 'A' => 'a' LIKE 'A'=n:0
+q093=PRAGMA legacy_file_format => 
+q094=PRAGMA writable_schema=1 => 
+q095=UPDATE sqlite_master SET sql=sql WHERE name='t' => 
+q096=PRAGMA writable_schema=0 => 
+q097=BEGIN => 
+q098=SAVEPOINT s => 
+q099=INSERT INTO t(b) VALUES('dd') => 
+q100=ROLLBACK TO s => 
+q101=COMMIT => 
+q102=COMMIT => STEP 1 cannot commit - no transaction is active
+q103=ROLLBACK => STEP 1 cannot rollback - no transaction is active
+q104=SELECT count(*) FROM t => count(*)=n:2
+q105=SELECT last_insert_rowid(), changes(), total_changes()>0 => last_insert_rowid()=n:4,changes()=n:1,total_changes()>0=n:1
+q106=ATTACH ':memory:' AS aux1 => 
+q107=CREATE TABLE aux1.z(a) => 
+q108=DETACH aux1 => 
+q109=DETACH aux1 => STEP 1 no such database: aux1
+q110=VACUUM => 
+q111=REINDEX => 
+q112=ANALYZE => 
+q113=EXPLAIN QUERY PLAN SELECT * FROM t WHERE b='aa' => id=n:3,parent=n:0,notused=n:39,detail=s:SEARCH t USING INDEX sqlite_autoindex_t_1 (b=?)
+q114=WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<5) SELECT group_concat(x) FROM c => group_concat(x)=s:1,2,3,4,5
+q115=SELECT zeroblob(3)=x'000000', quote(x'0102'), quote(1.5), quote('a''b'), quote(0.1), quote(NULL) => zeroblob(3)=x'000000'=n:1,quote(x'0102')=s:X'0102',quote(1.5)=s:1.5,quote('a''b')=s:'a''b',quote(0.1)=s:0.1,quote(NULL)=s:NULL
+q116=SELECT ?1000 => ?1000=nil
+q117=SELECT 1 -- comment => 1 -- comment=n:1
+q118=SELECT 1 /* comment => 1 /* comment=n:1
+q119=SELECT 1;; => 1=n:1
+q120=SELECT 01, 1_000 => 01=n:1,1_000=n:1000
+q121=SELECT 'a' 'b' => b=s:a
+q122=SELECT x'0' => ERROR 1 unrecognized token: "x'0'"
+q123=SELECT load_extension('x') => STEP 1 not authorized
+q124=SELECT randomblob(0) IS NULL, typeof(random()), nullif(1,1), coalesce(NULL,2), ifnull(NULL,3), likely(1), abs(-2) => randomblob(0) IS NULL=n:0,typeof(random())=s:integer,nullif(1,1)=nil,coalesce(NULL,2)=n:2,ifnull(NULL,3)=n:3,likely(1)=n:1,abs(-2)=n:2
+q125=SELECT min(1,2), max('a','b'), min(NULL,1), abs('x'), replace('aaa','a','b'), soundex('x') => ERROR 1 no such function: soundex
+q126=changes 1 true true
+q127=nrows 2 bb
+q128=nrows 3 aa
+q129=SELECT nofunc(41) => nofunc(41)=n:42
+q130=SELECT iif(1,2,3) => iif(1,2,3)=s:mine
+q131=SELECT json('x') => json('x')=s:mine
+q132=exec 1 near "SELEC": syntax error
+q133=close 0
+q134=CREATE TABLE player(id INTEGER PRIMARY KEY, name TEXT, team INTEGER, points INTEGER) => 
+q135=INSERT INTO player VALUES(1,'Ana',1,5),(2,'Bob',2,9),(3,'Cai',1,7),(4,'Dan',2,1) => 
+q136=SELECT name, count(*) FROM player GROUP BY team => name=s:Ana,count(*)=n:2 | name=s:Bob,count(*)=n:2
+q137=SELECT name FROM player GROUP BY team => name=s:Ana | name=s:Bob
+q138=SELECT min(name), count(*) FROM player GROUP BY team => min(name)=s:Ana,count(*)=n:2 | min(name)=s:Bob,count(*)=n:2
+q139=SELECT name, max(points) FROM player GROUP BY team => name=s:Cai,max(points)=n:7 | name=s:Bob,max(points)=n:9
+q140=CREATE VIEW names AS SELECT id, name FROM player => 
+q141=SELECT names.id FROM names WHERE names.id=1 => id=n:1
+q142=SELECT p.id FROM (SELECT id FROM player) p WHERE p.id=1 => id=n:1
+q143=SELECT names.id AS id FROM names WHERE names.id=1 => id=n:1
+q144=SELECT p.id FROM player p WHERE p.id=1 => id=n:1
+q145=CREATE TABLE level(id INTEGER PRIMARY KEY, open BOOLEAN DEFAULT true, done BOOLEAN DEFAULT false, kept BOOLEAN DEFAULT 'true') => 
+q146=INSERT INTO level(id) VALUES(1) => 
+q147=SELECT open, done FROM level => open=n:1,done=n:0
+q148=SELECT count(*) FROM level WHERE open='true' => count(*)=n:0
+q149=SELECT kept FROM level => kept=s:true
+q150=CREATE TABLE item(id INTEGER PRIMARY KEY, player INTEGER, qty INTEGER) => 
+q151=INSERT INTO item VALUES(1,4,9),(2,1,9),(3,3,9),(4,2,1) => 
+q152=SELECT player.name FROM player LEFT JOIN item ON item.player=player.id WHERE item.qty>4 => name=s:Dan | name=s:Ana | name=s:Cai
+q153=SELECT player.name FROM player LEFT JOIN item ON item.player=player.id WHERE item.qty>4 ORDER BY player.id => name=s:Ana | name=s:Cai | name=s:Dan
+q154=SELECT printf('%.2f',0.285) => printf('%.2f',0.285)=s:0.28
+q155=CREATE TABLE bag(returning) => ERROR 1 near "returning": syntax error
+q156=CREATE TABLE sack(nothing) => ERROR 1 near "nothing": syntax error
+q157=CREATE TABLE quoted("returning", "nothing") => 
+q158=CREATE TABLE visit(day TEXT, CHECK(day<=date('now'))) => 
+q159=INSERT INTO visit VALUES('2020-01-01') => STEP 1 non-deterministic use of date() in a CHECK constraint
+q160=CREATE TABLE trip(day TEXT, CONSTRAINT past CHECK(day<=CURRENT_DATE)) => 
+q161=INSERT INTO trip VALUES('2020-01-01') => 
+q162=INSERT INTO trip VALUES('9999-12-31') => STEP 19 CHECK constraint failed: past
+q163=SELECT day FROM trip => day=s:2020-01-01
+q164=SELECT item.id, names.id FROM item JOIN names ON names.id=item.player WHERE item.id=1 => id=n:1,id=n:4
+q165=SELECT item.id AS item, names.id AS player FROM item JOIN names ON names.id=item.player WHERE item.id=1 => item=n:1,player=n:4
+q166=SELECT 2 IN ((SELECT id FROM player)), 2 IN (SELECT id FROM player) => 2 IN ((SELECT id FROM player))=n:1,2 IN (SELECT id FROM player)=n:1
+q167=SELECT datetime('now','utc')=datetime('now'), datetime('now','utc')=datetime('now','+5 hours') => datetime('now','utc')=datetime('now')=n:1,datetime('now','utc')=datetime('now','+5 hours')=n:0
+q168=SELECT datetime('now','localtime','localtime')=datetime('now','-5 hours'), datetime('now','localtime','localtime')=datetime('now','-10 hours') => datetime('now','localtime','localtime')=datetime('now','-5 hours')=n:1,datetime('now','localtime','localtime')=datetime('now','-10 hours')=n:0
+q169=SELECT datetime('now','localtime')=datetime('now','-5 hours') => datetime('now','localtime')=datetime('now','-5 hours')=n:1
+q170=SELECT NOT 0.5, 0.5 AND 1, 0.5 OR 0 => NOT 0.5=n:0,0.5 AND 1=n:1,0.5 OR 0=n:1
+q171=SELECT NOT 0.5<>0, 0.5<>0 AND 1, 0.5<>0 OR 0 => NOT 0.5<>0=n:0,0.5<>0 AND 1=n:1,0.5<>0 OR 0=n:1
+q172=CREATE TABLE typed(a integer, b varchar(10)) => 
+q173=PRAGMA table_info(typed) => cid=n:0,name=s:a,type=s:INTEGER,notnull=n:0,dflt_value=nil,pk=n:0 | cid=n:1,name=s:b,type=s:varchar(10),notnull=n:0,dflt_value=nil,pk=n:0
+q174=CREATE TABLE score(id INTEGER PRIMARY KEY, points INTEGER) => 
+q175=INSERT INTO score VALUES(1,5) => 
+q176=ALTER TABLE score ADD COLUMN level INTEGER DEFAULT 0 CHECK(level>0) => STEP 1 CHECK constraint failed
+q177=ALTER TABLE score ADD COLUMN stars INTEGER DEFAULT 1 CHECK(stars>0) => 
+q178=SELECT best.name AS name FROM (SELECT id, name, points FROM player ORDER BY points DESC) best JOIN item ON item.player=best.id => name=s:Dan | name=s:Ana | name=s:Cai | name=s:Bob
+q179=SELECT best.name AS name FROM (SELECT id, name, points FROM player ORDER BY points DESC) best JOIN item ON item.player=best.id ORDER BY best.points DESC => name=s:Bob | name=s:Cai | name=s:Ana | name=s:Dan

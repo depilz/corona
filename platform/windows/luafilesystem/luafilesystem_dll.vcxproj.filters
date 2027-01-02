@@ -7,12 +7,12 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\..\external\luafilesystem\src\lfs.c">
+    <ClCompile Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.c">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\..\..\external\luafilesystem\src\lfs.h">
+    <ClInclude Include="..\..\..\external\luafilesystem-1.9.0\src\lfs.h">
       <Filter>Source Files</Filter>
     </ClInclude>
   </ItemGroup>

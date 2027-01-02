@@ -16,7 +16,7 @@
 \*=========================================================================*/
 #ifdef _WIN32
 #include "wsocket.h"
-#define LUA_GAI_STRERROR gai_strerrorA
+#define LUA_GAI_STRERROR wsocket_gai_strerror_utf8
 #else
 #include "usocket.h"
 #define LUA_GAI_STRERROR gai_strerror

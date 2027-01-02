@@ -1,0 +1,263 @@
+name: Windows check
+
+# Builds the Windows app template, Simulator and CoronaBuilder with no secret, tests their libraries and packs apps with
+# them: nothing is signed and no installer is made.
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/windows-check.yml"
+      - ".github/scripts/windows-*.py"
+      - ".github/windows-check/**"
+      - ".github/lua-api-suite/**"
+      - ".github/scripts/lua-api-suite.py"
+      - ".github/scripts/smoke-build.py"
+      - ".github/smoke-build/**"
+      - ".gitmodules"
+      - "bin/lua2c.lua"
+      - "bin/rcc.lua"
+      - "external/**"
+      - "librtt/**"
+      - "modules/**"
+      - "platform/android/AntLiveManifest/**"
+      - "platform/android/*AndroidAppPackager*"
+      - "platform/android/create_build_properties.lua"
+      - "platform/android/project/**"
+      - "platform/android/resources/**"
+      - "platform/iphone/Rtt_IPhoneGLVideoTexture.h"
+      - "platform/resources/**"
+      - "platform/shared/**"
+      - "platform/windows/**"
+      - "plugins/**"
+      - "sdk/dmg/**"
+      - "simulator-extensions/**"
+      - "subrepos/**"
+      - "tools/CoronaBuilder/**"
+      - "tools/car/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+env:
+  # The Visual C++ tools and Windows SDK the engine's projects are written for.
+  VC_TOOLS_VERSION: "14.29"
+  WINDOWS_SDK_VERSION: "10.0.19041.0"
+  # The submodules the three solutions read; windows-files.py fails when one of them is left out.
+  SUBMODULES: >-
+    external/Box2D external/live-libs
+    plugins/gameNetwork plugins/licensing plugins/network simulator-extensions/welcomescreen
+    subrepos/composer subrepos/easing subrepos/timer subrepos/transition subrepos/widget
+
+jobs:
+  files:
+    name: Windows project files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Get the submodules
+        run: git submodule update --init --depth 1 --jobs 8 -- $SUBMODULES
+      - name: Look up every file the Windows projects name
+        run: |
+          python3 .github/scripts/windows-build.py selftest
+          python3 .github/windows-check/windows-check.py selftest
+          python3 .github/scripts/windows-files.py .
+
+  build:
+    name: Windows build
+    runs-on: windows-2022
+    # The limits of the steps add up to 137 minutes, so a step at its limit still leaves time to upload the logs.
+    timeout-minutes: 140
+    steps:
+      # The release builds the repository's own bytes, so no line ends are converted here either.
+      - name: Set up git
+        shell: bash
+        timeout-minutes: 1
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        timeout-minutes: 3
+        with:
+          persist-credentials: false
+
+      - name: Get the submodules
+        shell: bash
+        timeout-minutes: 5
+        run: git submodule update --init --depth 1 --jobs 8 -- $SUBMODULES
+
+      # The release build signs each program with credentials this check does not have.
+      - name: Turn code signing off
+        shell: bash
+        timeout-minutes: 1
+        run: |
+          script=platform/windows/Build.Tools/CoronaLabsInc.Sign.bat
+          git update-index --skip-worktree "$script"
+          printf '@echo Not signed: %%1\r\n@exit /b 0\r\n' > "$script"
+
+      # The image has the v142 compiler but not its MFC and ATL; 16.11 is the Visual Studio release of the 14.29 tools.
+      - name: Install MFC for the v142 tools
+        id: mfc
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:VC_TOOLS_VERSION -or -not $env:WINDOWS_SDK_VERSION) { Write-Host '::error title=Versions::VC_TOOLS_VERSION and WINDOWS_SDK_VERSION must be set'; exit 1 }
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\Include\$env:WINDOWS_SDK_VERSION\um\Windows.h")) { Write-Host "::error title=Windows SDK::Windows SDK $env:WINDOWS_SDK_VERSION was not found"; exit 1 }
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vs = & "$installer\vswhere.exe" -latest -version '[17.0,18.0)' -products * -property installationPath
+          if (-not $vs) { Write-Host '::error title=Visual Studio::Visual Studio 2022 was not found'; exit 1 }
+          function Find-Mfc {
+            Get-ChildItem "$vs\VC\Tools\MSVC" -Directory -Filter "$env:VC_TOOLS_VERSION.*" | Where-Object {
+              (Test-Path "$($_.FullName)\atlmfc\include\afxwin.h") -and
+              (Test-Path "$($_.FullName)\atlmfc\include\atlstr.h") -and
+              (Test-Path "$($_.FullName)\atlmfc\lib\x86\mfc140u.lib") -and
+              (Test-Path "$($_.FullName)\bin\Hostx86\x86\cl.exe") }
+          }
+          if (-not (Find-Mfc)) {
+            $start = Get-Date
+            $arguments = 'modify', '--installPath', "`"$vs`"", '--add', "Microsoft.VisualStudio.Component.VC.$env:VC_TOOLS_VERSION.16.11.MFC", '--quiet', '--norestart'
+            $process = Start-Process "$installer\vs_installer.exe" -ArgumentList $arguments -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
+            $code = $process.ExitCode
+            Write-Host "Installer ended with $code after $([int]((Get-Date) - $start).TotalSeconds) s"
+            if (@(0, 3010) -notcontains $code -or -not (Find-Mfc)) {
+              $logs = "$env:RUNNER_TEMP\windows-logs\installer"
+              New-Item -ItemType Directory -Force $logs | Out-Null
+              Get-ChildItem $env:TEMP -Filter 'dd_*' -File | Where-Object LastWriteTime -ge $start | Copy-Item -Destination $logs
+              Get-ChildItem $logs -Filter 'dd_*errors.log' | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+              Write-Host "::error title=MFC is missing::The Visual Studio installer ended with $code and the $env:VC_TOOLS_VERSION MFC files are not there. Its logs are in the artifact."
+              exit 1
+            }
+          }
+          Write-Host "MFC found in $((Find-Mfc).FullName)"
+          exit 0
+
+      # Each solution builds even after another one failed, so that one run shows every error.
+      - name: Build Corona.Shell.sln
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 15
+        run: python .github/scripts/windows-build.py build Corona.Shell.sln --out "$env:RUNNER_TEMP\windows-logs"
+
+      - name: Build Corona.Simulator.sln
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 20
+        run: python .github/scripts/windows-build.py build Corona.Simulator.sln --out "$env:RUNNER_TEMP\windows-logs"
+
+      - name: Build CoronaBuilder.sln
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 10
+        run: python .github/scripts/windows-build.py build CoronaBuilder.sln --out "$env:RUNNER_TEMP\windows-logs"
+
+      - name: Report
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 2
+        run: python .github/scripts/windows-build.py report --out "$env:RUNNER_TEMP\windows-logs"
+
+      - name: The build changed no tracked file
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          changed=$(git status --porcelain --ignore-submodules=none)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error title=Tree changed::The build changed or left files that git sees. The list is in this step's log."
+            exit 1
+          fi
+
+      # The three programs of host/ link the libraries the solutions left in the tree.
+      - name: Build the test programs
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 5
+        run: python .github/windows-check/windows-check.py build-host --engine . --host "$env:RUNNER_TEMP\host"
+
+      # The last public Windows release, unpacked by an administrative install: the answers to compare with.
+      - name: Unpack the released SDK
+        id: release
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          $msi = "$env:RUNNER_TEMP\release.msi"
+          curl.exe --fail --location --silent --show-error --retry 3 --output $msi https://github.com/coronalabs/corona/releases/download/3740/Solar2D-Windows-2026.3740.msi
+          if ($LASTEXITCODE -ne 0) { throw "curl ended with $LASTEXITCODE" }
+          if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne '228f52656f63684a733a90b25662476e03e0340d33e342932bd4c1da464f2be9') { throw 'The download is not the expected file' }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\run-logs" | Out-Null
+          $arguments = '/a', "`"$msi`"", '/qn', '/l*v', "`"$env:RUNNER_TEMP\run-logs\msi.log`"", "TARGETDIR=`"$env:RUNNER_TEMP\release`""
+          $code = (Start-Process msiexec.exe -ArgumentList $arguments -Wait -PassThru).ExitCode
+          if ($code -ne 0) { Get-Content "$env:RUNNER_TEMP\run-logs\msi.log" -Tail 40; throw "msiexec ended with $code" }
+          Remove-Item $msi
+
+      # Every answer is in golden/: one that differs fails, and so does a case with no file there. The log then prints the
+      # answers of that case, for windows-check.py from-log. --fips turns on Windows' FIPS policy for one more digest
+      # run; it changes the machine, which a runner may and a developer's machine should not.
+      - name: Check the libraries
+        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          $release = @(if ('${{ steps.release.outcome }}' -eq 'success') { '--release', "$env:RUNNER_TEMP\release" })
+          python .github/windows-check/windows-check.py libraries --engine . --host "$env:RUNNER_TEMP\host" --out "$env:RUNNER_TEMP\run-logs\libraries" --fips @release
+
+      # The release gives the parts this job does not build; the Android template gets the list of pinned downloads.
+      - name: Put an SDK folder together
+        id: sdk
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        timeout-minutes: 5
+        run: python .github/windows-check/windows-check.py assemble --engine . --release "$env:RUNNER_TEMP\release" --sdk "$env:RUNNER_TEMP\sdk"
+
+      - name: Package a Windows app and a web app
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        timeout-minutes: 7
+        run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built win32 html5
+
+      - name: Package an Android app
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        timeout-minutes: 20
+        run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built --android-sdk "$env:ANDROID_HOME" android
+
+      # A try, not a check: the machine has no graphics card. It cannot fail the job; the next step says whether it ran.
+      - name: Try to start the Simulator
+        id: simulator
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          $mesa = "$env:RUNNER_TEMP\mesa.7z"
+          curl.exe --fail --location --silent --show-error --retry 3 --output $mesa https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
+          if ($LASTEXITCODE -ne 0) { throw "curl ended with $LASTEXITCODE" }
+          if ((Get-FileHash $mesa -Algorithm SHA256).Hash -ne '13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c') { throw 'The download is not the expected file' }
+          $unpacked = 7z x $mesa "-o$env:RUNNER_TEMP\mesa" 'x86\*' -y
+          if ($LASTEXITCODE -ne 0) { $unpacked; throw "7z ended with $LASTEXITCODE" }
+          python .github/windows-check/windows-check.py simulator --sdk "$env:RUNNER_TEMP\sdk" --mesa "$env:RUNNER_TEMP\mesa\x86" --out "$env:RUNNER_TEMP\run-logs\simulator"
+
+      # Also when the try was skipped, stopped at its limit or wrote nothing: only worked=yes counts.
+      - name: NOT TESTED - the Simulator did not start here
+        if: ${{ !cancelled() && steps.simulator.outputs.worked != 'yes' }}
+        timeout-minutes: 1
+        run: Write-Host '::warning title=Simulator not tested::The Simulator did not run on this machine, so nothing that needs it was tested. See the step before this one.'
+
+      - name: Upload the answers
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-answers
+          path: ${{ runner.temp }}/run-logs
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload the logs
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-logs
+          path: ${{ runner.temp }}/windows-logs
+          retention-days: 14
+          if-no-files-found: warn

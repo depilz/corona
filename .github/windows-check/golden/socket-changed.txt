@@ -1,0 +1,13 @@
+http.host=1 | true
+ltn12.source.table=function
+option.recv-buffer-size=2 | true | number
+option.send-buffer-size=2 | true | number
+option.tcp-defer-accept=2 | false | string
+option.tcp-fastopen=2 | false | string
+option.tcp-keepcnt=2 | true | number
+option.tcp-keepidle=2 | true | number
+option.tcp-keepintvl=2 | true | number
+udp.fresh.arrived=first
+udp.fresh.sendto=1 | 5
+userAgent=LuaSocket 3.1.0
+version=LuaSocket 3.1.0

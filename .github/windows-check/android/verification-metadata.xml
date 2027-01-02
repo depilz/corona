@@ -1,0 +1,1688 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+   <configuration>
+      <verify-metadata>true</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+   </configuration>
+   <components>
+      <component group="androidx.databinding" name="databinding-common" version="8.8.0">
+         <artifact name="databinding-common-8.8.0.jar">
+            <sha256 value="66cab82639dac0f6c2433464c093b074d608c4bb887ec38a9b8bc4ac98126732" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="databinding-common-8.8.0.pom">
+            <sha256 value="d88785eb881894f5ba67dbe001ff9b5ac6aa2ebbbfd74ce1ef96d42bcf5919b5" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="androidx.databinding" name="databinding-compiler-common" version="8.8.0">
+         <artifact name="databinding-compiler-common-8.8.0.jar">
+            <sha256 value="bbc07bd90e2a8d122eed9b5377cb35d156c92c2798327746d742f5f0693a3587" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="databinding-compiler-common-8.8.0.pom">
+            <sha256 value="4d1ff8e22b5c74396d5e0edebd4b203bebc4a0b655ef6cf2125c71af818c3663" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="androidx.multidex" name="multidex" version="2.0.1">
+         <artifact name="multidex-2.0.1.aar">
+            <sha256 value="42dd32ff9f97f85771b82a20003a8d70f68ab7b4ba328964312ce0732693db09" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="multidex-2.0.1.pom">
+            <sha256 value="0f10b63cfd5292d16678077bdb78363447b832801936c401fc26e68293f2106f" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android" name="signflinger" version="8.8.0">
+         <artifact name="signflinger-8.8.0.jar">
+            <sha256 value="c1dca2c683634ee1a294298f9c7179578af6a86e080bdc40f961915bc5c8142f" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="signflinger-8.8.0.pom">
+            <sha256 value="006d0fedd858c18f36a303e1de9fdf006907031bcf47f3640bcdc197bb3efb30" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android" name="zipflinger" version="8.8.0">
+         <artifact name="zipflinger-8.8.0.jar">
+            <sha256 value="81dd485618a509a3235929b9eb13091d884452661de6ce5a45cc38b1c555421c" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="zipflinger-8.8.0.pom">
+            <sha256 value="efaa8298484a0f6908be1790156e87ef9962255198a9588cb899e6db91be606f" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.databinding" name="baseLibrary" version="8.8.0">
+         <artifact name="baseLibrary-8.8.0.jar">
+            <sha256 value="794113709dab21b06c262b3795e73cb708fbacae61715f34361e1af6237a1870" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="baseLibrary-8.8.0.pom">
+            <sha256 value="b54d2d2ef426b7e4550a8dc0379bf40160dcfca1b3d936954014417579a5cba3" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools" name="annotations" version="31.8.0">
+         <artifact name="annotations-31.8.0.jar">
+            <sha256 value="b25995fa7b220d35fbb8e325df071f8291691bfbaff9734c98e38f45ec2a73ee" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="annotations-31.8.0.pom">
+            <sha256 value="8f8ad1bd1091eb56cd0841b24cc6b5dc712aabbed11b314abe958f0beba28685" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools" name="common" version="31.8.0">
+         <artifact name="common-31.8.0.jar">
+            <sha256 value="4d23784349911cf932018114bed291f52ca79c15e30be1076eb4660ae8c4301a" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="common-31.8.0.pom">
+            <sha256 value="2d196537e20eb01f8d54c454081d101ac7e7a300193786cd058f4800bb1df299" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools" name="dvlib" version="31.8.0">
+         <artifact name="dvlib-31.8.0.jar">
+            <sha256 value="e3cf3fdc947788dee8d5baa76cb72a66571174bc4741edf0e3bab97a7ca90e1b" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="dvlib-31.8.0.pom">
+            <sha256 value="76580cca92bfa93d1d5cd8b6c41f4d21a0114e14f954a1d2c8932bd08f6cdf15" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools" name="play-sdk-proto" version="31.8.0">
+         <artifact name="play-sdk-proto-31.8.0.jar">
+            <sha256 value="ec265a10db9d8c94b48f05975228a0423020081ce599e0bb8cb529b3444e4394" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="play-sdk-proto-31.8.0.pom">
+            <sha256 value="732f290c9af49d94c02e70687b5a872700397a58fb80626d1bd7596703564744" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools" name="repository" version="31.8.0">
+         <artifact name="repository-31.8.0.jar">
+            <sha256 value="f9376c6812f8776a865b5e9a8177c50c27bfc03dbe29c26e46ad2976396cc856" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="repository-31.8.0.pom">
+            <sha256 value="54898990dd0f84bca049d9f5758542ff820011b550078ed64be4bbfaffd1860b" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools" name="sdk-common" version="31.8.0">
+         <artifact name="sdk-common-31.8.0.jar">
+            <sha256 value="bbfcbccb1d63224a2704b1521a8b0293c6a1cdded3920572bfaac9a021a6de86" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="sdk-common-31.8.0.pom">
+            <sha256 value="588c8ffe5b9fa2eef3fe4a852b4f753b353515c0d19ab615dcb4209cec9bfae2" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools" name="sdklib" version="31.8.0">
+         <artifact name="sdklib-31.8.0.jar">
+            <sha256 value="8c738d3c0aa407f446f91d30c0f4c9489fcaa0c69daf459e32f0931d968a9bfe" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="sdklib-31.8.0.pom">
+            <sha256 value="4cf815dc20d4357c6e150e421891462be9d444f966e755478c12f33a1acbb5b5" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.analytics-library" name="crash" version="31.8.0">
+         <artifact name="crash-31.8.0.jar">
+            <sha256 value="cca97ac29a1329bd310a3e832b6e57f46227e501aa529c00a63df217c5d7df41" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="crash-31.8.0.pom">
+            <sha256 value="fd3e9f684cb0c1d62b1ff410f728a5d8f056a823d8d72571bed7d9d3f1d7b2d9" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.analytics-library" name="protos" version="31.8.0">
+         <artifact name="protos-31.8.0.jar">
+            <sha256 value="79c77e99e9dda9c35f513efce33b203c3cd0ae6a12e2f8559a71b5f2d7878eda" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="protos-31.8.0.pom">
+            <sha256 value="80b59a298fe9520a37ff7220cb5c051229b0023ef25a098def3805e48353d83f" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.analytics-library" name="shared" version="31.8.0">
+         <artifact name="shared-31.8.0.jar">
+            <sha256 value="9b47359226c9b3436ac4fc921321c10718dd1854cbaa5775fbaf9433ff2c6960" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="shared-31.8.0.pom">
+            <sha256 value="4cd8e495a51f08b4d0ce99ce8d94b1670d8bf22464c92aebdfc75cd0140e4216" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.analytics-library" name="tracker" version="31.8.0">
+         <artifact name="tracker-31.8.0.jar">
+            <sha256 value="07d6e5a771317e61eecb3a6b6e361d083f7ed03b06a58a210cfabd13ded9eebb" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="tracker-31.8.0.pom">
+            <sha256 value="20a60b8e019770cda0306baff6bb93c540bcc56c293d5ad5c21926735605cf5f" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="aapt2" version="8.8.0-12006047">
+         <artifact name="aapt2-8.8.0-12006047-windows.jar">
+            <sha256 value="712a75b3260114573b075d54eb112751513acc6b14fdd3cb10f988812c0683e3" origin="printed by the second Windows run; no second source; from dl.google.com"/>
+         </artifact>
+         <artifact name="aapt2-8.8.0-12006047.pom">
+            <sha256 value="ee7f64dcc4f4821904da646db020220232a9ebe7c9ec698b9c37f3cbbc121730" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="aapt2-proto" version="8.8.0-12006047">
+         <artifact name="aapt2-proto-8.8.0-12006047.jar">
+            <sha256 value="f3ab9095c97b4740e3e1394ad4769d8c9d2b9c0aefdfccfed120a53c2796afaf" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="aapt2-proto-8.8.0-12006047.module">
+            <sha256 value="f6bc178e77b1b383a2c3d9493d3f283a41e2541ed24e5addd671fc2a7375ccc2" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="aapt2-proto-8.8.0-12006047.pom">
+            <sha256 value="1b5550767612222574b57da1f65fdf80fd63cc83731a2d402f7716257fc760b3" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="aaptcompiler" version="8.8.0">
+         <artifact name="aaptcompiler-8.8.0.jar">
+            <sha256 value="4e3ab5dc919b404ae3056b7313cb240f3d83af7bc188f7152ecef59cf4a242c6" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="aaptcompiler-8.8.0.module">
+            <sha256 value="114adffdbb35dfb5f12ca7edca15185b8092ac95728c94bcb3889031f9d4d393" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="aaptcompiler-8.8.0.pom">
+            <sha256 value="15ac0dce177532d0830afd240d9309d865795f16b86f892735c62e459be07c4e" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="apksig" version="8.8.0">
+         <artifact name="apksig-8.8.0.jar">
+            <sha256 value="c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="apksig-8.8.0.pom">
+            <sha256 value="248bf94e11f8f1ff364ba2e686076abbbaeeb1858e434a7c0ae7f00fdfbc03fc" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="apkzlib" version="8.8.0">
+         <artifact name="apkzlib-8.8.0.jar">
+            <sha256 value="1c1a67d6f4f186427ac166ebaa0dd867f595d5144fc925252b05ffb9d1a156b7" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="apkzlib-8.8.0.pom">
+            <sha256 value="94f1e5759706cfe9ba380df48e59543b3b5a1555f805dab4da0134a084cda61e" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="builder" version="8.8.0">
+         <artifact name="builder-8.8.0.jar">
+            <sha256 value="02fd566a80f375faa764a89b03345d3b5e8a70d0ced199357ecb86374ed413a5" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="builder-8.8.0.module">
+            <sha256 value="c9898d27dfe5f91f4b56d574d8ada65bc587516f9decfc902cf7017b613d009d" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="builder-8.8.0.pom">
+            <sha256 value="0aba93cbfe4a7f166f73ab63ce121ca18b0ca7f5182985afd574e36c4266bfc4" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="builder-model" version="8.8.0">
+         <artifact name="builder-model-8.8.0.jar">
+            <sha256 value="b93c5bbf1880d43a3ee7e073d1520b1504388be4fd017bae020a8c34f15fdcf4" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="builder-model-8.8.0.module">
+            <sha256 value="c97adcad7a6d5beb04c9cbb21c950809edbbe040cec6503e879402aedb72795e" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="builder-model-8.8.0.pom">
+            <sha256 value="d3ab523fa24ba9a8d840512dcdf18ef49d717ea1cf9cc25fdc9e9c6918ecacae" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="builder-test-api" version="8.8.0">
+         <artifact name="builder-test-api-8.8.0.jar">
+            <sha256 value="8c254a060ca8b7e8c5b94d1e8b1f1fd77034e740c38aec9ad4e4bd9306cc6446" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="builder-test-api-8.8.0.module">
+            <sha256 value="70de45c72d21b5e9f2ed7cc71d262635f14e6fb61e4e08e56bd39ae6718edb02" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="builder-test-api-8.8.0.pom">
+            <sha256 value="a0eaf75a3ec83d4a09fd894e4dc867a82a93a80dce87c3681649dc1ae81a2c7f" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="bundletool" version="1.17.2">
+         <artifact name="bundletool-1.17.2.jar">
+            <sha256 value="166855cb81e10f2328a2931006f4801f422d8f4de5d717ec0f7f16fc2049a089" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="bundletool-1.17.2.pom">
+            <sha256 value="f342d06b5180e6eaba076a2a18a8e7fd66ae9b5f048964afb6ef42a023fa3752" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="gradle" version="8.8.0">
+         <artifact name="gradle-8.8.0.jar">
+            <sha256 value="41aa3a813c43db97343646122a0f1a56bfe9e11962661adbb3c6edf5c02edf3c" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="gradle-8.8.0.module">
+            <sha256 value="323ce65d31a858ae6032cb0be6a95b6c904e4f8108c2af84e10b370a6621cd49" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="gradle-8.8.0.pom">
+            <sha256 value="e6cffdb08fb33752753d66ed1243ae6098ed1de2244e9c79cd3f2c649a9d683e" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="gradle-api" version="8.8.0">
+         <artifact name="gradle-api-8.8.0.jar">
+            <sha256 value="efec89fd2051b195b68ff75150d2cd1a7a817c22acf64c605abf9e27a40590f3" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="gradle-api-8.8.0.module">
+            <sha256 value="ac45350138a2210af255cbaee8cdfb9d3aa7d833b4546738c36f20b16136bb1e" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="gradle-api-8.8.0.pom">
+            <sha256 value="fe88def1a49748b7ff41df21951fe54e3dd1669e3555fa3d3ebccc3ecc901cd2" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="gradle-settings-api" version="8.8.0">
+         <artifact name="gradle-settings-api-8.8.0.jar">
+            <sha256 value="059dca48b421d9c1ebe0dacd6f0aa62081c0a1d3857010a7912b05f438a0540b" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="gradle-settings-api-8.8.0.module">
+            <sha256 value="e4a8a83c8f7a4042ed4d4dff7540de4b23f7fbcb890b725de0e3515983326b7b" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="gradle-settings-api-8.8.0.pom">
+            <sha256 value="d2f951faf6a0888d439208b12d798ed37c3df4b484306c4bb865fc87ed9f0030" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="manifest-merger" version="31.8.0">
+         <artifact name="manifest-merger-31.8.0.jar">
+            <sha256 value="bbee1472702040404d9e800ebf9aa884c671fde925e4e2ef3bde45acf5b79abd" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="manifest-merger-31.8.0.module">
+            <sha256 value="31a9860f694d2b9f54558295af7d2d9fda8ab26bfe8496d7daca9404fe38721f" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="manifest-merger-31.8.0.pom">
+            <sha256 value="6b2e29d136ad2938fbc3b8fb5eb41d7e27e2eb5ac88e170018c5aea294773da4" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build" name="transform-api" version="2.0.0-deprecated-use-gradle-api">
+         <artifact name="transform-api-2.0.0-deprecated-use-gradle-api.jar">
+            <sha256 value="4de4a3d05e1c534c2db9e4588bf34082bb2bd232d8abb9727c430290ce225740" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="transform-api-2.0.0-deprecated-use-gradle-api.pom">
+            <sha256 value="7c62f3856e8abca1d79257925f26c12668693f5d95904056bbac88605cfd8575" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build.jetifier" name="jetifier-core" version="1.0.0-beta10">
+         <artifact name="jetifier-core-1.0.0-beta10.jar">
+            <sha256 value="26abb4a13927d9062169c504c9e94fe80e9ae3a4f7b5ab8875ab007536a91f5e" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="jetifier-core-1.0.0-beta10.module">
+            <sha256 value="f0917589a42d276163f10040ab5842e91883dcbdb1d48bfd1f1fcaa72c1ca7b7" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="jetifier-core-1.0.0-beta10.pom">
+            <sha256 value="5c9d42e6b7e35d4d8d02e0a322cf26693b3ec3642b107c8f0be5a721d45a0c6d" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.build.jetifier" name="jetifier-processor" version="1.0.0-beta10">
+         <artifact name="jetifier-processor-1.0.0-beta10.jar">
+            <sha256 value="c5067a7b928237a1271a5e9cb5710e9f80b4973293945bc51e3a4c864ea4bfed" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="jetifier-processor-1.0.0-beta10.module">
+            <sha256 value="36c25576b19993df360170528cc62b7246c37776d6158154a67cdf8fc2d58e13" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="jetifier-processor-1.0.0-beta10.pom">
+            <sha256 value="33b17f396989404a49174748569bc8edf4e39a62a42a35ce93dca5c0e4ba0842" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.ddms" name="ddmlib" version="31.8.0">
+         <artifact name="ddmlib-31.8.0.jar">
+            <sha256 value="ab1288e6ec107a377cbaa3d0c558160fffa5813f5f263c24de3270a5eb73aa98" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="ddmlib-31.8.0.pom">
+            <sha256 value="a8d2a7c08be37cf65fb40afd6173a037119859cff1c44a9494bb6ffd3bbd1e3a" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.external.com-intellij" name="intellij-core" version="31.8.0">
+         <artifact name="intellij-core-31.8.0.jar">
+            <sha256 value="773beaca00b40d3e6924115d70e1db149f306521d24428d9152ff82f2e4b6abc" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="intellij-core-31.8.0.pom">
+            <sha256 value="783f45bcbdb08ed81d46e98fbfae1d7cbc11f77e498ca2f4232ad9b68212d052" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.external.com-intellij" name="kotlin-compiler" version="31.8.0">
+         <artifact name="kotlin-compiler-31.8.0.jar">
+            <sha256 value="798b73b17b221465e5d7490ebe5fdabbcbdbe499e96022f663c97144f1bceb4e" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="kotlin-compiler-31.8.0.pom">
+            <sha256 value="be77d4f1bfe114c6c0a575b46141d4771465f360bf1a0cc33dfe96926a0e652a" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.external.org-jetbrains" name="uast" version="31.8.0">
+         <artifact name="uast-31.8.0.jar">
+            <sha256 value="b6a67a529e606161880f32b07467f42f4dd6acddfaa9a65cb0713f2dc02baf29" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="uast-31.8.0.pom">
+            <sha256 value="713be27e539ea8077ebf730ec6e69686b62ed863f553dcaafd1c8443775d0c8b" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.layoutlib" name="layoutlib-api" version="31.8.0">
+         <artifact name="layoutlib-api-31.8.0.jar">
+            <sha256 value="5a536627470541d1b7f1f41ac6f06adf5269f656ed3aab23f909aa0208a4738f" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="layoutlib-api-31.8.0.pom">
+            <sha256 value="53404ef21553d9bc7cd131c65a6321970add68e8b037e737b70794cd58efcfd5" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.lint" name="lint" version="31.8.0">
+         <artifact name="lint-31.8.0.jar">
+            <sha256 value="4797077b5431223b419ad24823233e6c2280e4b5bb9fffaaf35ee13c8f46e709" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="lint-31.8.0.pom">
+            <sha256 value="b6d19593ccc93b3540b4e45637d026e5a8e69ad971bbab90b91731ae915d939f" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.lint" name="lint-api" version="31.8.0">
+         <artifact name="lint-api-31.8.0.jar">
+            <sha256 value="54d45569a8bd02901f8848e3f5213dc3b1ace9291e0f82a5ba58d6d9750f7b24" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="lint-api-31.8.0.pom">
+            <sha256 value="3545a1cb6a7f3adc961679d4bf5f29a065fa1acd6fde444d964652ab7f897eaf" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.lint" name="lint-checks" version="31.8.0">
+         <artifact name="lint-checks-31.8.0.jar">
+            <sha256 value="4b918f8781563934a7c72faf434c806b09cde3cf41bc0b13782af35e03c600e9" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="lint-checks-31.8.0.pom">
+            <sha256 value="0c27a8f72050c377207e46395556277150e7b07dc3fa03d7c5fe45bffd813e6a" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.lint" name="lint-gradle" version="31.8.0">
+         <artifact name="lint-gradle-31.8.0.jar">
+            <sha256 value="ec188c62447a6c7cd781072577b04470d7a8c321de926a95f5c7f92342060fbe" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="lint-gradle-31.8.0.pom">
+            <sha256 value="1dcc55eb7862f2510b6b6674e45e856d000808b021efb8a0efcbb7140b871785" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.lint" name="lint-model" version="31.8.0">
+         <artifact name="lint-model-31.8.0.jar">
+            <sha256 value="44df53687be1891d86a524d58b1ba74a9d066cc13245db37d9739ed14872f14d" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="lint-model-31.8.0.pom">
+            <sha256 value="4a270750a2faf1b1ceedc30d0688db577e98fb708c0bf72eb785157244c8e375" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.lint" name="lint-typedef-remover" version="31.8.0">
+         <artifact name="lint-typedef-remover-31.8.0.jar">
+            <sha256 value="5b4f485215ca4d86ef2319fc398b5f2251e62f5446bc5fd0e00653648ddde318" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="lint-typedef-remover-31.8.0.pom">
+            <sha256 value="dd87b49f13743be370eff04fb4cb8f6ead8a24665b47e0a42b569e8e60ea111c" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.utp" name="android-device-provider-ddmlib-proto" version="31.8.0">
+         <artifact name="android-device-provider-ddmlib-proto-31.8.0.jar">
+            <sha256 value="da9f3f3dae26544c90668549584765d5854a87c425d2cfe577cd34d3600ea097" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="android-device-provider-ddmlib-proto-31.8.0.pom">
+            <sha256 value="8e73552783517378952bc04bcafae34443b5ec01f5ace08571729e05e72ffe61" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.utp" name="android-device-provider-gradle-proto" version="31.8.0">
+         <artifact name="android-device-provider-gradle-proto-31.8.0.jar">
+            <sha256 value="ad2342bb1d6f95563400a322493ea1c229cb93df3944f1261b7399f718494049" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="android-device-provider-gradle-proto-31.8.0.pom">
+            <sha256 value="09878e8c57e606d529d60602a74258ea2a2c03342f7fb35ba8726396f306ee10" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.utp" name="android-device-provider-profile-proto" version="31.8.0">
+         <artifact name="android-device-provider-profile-proto-31.8.0.jar">
+            <sha256 value="10d100ced5d083714c1c68bbbb10bb375e8546f92ab0e4219c0e4a5ff298115e" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="android-device-provider-profile-proto-31.8.0.pom">
+            <sha256 value="d09032c2d045db216da986b1370aa150a04f0ad94d5061ad1febcd77766a8466" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.utp" name="android-test-plugin-host-additional-test-output-proto" version="31.8.0">
+         <artifact name="android-test-plugin-host-additional-test-output-proto-31.8.0.jar">
+            <sha256 value="38450694de6328c2c4cba696f9c04ecdd5ce6952355f68c3a22f9541d1d6546f" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="android-test-plugin-host-additional-test-output-proto-31.8.0.pom">
+            <sha256 value="67043f267ca88f33cae22527b196d3652648f52d87032c9763f221934cff9f47" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.utp" name="android-test-plugin-host-apk-installer-proto" version="31.8.0">
+         <artifact name="android-test-plugin-host-apk-installer-proto-31.8.0.jar">
+            <sha256 value="543eb6c8d72b2ed7451f8e939d5d80890566f14bc26b7df9c8347506b258d7ae" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="android-test-plugin-host-apk-installer-proto-31.8.0.pom">
+            <sha256 value="8e4207864959f56dc54f6e54b6dda9fea60db369ace119c965a6cff07935312b" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.utp" name="android-test-plugin-host-coverage-proto" version="31.8.0">
+         <artifact name="android-test-plugin-host-coverage-proto-31.8.0.jar">
+            <sha256 value="efb4d7014aaa7355246a07c2e437a2231fb252540ff1bce6872c88dc8da89d12" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="android-test-plugin-host-coverage-proto-31.8.0.pom">
+            <sha256 value="0f42d5fbec1bcca8ddf1dd3c335c56b798c5d2575c834bbceed11920dbb067e7" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.utp" name="android-test-plugin-host-emulator-control-proto" version="31.8.0">
+         <artifact name="android-test-plugin-host-emulator-control-proto-31.8.0.jar">
+            <sha256 value="aedec5ec4627d898cccdf42d8038db20eba4495753c53d1b0b378734491caf5f" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="android-test-plugin-host-emulator-control-proto-31.8.0.pom">
+            <sha256 value="44bafbf8fecde91888b07bf948fa17960a4f12b2104d691e8263cc04c831cdf7" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.utp" name="android-test-plugin-host-logcat-proto" version="31.8.0">
+         <artifact name="android-test-plugin-host-logcat-proto-31.8.0.jar">
+            <sha256 value="9129024bd8e38353bca3eb26dfd8e3628e058d57d6e9d8451ffc35f016751e63" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="android-test-plugin-host-logcat-proto-31.8.0.pom">
+            <sha256 value="383ec84c33b4eef706584a18e93d5fed98d296d72b0ce1d8dab2b2ad1c4778b8" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.utp" name="android-test-plugin-host-retention-proto" version="31.8.0">
+         <artifact name="android-test-plugin-host-retention-proto-31.8.0.jar">
+            <sha256 value="3db8ed38ef49b694caea466ae22e3b36cedc9557b3589d0e07c0cdd83294591c" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="android-test-plugin-host-retention-proto-31.8.0.pom">
+            <sha256 value="f432549d044372a45a32c339bc6dd0aa00eac865800071a72a209e9f6ba07285" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.android.tools.utp" name="android-test-plugin-result-listener-gradle-proto" version="31.8.0">
+         <artifact name="android-test-plugin-result-listener-gradle-proto-31.8.0.jar">
+            <sha256 value="cbdf71bca60e14c30e7b2cf4b90f0f0a3e8c138f7cadd874b0d9c0ae082e0274" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="android-test-plugin-result-listener-gradle-proto-31.8.0.pom">
+            <sha256 value="5da87de71b72d78a7c7067a19df918c4d2d44b1e7a7330c53bad18d9539306f6" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.beust" name="klaxon" version="5.5">
+         <artifact name="klaxon-5.5.jar">
+            <sha256 value="7f70ecba1cdce3d0cea5c94eaae19e6d0c5a82181b6c24d3dd808a3419e83663" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="klaxon-5.5.module">
+            <sha256 value="713ae786c8c87f8e748d06d0a00131bc8a039bc0fc0a25bf84f955ed57cc56c9" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="klaxon-5.5.pom">
+            <sha256 value="b5e2578a91446b7d8e74375a32f7071384f19363c881554a782fa88bdadce06d" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.github.gundy" name="semver4j" version="0.16.4">
+         <artifact name="semver4j-0.16.4-nodeps.jar">
+            <sha256 value="3f59eca516374ccd4fd3551625bf50f8a4b191f700508f7ce4866460a6128af0" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="semver4j-0.16.4.pom">
+            <sha256 value="32001db2443b339dd21f5b79ff29d1ade722d1ba080c214bde819f0f72d1604d" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="com.google.android" name="annotations" version="4.1.1.4">
+         <artifact name="annotations-4.1.1.4.jar">
+            <sha256 value="ba734e1e84c09d615af6a09d33034b4f0442f8772dec120efb376d86a565ae15" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="annotations-4.1.1.4.pom">
+            <sha256 value="e4bb54753c36a27a0e5d70154a5034fedd8feac4282295034bfd483d6c7aae78" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.api.grpc" name="proto-google-common-protos" version="2.17.0">
+         <artifact name="proto-google-common-protos-2.17.0.jar">
+            <sha256 value="4ef1fe0c327fc1521d1d753b0b1c4a875a54bd14ebded3afff0ca395320b6ea9" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="proto-google-common-protos-2.17.0.pom">
+            <sha256 value="3f028153a585c59f558b3e43a7c9809a601a8bb5e91061d6c658fffa24cb8e26" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.auto" name="auto-parent" version="6">
+         <artifact name="auto-parent-6.pom">
+            <sha256 value="05f740c6648165db00cf618dd56c200c4725e358e6d54f5853e0bec15734ea0a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.auto.value" name="auto-value-annotations" version="1.6.2">
+         <artifact name="auto-value-annotations-1.6.2.jar">
+            <sha256 value="b48b04ddba40e8ac33bf036f06fc43995fc5084bd94bdaace807ce27d3bea3fb" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="auto-value-annotations-1.6.2.pom">
+            <sha256 value="1c76cd462fc96e7aa96dc70ce82f0d54063d6df16db35c9c7d9cc0d1a99d3fff" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.auto.value" name="auto-value-parent" version="1.6.2">
+         <artifact name="auto-value-parent-1.6.2.pom">
+            <sha256 value="27b640c82179f5cff62009c0b72033d9bc60f60e9902a66802274b7fe37fc81c" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.code.findbugs" name="jsr305" version="3.0.2">
+         <artifact name="jsr305-3.0.2.jar">
+            <sha256 value="766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="jsr305-3.0.2.pom">
+            <sha256 value="19889dbdf1b254b2601a5ee645b8147a974644882297684c798afe5d63d78dfe" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.code.gson" name="gson" version="2.10.1">
+         <artifact name="gson-2.10.1.jar">
+            <sha256 value="4241c14a7727c34feea6507ec801318a3d4a90f070e4525681079fb94ee4c593" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="gson-2.10.1.pom">
+            <sha256 value="d2b115634f5c085db4b9c9ffc2658e89e231fdbfbe2242121a1cd95d4d948dd7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.code.gson" name="gson" version="2.8.9">
+         <artifact name="gson-2.8.9.pom">
+            <sha256 value="afded6e6a690fbf3ad4ae65ada397f0a90a5f630b303d1b741b9c97926fdd4de" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="com.google.code.gson" name="gson-parent" version="2.10.1">
+         <artifact name="gson-parent-2.10.1.pom">
+            <sha256 value="4248e0882426c615182385d6086c3ef3262e769957189e29306280b85482b833" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.code.gson" name="gson-parent" version="2.8.9">
+         <artifact name="gson-parent-2.8.9.pom">
+            <sha256 value="b16e026e63427c1972ad0fc68703ec379b1576e411ba49c32fa9a31ab0bbcffb" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="com.google.crypto.tink" name="tink" version="1.7.0">
+         <artifact name="tink-1.7.0.jar">
+            <sha256 value="88970a456a08ba4c66b01b23e5846ca1095cc14e54cb48363e5d2e15a1307308" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="tink-1.7.0.pom">
+            <sha256 value="2aee3523715f8f2cd10b2603c8d19e561ac758310b7e2c9853946d2c5e7b4bf7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.dagger" name="dagger" version="2.28.3">
+         <artifact name="dagger-2.28.3.jar">
+            <sha256 value="f1dd23f8ae34a8e91366723991ead0d6499d1a3e9163ce550c200b02d76a872b" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="dagger-2.28.3.pom">
+            <sha256 value="265ba959a8e13c3a06133f04b539169c1018daffd4d33f53c453ab4cb386f570" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_annotations" version="2.11.0">
+         <artifact name="error_prone_annotations-2.11.0.pom">
+            <sha256 value="0261ca01f2d2e9ac2ae2ece75d42c56323b385fb294b6bc943f62ef4e92ddf08" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_annotations" version="2.18.0">
+         <artifact name="error_prone_annotations-2.18.0.jar">
+            <sha256 value="9e6814cb71816988a4fd1b07a993a8f21bb7058d522c162b1de849e19bea54ae" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="error_prone_annotations-2.18.0.pom">
+            <sha256 value="920135797dcca5917b5a5c017642a58d340a4cd1bcd12f56f892a5663bd7bddc" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_annotations" version="2.3.1">
+         <artifact name="error_prone_annotations-2.3.1.pom">
+            <sha256 value="3edce6b711ba368efe16b9b7aacb0214fbd648414cb9b965953a2e7ed89a819a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_annotations" version="2.3.4">
+         <artifact name="error_prone_annotations-2.3.4.pom">
+            <sha256 value="1326738a4b4f7ccacf607b866a11fb85193ef60f6a59461187ce7265f9be5bed" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_parent" version="2.11.0">
+         <artifact name="error_prone_parent-2.11.0.pom">
+            <sha256 value="8283f0cb44c624a79d330b6fd80b8b8a715a68b3685c9a951c3de837d4540551" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_parent" version="2.18.0">
+         <artifact name="error_prone_parent-2.18.0.pom">
+            <sha256 value="47f22e99c7bf466391def16f8377985e5d3ba6f5bbcf65853644805513e15fad" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_parent" version="2.3.1">
+         <artifact name="error_prone_parent-2.3.1.pom">
+            <sha256 value="767525d9a81129cd081968382980336327be4162b1e2251a182911daa733c123" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_parent" version="2.3.4">
+         <artifact name="error_prone_parent-2.3.4.pom">
+            <sha256 value="40495b437a60d2398f0fdfc054b89d9c394a82347a274a0721c2e950a4302186" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="com.google.flatbuffers" name="flatbuffers-java" version="1.12.0">
+         <artifact name="flatbuffers-java-1.12.0.jar">
+            <sha256 value="3f8c088b4dd04a9858721f2e162508c94db0dd86f961e306ee63ef2eda871bf7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="flatbuffers-java-1.12.0.pom">
+            <sha256 value="cb226baf546260770f21e8152a6aa88ba15230d739f750df480f2a668d43e0eb" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.guava" name="failureaccess" version="1.0.1">
+         <artifact name="failureaccess-1.0.1.jar">
+            <sha256 value="a171ee4c734dd2da837e4b16be9df4661afab72a41adaf31eb84dfdaf936ca26" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="failureaccess-1.0.1.pom">
+            <sha256 value="e96042ce78fecba0da2be964522947c87b40a291b5fd3cd672a434924103c4b9" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.guava" name="guava" version="29.0-jre">
+         <artifact name="guava-29.0-jre.pom">
+            <sha256 value="9027e934098903d287f1ba61c8b65f01d1d1e1da7a6fbcc04bf3de0544014426" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="com.google.guava" name="guava" version="32.0.1-jre">
+         <artifact name="guava-32.0.1-jre.jar">
+            <sha256 value="bd7fa227591fb8509677d0d1122cf95158f3b8a9f45653f58281d879f6dc48c5" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="guava-32.0.1-jre.pom">
+            <sha256 value="42c257f7f736d377b31afeeee978ab26d730cd70af60dde7662e182352e2482a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.guava" name="guava-parent" version="26.0-android">
+         <artifact name="guava-parent-26.0-android.pom">
+            <sha256 value="f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.guava" name="guava-parent" version="29.0-jre">
+         <artifact name="guava-parent-29.0-jre.pom">
+            <sha256 value="6a57f9e02f78dfa2f4bda3416065a64426ae1b66de228cf6e196e2e1912553bf" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="com.google.guava" name="guava-parent" version="32.0.1-jre">
+         <artifact name="guava-parent-32.0.1-jre.pom">
+            <sha256 value="43ed0e36b353f41e5eb75cd756667c9e2df97cef06eb16066967158a1d034d2a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.guava" name="listenablefuture" version="9999.0-empty-to-avoid-conflict-with-guava">
+         <artifact name="listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar">
+            <sha256 value="b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.pom">
+            <sha256 value="18d4b1db26153d4e55079ce1f76bb1fe05cdb862ef9954a88cbcc4ff38b8679b" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.j2objc" name="j2objc-annotations" version="1.3">
+         <artifact name="j2objc-annotations-1.3.pom">
+            <sha256 value="5faca824ba115bee458730337dfdb2fcea46ba2fd774d4304edbf30fa6a3f055" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.j2objc" name="j2objc-annotations" version="2.8">
+         <artifact name="j2objc-annotations-2.8.jar">
+            <sha256 value="f02a95fa1a5e95edb3ed859fd0fb7df709d121a35290eff8b74dce2ab7f4d6ed" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="j2objc-annotations-2.8.pom">
+            <sha256 value="37f87798b18385113c918bfa9e1276fe50735ef8fa849b5800c519d54dbf11f8" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.jimfs" name="jimfs" version="1.1">
+         <artifact name="jimfs-1.1.jar">
+            <sha256 value="c4828e28d7c0a930af9387510b3bada7daa5c04d7c25a75c7b8b081f1c257ddd" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="jimfs-1.1.pom">
+            <sha256 value="efa86e5cd922f17b472fdfcae57234d8d4ac3e148b6250737dfce454af7a7a44" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.jimfs" name="jimfs-parent" version="1.1">
+         <artifact name="jimfs-parent-1.1.pom">
+            <sha256 value="c71555751e57e0ef912870e8ac9625ae782502a6a5b9c19ccf83b2a97d8b26bd" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.protobuf" name="protobuf-bom" version="3.22.3">
+         <artifact name="protobuf-bom-3.22.3.pom">
+            <sha256 value="13a32dfb9de6fc1c3c3f7af53e4d5c77fd77d2b476bae38b74b7581cdee2e655" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.protobuf" name="protobuf-java" version="3.22.3">
+         <artifact name="protobuf-java-3.22.3.jar">
+            <sha256 value="59d388ea6a2d2d76ae8efff7fd4d0c60c6f0f464c3d3ab9be8e5add092975708" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="protobuf-java-3.22.3.pom">
+            <sha256 value="186ea794150f5b42aea7ec6041df373d1d8a8a831624f58a55debb6043ec7312" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.protobuf" name="protobuf-java-util" version="3.22.3">
+         <artifact name="protobuf-java-util-3.22.3.jar">
+            <sha256 value="c615f76879dc5c303e4df5b94a6afa39534058c7545db2d483fd95d9f63c8bfe" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="protobuf-java-util-3.22.3.pom">
+            <sha256 value="b44701b06a064865ec9b5614a93e9e28fadd7d4dfc4b460f21c819ef53dbe2d6" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.protobuf" name="protobuf-parent" version="3.22.3">
+         <artifact name="protobuf-parent-3.22.3.pom">
+            <sha256 value="399133d7f6f57934dd76c4b18e86348f424532108daf4a01c8f820b8665f0929" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.google.testing.platform" name="core-proto" version="0.0.9-alpha02">
+         <artifact name="core-proto-0.0.9-alpha02.jar">
+            <sha256 value="6d8a8906774150f43a8fad08ca64e25c6070c39bd8a6fc13b2593f289242fe95" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+         <artifact name="core-proto-0.0.9-alpha02.pom">
+            <sha256 value="27ce7959427a2ffee48d0feb45128a3f36cc417ed8a822afa22822c8f5a58b25" origin="copied from a Gradle cache; from dl.google.com"/>
+         </artifact>
+      </component>
+      <component group="com.googlecode.juniversalchardet" name="juniversalchardet" version="1.0.3">
+         <artifact name="juniversalchardet-1.0.3.jar">
+            <sha256 value="757bfe906193b8b651e79dc26cd67d6b55d0770a2cdfb0381591504f779d4a76" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="juniversalchardet-1.0.3.pom">
+            <sha256 value="7846399b35c7cd642a9b3a000c3e2d62d04eb37a4547b6933cc8b18bcc2f086b" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.squareup" name="javapoet" version="1.10.0">
+         <artifact name="javapoet-1.10.0.jar">
+            <sha256 value="20ef4b82e43ff7c652281a21313cf3b941092467add3fa73509c26f6969efdab" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="javapoet-1.10.0.pom">
+            <sha256 value="1690340a222279f2cbadf373e88826fa20f7f3cc3ec0252f36818fed32701ab1" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.squareup" name="javawriter" version="2.5.0">
+         <artifact name="javawriter-2.5.0.jar">
+            <sha256 value="fcfb09fb0ea0aa97d3cfe7ea792398081348e468f126b3603cb3803f240197f0" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="javawriter-2.5.0.pom">
+            <sha256 value="e1abd7f1116cf5e0c59947693e2189208ec94296b2a3394c959e3511d399a7b0" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.sun.activation" name="all" version="1.2.0">
+         <artifact name="all-1.2.0.pom">
+            <sha256 value="1d8518e3ac7532a104e4f7be77def37c982e530723c6bdb3d67708cce2b0c2c4" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.sun.activation" name="all" version="1.2.1">
+         <artifact name="all-1.2.1.pom">
+            <sha256 value="360883bf64486ecef161b8f282f6503536dd1a670d53a0a871c8fb20170e6795" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.sun.activation" name="javax.activation" version="1.2.0">
+         <artifact name="javax.activation-1.2.0.jar">
+            <sha256 value="993302b16cd7056f21e779cc577d175a810bb4900ef73cd8fbf2b50f928ba9ce" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="javax.activation-1.2.0.pom">
+            <sha256 value="f879b6e945854c6900b0dbee1c8384d7ab3de7e157fd7ac84937405c416d2a5e" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.sun.istack" name="istack-commons" version="3.0.8">
+         <artifact name="istack-commons-3.0.8.pom">
+            <sha256 value="a0f0517e8512f0fbcc7b8295c12f6566a3d0c2d86d655639dc662ef8c0c7ebe5" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.sun.istack" name="istack-commons-runtime" version="3.0.8">
+         <artifact name="istack-commons-runtime-3.0.8.jar">
+            <sha256 value="4ffabb06be454a05e4398e20c77fa2b6308d4b88dfbef7ca30a76b5b7d5505ef" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="istack-commons-runtime-3.0.8.pom">
+            <sha256 value="c2e014d34cb84ed287d064986c45c305a4124228a7337eccf6c421d14d708f1c" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.sun.xml.bind" name="jaxb-bom-ext" version="2.3.2">
+         <artifact name="jaxb-bom-ext-2.3.2.pom">
+            <sha256 value="1a7dec2b27e7e055744cdb8cf1b90def4fd473acd1b804eff098139358959bd7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.sun.xml.bind.mvn" name="jaxb-parent" version="2.3.2">
+         <artifact name="jaxb-parent-2.3.2.pom">
+            <sha256 value="20dd6dc34ab7549ac40da1d82e92222ec4347ad0ec0cb118ef6c5703bed53a18" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.sun.xml.bind.mvn" name="jaxb-runtime-parent" version="2.3.2">
+         <artifact name="jaxb-runtime-parent-2.3.2.pom">
+            <sha256 value="b24f8d51f184a68bc1b86d48c0e3cfefeb21a44ede1c5f7303c58ae0488533ec" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.sun.xml.bind.mvn" name="jaxb-txw-parent" version="2.3.2">
+         <artifact name="jaxb-txw-parent-2.3.2.pom">
+            <sha256 value="b55d3efa9b158f483a30e92c78ccb600f93314733d089eba9b74436f01b314a4" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.sun.xml.fastinfoset" name="FastInfoset" version="1.2.16">
+         <artifact name="FastInfoset-1.2.16.jar">
+            <sha256 value="056f3a1e144409f21ed16afc26805f58e9a21f3fce1543c42d400719d250c511" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="FastInfoset-1.2.16.pom">
+            <sha256 value="e147d258ab6e6691f70599a952400e6e6c7558f8c9c028dbe1be23178308e830" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="com.sun.xml.fastinfoset" name="fastinfoset-project" version="1.2.16">
+         <artifact name="fastinfoset-project-1.2.16.pom">
+            <sha256 value="90582425adc1f40b41362dafb95173931225acaa5e79620d5e6bd52f646292ba" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="commons-codec" name="commons-codec" version="1.10">
+         <artifact name="commons-codec-1.10.jar">
+            <sha256 value="4241dfa94e711d435f29a4604a3e2de5c4aa3c165e23bd066be6fc1fc4309569" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="commons-codec-1.10.pom">
+            <sha256 value="bdb8db7012d112a6e3ea8fdb7c510b300d99eff0819d27dddba9c43397ea4cfb" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="commons-codec" name="commons-codec" version="1.11">
+         <artifact name="commons-codec-1.11.jar">
+            <sha256 value="e599d5318e97aa48f42136a2927e6dfa4e8881dff0e6c8e3109ddbbff51d7b7d" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="commons-codec-1.11.pom">
+            <sha256 value="c1e7140d1dea8fdf3528bc1e3c5444ac0b541297311f45f9806c213ec3ee9a10" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="commons-io" name="commons-io" version="2.13.0">
+         <artifact name="commons-io-2.13.0.jar">
+            <sha256 value="671eaa39688dac2ffaa4645b3c9980ae2d0ea2471e4ae6a5da199cd15ae23666" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="commons-io-2.13.0.pom">
+            <sha256 value="db3fed64c2e1774ebfd6b1a749037732b149b9111dd7e6b985f08dda55470439" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="commons-logging" name="commons-logging" version="1.2">
+         <artifact name="commons-logging-1.2.jar">
+            <sha256 value="daddea1ea0be0f56978ab3006b8ac92834afeefbd9b7e4e6316fca57df0fa636" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="commons-logging-1.2.pom">
+            <sha256 value="c91ab5aa570d86f6fd07cc158ec6bc2c50080402972ee9179fe24100739fbb20" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="de.undercouch" name="gradle-download-task" version="4.1.1">
+         <artifact name="gradle-download-task-4.1.1.jar">
+            <sha256 value="eb08b570e408d4646705e70a949614d439ea2b11455f1652ab0330de8954dab9" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="gradle-download-task-4.1.1.pom">
+            <sha256 value="85e6607260dbbdb5e85f1988840b0d9ac4be9119dde90a1baca8ea775646415a" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="io.grpc" name="grpc-api" version="1.57.0">
+         <artifact name="grpc-api-1.57.0.jar">
+            <sha256 value="8d2c384299f84ee8aa7f670f00e7cb26b87e231cf3091474307b32b76910f71c" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="grpc-api-1.57.0.pom">
+            <sha256 value="c3f054a7c8861647d0a55825b0a949f44fcfc9c64f479083d96813814c502612" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.grpc" name="grpc-context" version="1.57.0">
+         <artifact name="grpc-context-1.57.0.jar">
+            <sha256 value="953fcacd82f531e69b76e3834f5830bad4c22ae84144e058d71dc80a7430275d" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="grpc-context-1.57.0.pom">
+            <sha256 value="ab264e82bfb6ab895f6016af8b3cc44495abc81e769c30fa5a9ae0ad16be6cc6" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.grpc" name="grpc-core" version="1.57.0">
+         <artifact name="grpc-core-1.57.0.jar">
+            <sha256 value="3bee48c73bc4c5b55bed79be0e484adf26ba56bebbe5798ddbf34714ef1e1cea" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="grpc-core-1.57.0.pom">
+            <sha256 value="8184045f5791e00cf2cdbcf5e8846afd48f5cf7e5a4f38fb5b8303c7b2efe55b" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.grpc" name="grpc-netty" version="1.57.0">
+         <artifact name="grpc-netty-1.57.0.jar">
+            <sha256 value="81d43f2d4ed18fa341bd840a3735f1403a70074a046e157e27f679b721b4c9ad" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="grpc-netty-1.57.0.pom">
+            <sha256 value="ed9dfdd7b1ed4356afb3c5d1407dedb634c8602fb410479b480ad8c1139ee17b" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.grpc" name="grpc-protobuf" version="1.57.0">
+         <artifact name="grpc-protobuf-1.57.0.jar">
+            <sha256 value="49f986d4eab12610fdba4a6890fca52d5eb653598916fdb863a366d5e28eecf7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="grpc-protobuf-1.57.0.pom">
+            <sha256 value="c0dcb8c67fd01daa63256f0f8b68d3707ceb7ca85cdaab7a3c6c3ff460e13dd1" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.grpc" name="grpc-protobuf-lite" version="1.57.0">
+         <artifact name="grpc-protobuf-lite-1.57.0.jar">
+            <sha256 value="2c507c02d981b84a21763d44e09af4f279881dd3e25be3080f6361258607f198" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="grpc-protobuf-lite-1.57.0.pom">
+            <sha256 value="b023be7008849489f652eeff75fd0fe1aa9c905f671d344e16daafddf921819d" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.grpc" name="grpc-stub" version="1.57.0">
+         <artifact name="grpc-stub-1.57.0.jar">
+            <sha256 value="6e6ee141539fa14d9fa479f7f511605544443c7e011e78e273cf9468aa183060" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="grpc-stub-1.57.0.pom">
+            <sha256 value="6d4459487c621dff31510a88829063631e915d2dcc774d71928418116e59a88d" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-buffer" version="4.1.93.Final">
+         <artifact name="netty-buffer-4.1.93.Final.jar">
+            <sha256 value="007c7d9c378df02d390567d0d7ddf542ffddb021b7313dbf502392113ffabb08" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="netty-buffer-4.1.93.Final.pom">
+            <sha256 value="83fbc54e2b73b86d55b208f618d1a2a156910ec146f7ece57565007b750add78" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-codec" version="4.1.93.Final">
+         <artifact name="netty-codec-4.1.93.Final.jar">
+            <sha256 value="990c378168dc6364c6ff569701f4f2f122fffe8998b3e189eba4c4d868ed1084" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="netty-codec-4.1.93.Final.pom">
+            <sha256 value="19cded267a070dff1abc9d029b552fad262acc1aba5c6c67b2278fca113a26ab" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-codec-http" version="4.1.93.Final">
+         <artifact name="netty-codec-http-4.1.93.Final.jar">
+            <sha256 value="dacf78ce78ab2d29570325db4cd2451ea589639807de95881a0fa7155a9e6b55" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="netty-codec-http-4.1.93.Final.pom">
+            <sha256 value="a3dafff071b6d284e8063d96843de2bb83cf3b889eae0cc9e0adb64a57a31b82" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-codec-http2" version="4.1.93.Final">
+         <artifact name="netty-codec-http2-4.1.93.Final.jar">
+            <sha256 value="d96cc09045a1341c6d47494352aa263b87b72fb1d2ea9eca161aa73820bfe8bb" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="netty-codec-http2-4.1.93.Final.pom">
+            <sha256 value="084433b42d541f7ac4b59287dd253285cfda3a3d65de72e7368bb7ec3d367271" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-codec-socks" version="4.1.93.Final">
+         <artifact name="netty-codec-socks-4.1.93.Final.jar">
+            <sha256 value="0ea47b5ba23ca1da8eb9146c8fc755c1271414633b1e2be2ce1df764ba0fff2a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="netty-codec-socks-4.1.93.Final.pom">
+            <sha256 value="8cd816ed991a946041bab4cb24bd9c8e41ee0692512511f2d83cef538eb605d7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-common" version="4.1.93.Final">
+         <artifact name="netty-common-4.1.93.Final.jar">
+            <sha256 value="443bb316599fb16e3baeba2fb58881814d7ff0b7af176fe76e38071a6e86f8c0" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="netty-common-4.1.93.Final.pom">
+            <sha256 value="42d883b13eb38cabf549616462c5f331f5333bf0c8fc9215744f83c0180a4f6b" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-handler" version="4.1.93.Final">
+         <artifact name="netty-handler-4.1.93.Final.jar">
+            <sha256 value="4e5f563ae14ed713381816d582f5fcfd0615aefb29203486cdfb782d8a00a02b" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="netty-handler-4.1.93.Final.pom">
+            <sha256 value="84a1525cac0b4759efaef2997a47fe19b9b5642f9273fa0fd58a2e76c7a059fe" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-handler-proxy" version="4.1.93.Final">
+         <artifact name="netty-handler-proxy-4.1.93.Final.jar">
+            <sha256 value="2ac5f7fbefa0b73ef783889069344d5515505a14b2303be693c5002c486df2b4" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="netty-handler-proxy-4.1.93.Final.pom">
+            <sha256 value="6dc50da0e67f597812874f81eaa45404f7d076b8199ea9088932a85c1b610245" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-parent" version="4.1.93.Final">
+         <artifact name="netty-parent-4.1.93.Final.pom">
+            <sha256 value="b109cb76f375fedb8a9ef75ac58063170deb7ea2ddd024f466fef6dc65cdfcee" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-resolver" version="4.1.93.Final">
+         <artifact name="netty-resolver-4.1.93.Final.jar">
+            <sha256 value="e59770b66e81822e5d111ac4e544d7eb0c543e0a285f52628e53941acd8ed759" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="netty-resolver-4.1.93.Final.pom">
+            <sha256 value="5b350c3c91e9e55d29cbe68cfe4ef2116cc1f0328677ebf9f615bab7082c79f4" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-transport" version="4.1.93.Final">
+         <artifact name="netty-transport-4.1.93.Final.jar">
+            <sha256 value="a5a78019bc1cd43dbc3c7b7cdd3801912ca26d1f498fb560514fee497864ba96" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="netty-transport-4.1.93.Final.pom">
+            <sha256 value="0dd62a0eb3cb1ea001a4d0426e4f5c08df1c70d9265675bffa5c583613422d43" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-transport-native-unix-common" version="4.1.93.Final">
+         <artifact name="netty-transport-native-unix-common-4.1.93.Final.jar">
+            <sha256 value="774165a1c4dbaacb17f9c1ad666b3569a6a59715ae828e7c3d47703f479a53e7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="netty-transport-native-unix-common-4.1.93.Final.pom">
+            <sha256 value="15bc25b67ff0a49272b270ef2b8cffd620057ca16cb29dff7ad5661adca2ae12" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="io.perfmark" name="perfmark-api" version="0.26.0">
+         <artifact name="perfmark-api-0.26.0.jar">
+            <sha256 value="b7d23e93a34537ce332708269a0d1404788a5b5e1949e82f5535fce51b3ea95b" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="perfmark-api-0.26.0.module">
+            <sha256 value="31d832332474ce48150f5bae003343319136f336afd1076a289029319e3ea97a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="perfmark-api-0.26.0.pom">
+            <sha256 value="7edee48616e17b61297eae3a82eb483a85e56d2567929378aa46f30a950322da" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="jakarta.activation" name="jakarta.activation-api" version="1.2.1">
+         <artifact name="jakarta.activation-api-1.2.1.jar">
+            <sha256 value="8b0a0f52fa8b05c5431921a063ed866efaa41dadf2e3a7ee3e1961f2b0d9645b" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="jakarta.activation-api-1.2.1.pom">
+            <sha256 value="42585cb07dda7f23aa04eb5e0940061944a246a67ad3d16942fbe569ff03cd31" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="jakarta.xml.bind" name="jakarta.xml.bind-api" version="2.3.2">
+         <artifact name="jakarta.xml.bind-api-2.3.2.jar">
+            <sha256 value="69156304079bdeed9fc0ae3b39389f19b3cc4ba4443bc80508995394ead742ea" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="jakarta.xml.bind-api-2.3.2.pom">
+            <sha256 value="b537b388dbab4cc0690b9d2fb0c74124d672531734567acf6e53130eab131ad6" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="jakarta.xml.bind" name="jakarta.xml.bind-api-parent" version="2.3.2">
+         <artifact name="jakarta.xml.bind-api-parent-2.3.2.pom">
+            <sha256 value="15a55b7d537c9f9970aead28d2af97c059f65ff6102f76bbd29f1247dd8a6dfb" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="javax.annotation" name="javax.annotation-api" version="1.3.2">
+         <artifact name="javax.annotation-api-1.3.2.jar">
+            <sha256 value="e04ba5195bcd555dc95650f7cc614d151e4bcd52d29a10b8aa2197f3ab89ab9b" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="javax.annotation-api-1.3.2.pom">
+            <sha256 value="46a4a251ca406e78e4853d7a2bae83282844a4992851439ee9a1f23716f06b97" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="javax.inject" name="javax.inject" version="1">
+         <artifact name="javax.inject-1.jar">
+            <sha256 value="91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="javax.inject-1.pom">
+            <sha256 value="943e12b100627804638fa285805a0ab788a680266531e650921ebfe4621a8bfa" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="net.java" name="jvnet-parent" version="1">
+         <artifact name="jvnet-parent-1.pom">
+            <sha256 value="281440811268e65d9e266b3cc898297e214e04f09740d0386ceeb4a8923d63bf" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="net.java" name="jvnet-parent" version="3">
+         <artifact name="jvnet-parent-3.pom">
+            <sha256 value="30f5789efa39ddbf96095aada3fc1260c4561faf2f714686717cb2dc5049475a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="net.java.dev.jna" name="jna" version="5.6.0">
+         <artifact name="jna-5.6.0.jar">
+            <sha256 value="5557e235a8aa2f9766d5dc609d67948f2a8832c2d796cea9ef1d6cbe0b3b7eaf" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="jna-5.6.0.pom">
+            <sha256 value="5fe81b0255978f24616d37b10608b79498a5f3073e1d9b2038d8736a831f2608" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="net.java.dev.jna" name="jna-platform" version="5.6.0">
+         <artifact name="jna-platform-5.6.0.jar">
+            <sha256 value="9ecea8bf2b1b39963939d18b70464eef60c508fed8820f9dcaba0c35518eabf7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="jna-platform-5.6.0.pom">
+            <sha256 value="1beb35cb4184e6c906a7e32eaebd852dd3da0a263962e99134ab945832394e28" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="net.sf.jopt-simple" name="jopt-simple" version="4.9">
+         <artifact name="jopt-simple-4.9.jar">
+            <sha256 value="26c5856e954b5f864db76f13b86919b59c6eecf9fd930b96baa8884626baf2f5" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="jopt-simple-4.9.pom">
+            <sha256 value="7af7e2d8b24b4798f04c2b7da24c9fbd1b7557b4e017c2054481565916079092" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="net.sf.kxml" name="kxml2" version="2.3.0">
+         <artifact name="kxml2-2.3.0.jar">
+            <sha256 value="f264dd9f79a1fde10ce5ecc53221eff24be4c9331c830b7d52f2f08a7b633de2" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="kxml2-2.3.0.pom">
+            <sha256 value="31ce606f4e9518936299bb0d27c978fa61e185fd1de7c9874fe959a53e34a685" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache" name="apache" version="13">
+         <artifact name="apache-13.pom">
+            <sha256 value="ff513db0361fd41237bef4784968bc15aae478d4ec0a9496f811072ccaf3841d" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache" name="apache" version="15">
+         <artifact name="apache-15.pom">
+            <sha256 value="36c2f2f979ac67b450c0cb480e4e9baf6b40f3a681f22ba9692287d1139ad494" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache" name="apache" version="18">
+         <artifact name="apache-18.pom">
+            <sha256 value="7831307285fd475bbc36b20ae38e7882f11c3153b1d5930f852d44eda8f33c17" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache" name="apache" version="21">
+         <artifact name="apache-21.pom">
+            <sha256 value="af10c108da014f17cafac7b52b2b4b5a3a1c18265fa2af97a325d9143537b380" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache" name="apache" version="23">
+         <artifact name="apache-23.pom">
+            <sha256 value="bc10624e0623f36577fac5639ca2936d3240ed152fb6d8d533ab4d270543491c" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache" name="apache" version="29">
+         <artifact name="apache-29.pom">
+            <sha256 value="3e49037174820bbd0df63420a977255886398954c2a06291fa61f727ac35b377" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-compress" version="1.21">
+         <artifact name="commons-compress-1.21.jar">
+            <sha256 value="6aecfd5459728a595601cfa07258d131972ffc39b492eb48bdd596577a2f244a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="commons-compress-1.21.pom">
+            <sha256 value="675bb023c9beedde3232949979b9742a5fea946280a55a1b462d4ca7801088cd" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-parent" version="34">
+         <artifact name="commons-parent-34.pom">
+            <sha256 value="3a2e69d06d641d1f3b293126dc9e2e4ea6563bf8c36c87e0ab6fa4292d04b79c" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-parent" version="35">
+         <artifact name="commons-parent-35.pom">
+            <sha256 value="7098a1ab8336ecd4c9dc21cbbcac869f82c66f64b8ac4f7988d41b4fcb44e49a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-parent" version="42">
+         <artifact name="commons-parent-42.pom">
+            <sha256 value="cd313494c670b483ec256972af1698b330e598f807002354eb765479f604b09c" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-parent" version="52">
+         <artifact name="commons-parent-52.pom">
+            <sha256 value="75dbe8f34e98e4c3ff42daae4a2f9eb4cbcd3b5f1047d54460ace906dbb4502e" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-parent" version="58">
+         <artifact name="commons-parent-58.pom">
+            <sha256 value="2d4b12e18899063abd7c75278b5fa97a3729d80878ceecb6a40d946e9c0d5590" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.httpcomponents" name="httpclient" version="4.5.14">
+         <artifact name="httpclient-4.5.14.jar">
+            <sha256 value="c8bc7e1c51a6d4ce72f40d2ebbabf1c4b68bfe76e732104b04381b493478e9d6" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="httpclient-4.5.14.pom">
+            <sha256 value="f18355af4cf80a8a4ef04ebd742a47e90a7eaf080c725b2095dbc4fc5dbdefb7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.httpcomponents" name="httpclient" version="4.5.6">
+         <artifact name="httpclient-4.5.6.jar">
+            <sha256 value="c03f813195e7a80e3608d0ddd8da80b21696a4c92a6a2298865bf149071551c7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="httpclient-4.5.6.pom">
+            <sha256 value="7efc1241e73e7fbb268bfd33242d11ebd3ca07061d7d85f2962dc32a0f0b8855" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.httpcomponents" name="httpcomponents-client" version="4.5.14">
+         <artifact name="httpcomponents-client-4.5.14.pom">
+            <sha256 value="5bad1de4f101447659f89d089868ccbad64a68cc503d2d65410b51f6904aa061" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.httpcomponents" name="httpcomponents-client" version="4.5.6">
+         <artifact name="httpcomponents-client-4.5.6.pom">
+            <sha256 value="b042b41f2391edb00d35f7f4e509aed2123648c1d246ce58d0f7b905c9fe1f73" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.httpcomponents" name="httpcomponents-core" version="4.4.16">
+         <artifact name="httpcomponents-core-4.4.16.pom">
+            <sha256 value="f2d75a2c2d423ad18539bf21656d56f88a4091944a662fcaf159d5ae283db7f7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.httpcomponents" name="httpcomponents-parent" version="10">
+         <artifact name="httpcomponents-parent-10.pom">
+            <sha256 value="caaf967d94afb21753f36082c6086206bd1f48825ff596932cceba72b65d39fa" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.httpcomponents" name="httpcomponents-parent" version="11">
+         <artifact name="httpcomponents-parent-11.pom">
+            <sha256 value="a901f87b115c55070c7ee43efff63e20e7b02d30af2443ae292bf1f4e532d3aa" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.httpcomponents" name="httpcore" version="4.4.16">
+         <artifact name="httpcore-4.4.16.jar">
+            <sha256 value="6c9b3dd142a09dc468e23ad39aad6f75a0f2b85125104469f026e52a474e464f" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="httpcore-4.4.16.pom">
+            <sha256 value="3cbad849b35dacfe6cec31adada2c623c026c3261141b0d26eec7e399c6cd7fa" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.apache.httpcomponents" name="httpmime" version="4.5.6">
+         <artifact name="httpmime-4.5.6.jar">
+            <sha256 value="0b2b1102c18d3c7e05a77214b9b7501a6f6056174ae5604e0e256776eda7553e" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="httpmime-4.5.6.pom">
+            <sha256 value="dfbfd6ffe2a784ca9817c46365aa7f8a578320b805bde39d6f55a0b09d8aa8ca" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.bitbucket.b_c" name="jose4j" version="0.9.5">
+         <artifact name="jose4j-0.9.5.jar">
+            <sha256 value="808fb3166f3e67dad9811c331029ab1681242fd52b735bc3f33f281167fcc72e" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="jose4j-0.9.5.pom">
+            <sha256 value="bad024180a1b469cbd94e5f2db12841bcac5443d9545607f673cfde677c1d872" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.bouncycastle" name="bcpkix-jdk18on" version="1.77">
+         <artifact name="bcpkix-jdk18on-1.77.jar">
+            <sha256 value="1ac7fe8efd5b2f38cdc165be5a0675734fe44808dab92707201f03a535d6f1b8" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="bcpkix-jdk18on-1.77.pom">
+            <sha256 value="8fb0926f02e2c4b2dc52e47ebb093f92f1d3bb6f149c2a5cca5e2a648d2c498d" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.bouncycastle" name="bcprov-jdk18on" version="1.77">
+         <artifact name="bcprov-jdk18on-1.77.jar">
+            <sha256 value="dabb98c24d72c9b9f585633d1df9c5cd58d9ad373d0cd681367e6a603a495d58" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="bcprov-jdk18on-1.77.pom">
+            <sha256 value="ad1382cfcd03bcdd8be13913c02f44fd469d0a76a53cf2caef5be180adc36b23" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.bouncycastle" name="bcutil-jdk18on" version="1.77">
+         <artifact name="bcutil-jdk18on-1.77.jar">
+            <sha256 value="947673bcbc5a8dde2d2fa688a5b7598d0ca6e2a74a7ea30cd93f04f6b3ad68f8" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="bcutil-jdk18on-1.77.pom">
+            <sha256 value="163dfa6632ffb928a705ca83722350cacea49ccd623ce73645a5cc3b0fa9e6e8" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.checkerframework" name="checker-qual" version="2.11.1">
+         <artifact name="checker-qual-2.11.1.pom">
+            <sha256 value="cf2e0c90d8f757455f4a258ea609739053663bd5da6a79d9bd53f935a47de79c" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.checkerframework" name="checker-qual" version="2.5.8">
+         <artifact name="checker-qual-2.5.8.pom">
+            <sha256 value="33ac6a0f1341ae96647c7d4465f4aa3d24fe97d2697bcee2ceae6fc8b5ef2c3c" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.checkerframework" name="checker-qual" version="3.33.0">
+         <artifact name="checker-qual-3.33.0.jar">
+            <sha256 value="e316255bbfcd9fe50d165314b85abb2b33cb2a66a93c491db648e498a82c2de1" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="checker-qual-3.33.0.module">
+            <sha256 value="e8521d75625d41272c767d262a153ac163cc505b66644a2ef705fa8949ffb4e5" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="checker-qual-3.33.0.pom">
+            <sha256 value="f55a922027a78fdd8b3ea15a0d8bfe3fec6a5ceac30c86aa8afa4a5b9b0df603" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.codehaus.groovy" name="groovy" version="3.0.22">
+         <artifact name="groovy-3.0.22.jar">
+            <sha256 value="c92c92c4b9b183f9981ba7399f36592e5e3ad6f4cdac7101b5a22cc17998d13f" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="groovy-3.0.22.pom">
+            <sha256 value="51b731e5cff121efd6d320f4a801cd616869c5bed4e9c0e353b29060b1d2355f" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.codehaus.mojo" name="animal-sniffer-annotations" version="1.23">
+         <artifact name="animal-sniffer-annotations-1.23.jar">
+            <sha256 value="9ffe526bf43a6348e9d8b33b9cd6f580a7f5eed0cf055913007eda263de974d0" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="animal-sniffer-annotations-1.23.pom">
+            <sha256 value="5610db06b733641acbc7a0c48a80c40069db627bad043f8c7c8d7afb4f6a3d27" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.codehaus.mojo" name="animal-sniffer-parent" version="1.23">
+         <artifact name="animal-sniffer-parent-1.23.pom">
+            <sha256 value="6b7f054ab86a87f8e2599f35808b0989922e86b6cab13988021cd12640a4b404" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.codehaus.mojo" name="mojo-parent" version="74">
+         <artifact name="mojo-parent-74.pom">
+            <sha256 value="1472325a16f0b1bdabed21fa4839372964944610294ce2681b2059edc654f2b3" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.eclipse.ee4j" name="project" version="1.0.2">
+         <artifact name="project-1.0.2.pom">
+            <sha256 value="7495a07a797e88e43c3bc1a87421bd8b1fc55e32291fa18e4e32d8031ddc873f" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.eclipse.ee4j" name="project" version="1.0.5">
+         <artifact name="project-1.0.5.pom">
+            <sha256 value="916b4794d8d8220a59a3fdf6a64dbe794aeb23395e888b81ae36a9b5a2c591a6" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.glassfish.jaxb" name="jaxb-bom" version="2.3.2">
+         <artifact name="jaxb-bom-2.3.2.pom">
+            <sha256 value="a1018bb54678ed9f5acb2f7a4084e385ff510201f4e9dbf5f75dc6a675f66be7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.glassfish.jaxb" name="jaxb-runtime" version="2.3.2">
+         <artifact name="jaxb-runtime-2.3.2.jar">
+            <sha256 value="e6e0a1e89fb6ff786279e6a0082d5cef52dc2ebe67053d041800737652b4fd1b" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="jaxb-runtime-2.3.2.pom">
+            <sha256 value="9448a5ad7fa68a6083dfbe4f42c8c83e082b9202a105401fc68e944c26548b34" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.glassfish.jaxb" name="txw2" version="2.3.2">
+         <artifact name="txw2-2.3.2.jar">
+            <sha256 value="4a6a9f483388d461b81aa9a28c685b8b74c0597993bf1884b04eddbca95f48fe" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="txw2-2.3.2.pom">
+            <sha256 value="a79dd002fb038183ff286a2635be2e68c103b87e0e64717d8d44bfd017fd33ea" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.jdom" name="jdom2" version="2.0.6">
+         <artifact name="jdom2-2.0.6.jar">
+            <sha256 value="1345f11ba606d15603d6740551a8c21947c0215640770ec67271fe78bea97cf5" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="jdom2-2.0.6.pom">
+            <sha256 value="47b23a79fe336b741b82434c6e049d68165256e405e75c10921fd72fa8a65d8d" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains" name="annotations" version="13.0">
+         <artifact name="annotations-13.0.jar">
+            <sha256 value="ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="annotations-13.0.pom">
+            <sha256 value="965aeb2bedff369819bdde1bf7a0b3b89b8247dd69c88b86375d76163bb8c397" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains" name="annotations" version="23.0.0">
+         <artifact name="annotations-23.0.0.jar">
+            <sha256 value="7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="annotations-23.0.0.pom">
+            <sha256 value="c9490f655132328df2cfbcfdf743f53fc3916d6c1d10437175a6ca6e3a67771c" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.intellij.deps" name="trove4j" version="1.0.20200330">
+         <artifact name="trove4j-1.0.20200330.jar">
+            <sha256 value="c5fd725bffab51846bf3c77db1383c60aaaebfe1b7fe2f00d23fe1b7df0a439d" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="trove4j-1.0.20200330.pom">
+            <sha256 value="87721cbaa65a3c97d8b1ba9d207840f164c9fe38759fc9ea10ffe26565f8d3e9" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-android-extensions" version="1.6.21">
+         <artifact name="kotlin-android-extensions-1.6.21.jar">
+            <sha256 value="418db930efe17afb36ec09e8a06235eb5e4f600b2b5ca14878422c9f99446cfb" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-android-extensions-1.6.21.pom">
+            <sha256 value="a1653e134f75bf0bb668d92565d77f432de51a28dc51c34af5e3814b9ded0ac4" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-annotation-processing-gradle" version="1.6.21">
+         <artifact name="kotlin-annotation-processing-gradle-1.6.21.jar">
+            <sha256 value="b40f3a8121559e50239c55ef87667a2180511bb19341fcc861987e4f84ce6288" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-annotation-processing-gradle-1.6.21.pom">
+            <sha256 value="30898b3ab0f75fa5598c0073d2aa2a57dc9cb569c9e8c6ff3ba517528a4c1071" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-build-common" version="1.6.21">
+         <artifact name="kotlin-build-common-1.6.21.jar">
+            <sha256 value="63eea405d35e34e82025c2f4156e3d4757cb8f259499623356ca666bd210019d" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-build-common-1.6.21.pom">
+            <sha256 value="2d10df04835f07b87aa81a0e7fec406d2c1ac11c54e7e08f08eb511afe5bb48f" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-compiler-embeddable" version="1.6.21">
+         <artifact name="kotlin-compiler-embeddable-1.6.21.jar">
+            <sha256 value="5f96503cd822aa6c20eda6c716a553c414d800ed0c6e7d655fa1b1fbfd4fec2b" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-compiler-embeddable-1.6.21.pom">
+            <sha256 value="c2950bad610f4e27bd8a275b81c0e83c851f183d604ee1fb891255f4345af441" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-compiler-runner" version="1.6.21">
+         <artifact name="kotlin-compiler-runner-1.6.21.jar">
+            <sha256 value="2061b0e3b7b7530bf6720d8b0410be1326fb16cd4dadc37e77c02acfefe5a0b3" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-compiler-runner-1.6.21.pom">
+            <sha256 value="6f439f6f48de1be425b5f75094b6eaa4808bea11bc2e3ce6b544c6e33390b525" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-daemon-client" version="1.6.21">
+         <artifact name="kotlin-daemon-client-1.6.21.jar">
+            <sha256 value="6476b007364f545ce677a39b9331bc21b56abd7b566f039f51f21508a3902fa7" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-daemon-client-1.6.21.pom">
+            <sha256 value="43c12720a4f276b35dc04396128e9b7fb1a8abd07a16cb409c6c0d6706a2316b" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-daemon-embeddable" version="1.6.21">
+         <artifact name="kotlin-daemon-embeddable-1.6.21.jar">
+            <sha256 value="51c3ec1c32c36d6570d83142eafe2a242934f165f0b78c3861376905f90f2e12" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-daemon-embeddable-1.6.21.pom">
+            <sha256 value="b456591683fa607187005af4b31d31d43604e021d604551ff0f22e6dda562b9a" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-gradle-plugin" version="1.6.21">
+         <artifact name="kotlin-gradle-plugin-1.6.21.jar">
+            <sha256 value="6753a2e1126d3f993a951af2adc06b1ec4ca27176e96c8f632777990104d15ad" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-gradle-plugin-1.6.21.pom">
+            <sha256 value="ed15f437f8f5696e8d53b9accc8612e9c6acf567db6aed04ff29aadc5e03a42e" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-gradle-plugin-api" version="1.6.21">
+         <artifact name="kotlin-gradle-plugin-api-1.6.21.jar">
+            <sha256 value="c74c1f17916cac6d72806264988d15e3219af246090791374eae9cb9af2e7cb3" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-gradle-plugin-api-1.6.21.pom">
+            <sha256 value="24bd11d5c8e73463074815179cfbb2602009231c84139693af7c9d56dcd4df3f" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-gradle-plugin-model" version="1.6.21">
+         <artifact name="kotlin-gradle-plugin-model-1.6.21.jar">
+            <sha256 value="6059b1c61308fb859a01e758b2b8fd0adaff741b3df80235fade95ad6ab89687" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-gradle-plugin-model-1.6.21.pom">
+            <sha256 value="4242c9cec3902d7db59f838cba93c30e731e0b5d32cc39d0e45b7580a65404ea" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-klib-commonizer-api" version="1.6.21">
+         <artifact name="kotlin-klib-commonizer-api-1.6.21.jar">
+            <sha256 value="d2cf6952eef3894aacf8a9d8cf1e8c67bf215b4ef90268a8c9031834530a3874" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-klib-commonizer-api-1.6.21.pom">
+            <sha256 value="148089eea3c250f0a50eac6899f145ab90f598933c1ab4f9aac95d61728725f4" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-native-utils" version="1.6.21">
+         <artifact name="kotlin-native-utils-1.6.21.jar">
+            <sha256 value="6bd87224e56ae15ffe2104d3c7633d72af6c7b358245ad3c4a76c6d5fd0d36bf" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-native-utils-1.6.21.pom">
+            <sha256 value="f76abdb7e4f3bf1a2ec93c62ab26cefe52a0ed4941018e77c3fef806b097beaf" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-project-model" version="1.6.21">
+         <artifact name="kotlin-project-model-1.6.21.jar">
+            <sha256 value="14b684f8a73e2296780124bf381dde013f582ea23367ace0184580a3849ae8d8" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-project-model-1.6.21.pom">
+            <sha256 value="76028751680c64901fefac32379026b4d0bd237add7f0f3bdee8ed5c7e752c6e" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-reflect" version="1.9.24">
+         <artifact name="kotlin-reflect-1.9.24.jar">
+            <sha256 value="a65166445bb85ef816cde127279fe0017d2b7cc439b3b972390e1b736d64e94c" origin="printed by the first Windows run; equal to the copy in an older Gradle cache on a Mac"/>
+         </artifact>
+         <artifact name="kotlin-reflect-1.9.24.pom">
+            <sha256 value="0a085c30051bd6d4ab765ad5a0c5179c413b35f7418f2883172fbd9ba1abccc9" origin="printed by the first Windows run; equal to the copy in an older Gradle cache on a Mac"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-reflect" version="2.0.21">
+         <artifact name="kotlin-reflect-2.0.21.jar">
+            <sha256 value="3ad2fcad0c09ddc0922debab4444d612144b7b465b75a8bb7587e20ddfafd799" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="kotlin-reflect-2.0.21.pom">
+            <sha256 value="02ab7aeab03c68f40103026e5e9c277360cbc360818a5b2e36b9a3a9d8e8b049" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-scripting-common" version="1.6.21">
+         <artifact name="kotlin-scripting-common-1.6.21.jar">
+            <sha256 value="bfbf5f036237cd33c25fba33d48948d995db8186ce3f09c31af9c29c80ce9cae" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-scripting-common-1.6.21.pom">
+            <sha256 value="aa05af0f225652890879789dbb3a3a518e17756a85b13d540a8dcfdf03cbfb9c" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-scripting-compiler-embeddable" version="1.6.21">
+         <artifact name="kotlin-scripting-compiler-embeddable-1.6.21.jar">
+            <sha256 value="5c9373af3ae40b73d6d7624b24e8ce117214495d862de6d2cfb618a7119106b1" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-scripting-compiler-embeddable-1.6.21.pom">
+            <sha256 value="0b7daab63bbb3c54ddd3e345eb0ccb237680bfd4c387b65fce596dff4b847bdb" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-scripting-compiler-impl-embeddable" version="1.6.21">
+         <artifact name="kotlin-scripting-compiler-impl-embeddable-1.6.21.jar">
+            <sha256 value="e4044b8de01e84633923706f43cda80d37d8bbef8ce9a866f9d95962ddd20480" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-scripting-compiler-impl-embeddable-1.6.21.pom">
+            <sha256 value="808c6a3848bb5e4f6c61698ac5893121573c43db38142356e83dead04cb38634" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-scripting-jvm" version="1.6.21">
+         <artifact name="kotlin-scripting-jvm-1.6.21.jar">
+            <sha256 value="92c03feabf4bdd92d5a22c51a748bd34027467c3d8f4c65fb5b574b86b07d104" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-scripting-jvm-1.6.21.pom">
+            <sha256 value="8b9ab5857a1885e48bdae00faa8b22c74b0d3e40a634fc9e09a746fa8a757d32" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-stdlib" version="1.6.21">
+         <artifact name="kotlin-stdlib-1.6.21.pom">
+            <sha256 value="ce42725ba01bd836cdaa667d974df684bf6f8f15e7839263320ada7ffaae1f34" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-stdlib" version="1.9.24">
+         <artifact name="kotlin-stdlib-1.9.24.jar">
+            <sha256 value="858b902696da9cf585ab9d98ffc1c2712269828354dfe9107e3711b084a36468" origin="printed by the first Windows run; equal to the copy in an older Gradle cache on a Mac"/>
+         </artifact>
+         <artifact name="kotlin-stdlib-1.9.24.module">
+            <sha256 value="f2e2a6573b5b5265c412d5c581fbf8ea00c62b10b9c92d5674c9e97f2f3335b3" origin="printed by the first Windows run; equal to the copy in an older Gradle cache on a Mac"/>
+         </artifact>
+         <artifact name="kotlin-stdlib-1.9.24.pom">
+            <sha256 value="b9cead4c222dee90c74f6f013d316a9e50f811a0293313c3351aecb2f7cced5f" origin="printed by the first Windows run; equal to the copy in an older Gradle cache on a Mac"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-stdlib" version="2.0.21">
+         <artifact name="kotlin-stdlib-2.0.21.jar">
+            <sha256 value="f31cc53f105a7e48c093683bbd5437561d1233920513774b470805641bedbc09" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="kotlin-stdlib-2.0.21.module">
+            <sha256 value="81fd6d181012487ee3246eff4e2bacb64b58c46e5b5aa72971a4ddf1bd1541ed" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="kotlin-stdlib-2.0.21.pom">
+            <sha256 value="fcbada4cd2e9f39658293570ef613752331db69fd1dad1cabaa60548403e17da" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-stdlib-jdk7" version="2.0.21">
+         <artifact name="kotlin-stdlib-jdk7-2.0.21.jar">
+            <sha256 value="712f480760edeee48a84369e6be89f6ab52375408bb2ca3be14ef663f72bee31" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="kotlin-stdlib-jdk7-2.0.21.pom">
+            <sha256 value="4d713e7538b92a1d79717ea71cf1d02357a84e11450c46cb92e32079ee34db6e" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-stdlib-jdk8" version="2.0.21">
+         <artifact name="kotlin-stdlib-jdk8-2.0.21.jar">
+            <sha256 value="15c8c0acb311483c068d1697501965474b70dfd80ac79580eca3a03cf51e4a1d" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="kotlin-stdlib-jdk8-2.0.21.pom">
+            <sha256 value="310d6d5c65413e3110b9402bd8075fcae3f4be519d1fd9073136a18fe727bc57" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-tooling-metadata" version="1.6.21">
+         <artifact name="kotlin-tooling-metadata-1.6.21.jar">
+            <sha256 value="4ec93d0516066b0b648ba987c6d3d65f6fb067dc0bbba95c1ece61e0428488e5" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-tooling-metadata-1.6.21.pom">
+            <sha256 value="bb0607df8688f602c1c2f4d0996333fd8b03b69328686a6e775e52f7fb0d1718" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-util-io" version="1.6.21">
+         <artifact name="kotlin-util-io-1.6.21.jar">
+            <sha256 value="c02c5470563218b703be1e716e2d0cea5787d35cbeb6bc946df00c00cd42acd2" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-util-io-1.6.21.pom">
+            <sha256 value="e769f2c9b99140862584a2c0a112c84373f47e4af2af16d01ce4938513193219" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-util-klib" version="1.6.21">
+         <artifact name="kotlin-util-klib-1.6.21.jar">
+            <sha256 value="ee218a9e8180c1b348c1ac1cf8ad718f6aac78ba7e26b5081323484f643c61b2" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlin-util-klib-1.6.21.pom">
+            <sha256 value="12c7a0aaf6672db1d7831c4719657ff9bf6b11719b0fc87d88d7275f397f94ab" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlinx" name="kotlinx-coroutines-core-jvm" version="1.5.0">
+         <artifact name="kotlinx-coroutines-core-jvm-1.5.0.jar">
+            <sha256 value="78d6cc7135f84d692ff3752fcfd1fa1bbe0940d7df70652e4f1eaeec0c78afbb" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlinx-coroutines-core-jvm-1.5.0.module">
+            <sha256 value="c885dd0281076c5843826de317e3cbcdc3d8859dbeef53ae1cfacd1b9c60f96e" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+         <artifact name="kotlinx-coroutines-core-jvm-1.5.0.pom">
+            <sha256 value="53622e03778df8440fc012201a35bb4bdfe40164efec612bbefcdeecb2ffc2ab" origin="copied from a Gradle cache; from jcenter.bintray.com"/>
+         </artifact>
+      </component>
+      <component group="org.junit" name="junit-bom" version="5.9.2">
+         <artifact name="junit-bom-5.9.2.module">
+            <sha256 value="ab137ba5a8e32c9b066bf9126a1c76dd5614b724ba5c0b02549772b5e9f4cf1f" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="junit-bom-5.9.2.pom">
+            <sha256 value="2ed07d65845131f5336a86476c9a4056b59d0b58b9815ab3679bb0f36f35f705" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.junit" name="junit-bom" version="5.9.3">
+         <artifact name="junit-bom-5.9.3.module">
+            <sha256 value="b401fd25901e582a524aa5343c4b39e28bc56e24961c1069bf2b4bbfcee46b93" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="junit-bom-5.9.3.pom">
+            <sha256 value="4d0329cd9e72f2420e5ca15724cbfe6ffa6e5fd2888361516271190fdc342ed7" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.jvnet.staxex" name="stax-ex" version="1.8.1">
+         <artifact name="stax-ex-1.8.1.jar">
+            <sha256 value="20522549056e9e50aa35ef0b445a2e47a53d06be0b0a9467d704e2483ffb049a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="stax-ex-1.8.1.pom">
+            <sha256 value="8fc84f36ce6da6ce8c893b6538199a7f69a69a0706d9b17a3ee6a3a09452eed6" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.ow2" name="ow2" version="1.5.1">
+         <artifact name="ow2-1.5.1.pom">
+            <sha256 value="321ddbb7ee6fe4f53dea6b4cd6db74154d6bfa42391c1f763b361b9f485acf05" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.ow2.asm" name="asm" version="9.7">
+         <artifact name="asm-9.7.jar">
+            <sha256 value="adf46d5e34940bdf148ecdd26a9ee8eea94496a72034ff7141066b3eea5c4e9d" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="asm-9.7.pom">
+            <sha256 value="de00115f1d84f3a0b2ee3a4b6f6192d066f86d185d67b9d1522f2c80feac5f00" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.ow2.asm" name="asm-analysis" version="9.7">
+         <artifact name="asm-analysis-9.7.jar">
+            <sha256 value="7bc6bcbc21379948a0c8c467fb0f864206e5b818f6bc0b546872f5c9f941556f" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="asm-analysis-9.7.pom">
+            <sha256 value="9c33080ebcb631ae4f77eb62ed67bfc40cb872e8cfd058ac863e445c1dd973df" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.ow2.asm" name="asm-commons" version="9.7">
+         <artifact name="asm-commons-9.7.jar">
+            <sha256 value="389bc247958e049fc9a0408d398c92c6d370c18035120395d4cba1d9d9304b7a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="asm-commons-9.7.pom">
+            <sha256 value="5acee3ee7252ed90b8074c755d022787499a95fafff98ac4a685107c4da409b4" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.ow2.asm" name="asm-tree" version="9.7">
+         <artifact name="asm-tree-9.7.jar">
+            <sha256 value="62f4b3bc436045c1acb5c3ba2d8ec556ec3369093d7f5d06c747eb04b56d52b1" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="asm-tree-9.7.pom">
+            <sha256 value="a34ea1e3e4128c01038db43c6976e88c779cf5af84b0505da266dfe6965668ec" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.ow2.asm" name="asm-util" version="9.7">
+         <artifact name="asm-util-9.7.jar">
+            <sha256 value="37a6414d36641973f1af104937c95d6d921b2ddb4d612c66c5a9f2b13fc14211" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="asm-util-9.7.pom">
+            <sha256 value="5d014d8c870d4871825bd2ddb5567b21ef6dac8ec48bbb8dbb465b0b3a2bf452" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.slf4j" name="slf4j-api" version="1.7.30">
+         <artifact name="slf4j-api-1.7.30.jar">
+            <sha256 value="cdba07964d1bb40a0761485c6b1e8c2f8fd9eb1d19c53928ac0d7f9510105c57" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="slf4j-api-1.7.30.pom">
+            <sha256 value="7e0747751e9b67e19dcb5206f04ea22cc03d250c422426402eadd03513f2c314" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.slf4j" name="slf4j-parent" version="1.7.30">
+         <artifact name="slf4j-parent-1.7.30.pom">
+            <sha256 value="11647956e48a0c5bfb3ac33f6da7e83f341002b6857efd335a505b687be34b75" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.sonatype.oss" name="oss-parent" version="7">
+         <artifact name="oss-parent-7.pom">
+            <sha256 value="b51f8867c92b6a722499557fc3a1fdea77bdf9ef574722fe90ce436a29559454" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.sonatype.oss" name="oss-parent" version="9">
+         <artifact name="oss-parent-9.pom">
+            <sha256 value="fb40265f982548212ff82e362e59732b2187ec6f0d80182885c14ef1f982827a" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+      <component group="org.tensorflow" name="tensorflow-lite-metadata" version="0.1.0-rc2">
+         <artifact name="tensorflow-lite-metadata-0.1.0-rc2.jar">
+            <sha256 value="2c2a264f842498c36d34d2a7b91342490d9a962862c85baac1acd54ec2fca6d9" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+         <artifact name="tensorflow-lite-metadata-0.1.0-rc2.pom">
+            <sha256 value="9a4f5e5674366c156c90391662f03ed7c5971d6aa63832df74a271da6ff82e96" origin="copied from a Gradle cache; from jcenter.bintray.com or repo.maven.apache.org"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>
