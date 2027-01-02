@@ -151,6 +151,10 @@ val coronaAndroidResourcesDir = file(coronaSrcDir).resolve(
                 ?.takeIf { it.isNotBlank() }?.replace('\\', '/') ?: "AndroidResources"
 ).normalize()
 
+// build.settings android.usesGoogleLicensing = false leaves out Google's licensing library and the "google"
+// provider of the Lua "licensing" library, its expansion file helpers included.
+val usesGoogleLicensing = parsedBuildProperties.lookup<Any?>("buildSettings.android.usesGoogleLicensing").firstOrNull() != false
+
 
 val coronaBuilder = if (windows) {
     "$nativeDir/Corona/win/bin/CoronaBuilder.exe"
@@ -293,6 +297,29 @@ android {
                     }
                 }
             }
+        }
+    }
+}
+
+// From Android 5.0 (API 21) on the system loads every dex file itself, so the multidex library is left out,
+// together with the Application class that Corona.aar's manifest names.
+abstract class RemoveMultiDexApplication : DefaultTask() {
+    @get:InputFile
+    abstract val mergedManifest: RegularFileProperty
+    @get:OutputFile
+    abstract val updatedManifest: RegularFileProperty
+
+    @TaskAction
+    fun remove() = updatedManifest.get().asFile.writeText(mergedManifest.get().asFile.readText()
+            .replace(Regex("""\s+android:name="androidx\.multidex\.MultiDexApplication""""), ""))
+}
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        if (variant.minSdk.apiLevel >= 21) {
+            val task = tasks.register<RemoveMultiDexApplication>("removeMultiDexApplication${variant.name.replaceFirstChar(Char::titlecase)}")
+            variant.artifacts.use(task)
+                    .wiredWithFiles(RemoveMultiDexApplication::mergedManifest, RemoveMultiDexApplication::updatedManifest)
+                    .toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
         }
     }
 }
@@ -1152,7 +1179,9 @@ tasks.register<Zip>("createExpansionFile") {
 dependencies {
     if (coronaBuiltFromSource) {
         implementation(project(":Corona"))
-        implementation(files("$rootDir/../../plugins/build/licensing-google/android/bin/classes.jar"))
+        if (usesGoogleLicensing) {
+            implementation(files("$rootDir/../../plugins/build/licensing-google/android/bin/classes.jar"))
+        }
     } else {
         val coronaLocal = file("libs/Corona.aar")
         if (coronaLocal.exists()) {
@@ -1160,10 +1189,15 @@ dependencies {
         } else {
             checkCoronaNativeInstallation()
             implementation(":Corona@aar")
-            implementation(":licensing-google@jar")
+            if (usesGoogleLicensing) {
+                implementation(":licensing-google@jar")
+            }
         }
         implementation(fileTree("libs") {
             include("**/*.jar")
+            if (!usesGoogleLicensing) {
+                exclude("licensing-google.jar")
+            }
         })
     }
     if (file(generatedPluginMegaJar).exists()) {
@@ -1181,7 +1215,9 @@ dependencies {
     if (file("../plugin").exists()) {
         implementation(project(":plugin"))
     }
-    implementation("androidx.multidex:multidex:2.0.1")
+    if ((android.defaultConfig.minSdk ?: 1) < 21) {
+        implementation("androidx.multidex:multidex:2.0.1")
+    }
     if (supportsFoldables) {
         implementation("androidx.window:window-java:1.5.1")
     }
