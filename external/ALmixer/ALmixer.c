@@ -12302,6 +12302,21 @@ ALfloat ALmixer_GetGroupVolume(ALint group)
 	return retval;
 }
 
+void ALmixer_ResetGroups(void)
+{
+	if(AL_FALSE == ALmixer_Initialized)
+	{
+		return;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	Reset_Groups();
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+}
+
 ALint ALmixer_GetPositionChannel(ALint channel)
 {
 	ALint retval;

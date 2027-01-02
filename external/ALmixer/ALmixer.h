@@ -1481,6 +1481,11 @@ extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_SetDucking(ALint target, 
 extern ALMIXER_DECLSPEC ALfloat ALMIXER_CALL ALmixer_GetGroupVolume(ALint group);
 
 /**
+ * Puts every volume group back at volume 1 and removes every duck rule. Call it only while no channel is in use.
+ */
+extern ALMIXER_DECLSPEC void ALMIXER_CALL ALmixer_ResetGroups(void);
+
+/**
  * Gets the play position of the sound on a channel in milliseconds of sound time (not wall time, so it runs at the
  * channel's pitch) within the current repetition: the unit ALmixer_SeekChannel takes.
  * A whole-file sound reads AL_SEC_OFFSET. A stream counts the frames it has played since the play started where its
