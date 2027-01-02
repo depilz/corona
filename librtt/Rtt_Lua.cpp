@@ -21,6 +21,7 @@
 #endif
 #include "Rtt_MCriticalSection.h"
 #include "Core/Rtt_String.h"
+#include "Core/Rtt_Time.h"
 #include "Corona/CoronaLog.h"
 
 #include <signal.h>
@@ -817,6 +818,38 @@ Lua::Warning( lua_State *L, const char *fmt, ... )
 	lua_pop(L, 1);
 }
 	
+struct CollectorStep
+{
+	int data;
+	int result;
+};
+
+static int
+RunCollectorStep( lua_State *L )
+{
+	CollectorStep *step = (CollectorStep*)lua_touserdata( L, 1 );
+	step->result = lua_gc( L, LUA_GCSTEP, step->data );
+	return 0;
+}
+
+int
+Lua::StepProtected( lua_State *L, int data )
+{
+	Rtt_LUA_STACK_GUARD( L );
+
+	CollectorStep step = { data, 0 };
+	if ( 0 != lua_cpcall( L, & RunCollectorStep, & step ) )
+	{
+		// Only a string is read: lua_tostring() on a number allocates, which could raise outside the protected call.
+		const char *message = ( LUA_TSTRING == lua_type( L, -1 ) ) ? lua_tostring( L, -1 ) : "(error object is not a string)";
+		Rtt_LogException( "ERROR: Lua garbage collection: %s\n", message );
+		lua_pop( L, 1 );
+		return -1;
+	}
+
+	return step.result;
+}
+
 int
 Lua::DoCall( lua_State* L, int narg, int nresults )
 {
@@ -851,7 +884,7 @@ Lua::DoCall( lua_State* L, int narg, int nresults )
 			Rtt_LogException("Lua Runtime Error: lua_pcall failed with status: %d, error message: %s\n", status, lua_tostring( L, -1) );
 		}
 		
-		CollectProtected( L );
+		CollectAfterError( L );
 
 		// Trigger the unhandledError mechanism
 		LuaReport( L, status );
@@ -880,6 +913,33 @@ Lua::CollectProtected( lua_State *L )
 		Rtt_LogException( "ERROR: Lua garbage collection: %s\n", message );
 		lua_pop( L, 1 );
 	}
+}
+
+static double sErrorCollectInterval = 0.;
+static bool sHasErrorCollected = false;
+static Rtt_AbsoluteTime sLastErrorCollect = 0;
+
+void
+Lua::CollectAfterError( lua_State *L )
+{
+	Rtt_AbsoluteTime now = Rtt_GetAbsoluteTime();
+	if ( sErrorCollectInterval > 0.
+		 && sHasErrorCollected
+		 && (double)Rtt_AbsoluteToMilliseconds( now - sLastErrorCollect ) < sErrorCollectInterval )
+	{
+		return;
+	}
+
+	sHasErrorCollected = true;
+	sLastErrorCollect = now;
+	CollectProtected( L );
+}
+
+void
+Lua::SetErrorCollectInterval( double milliseconds )
+{
+	sErrorCollectInterval = ( milliseconds > 0. ) ? milliseconds : 0.;
+	sHasErrorCollected = false;
 }
 
 int

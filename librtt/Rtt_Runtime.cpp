@@ -46,6 +46,11 @@
 #include "Rtt_PlatformOpenSLESPlayer.h"
 #endif
 
+extern "C"
+{
+	#include "lstate.h"
+}
+
 // ----------------------------------------------------------------------------
 
 namespace Rtt
@@ -177,6 +182,8 @@ Runtime::Runtime(const MPlatform& platform, MCallback* viewCallback)
 	fProperties(0),
 	fSuspendOverrideProperties(kSuspendAll),
 	fFrame(0),
+	fIdleGcBudget(0.),
+	fIdleGcRestKB(0),
 	fLaunchArgsRef(LUA_NOREF),
 	fSimulatorPlatformName(NULL),
 	fDownloadablePluginsRef(LUA_NOREF),
@@ -915,6 +922,23 @@ Runtime::ReadConfig( lua_State *L )
 	}
 	lua_pop( L, 1 );
 
+	// Milliseconds between the full collects after caught Lua errors (application.content.errorCollectInterval)
+	lua_getfield( L, -1, "errorCollectInterval" );
+	if ( LUA_TNUMBER == lua_type( L, -1 ) )
+	{
+		Lua::SetErrorCollectInterval( lua_tonumber( L, -1 ) );
+	}
+	lua_pop( L, 1 );
+
+	// Milliseconds of collector steps allowed after each rendered frame (application.content.idleGcBudget)
+	lua_getfield( L, -1, "idleGcBudget" );
+	if ( LUA_TNUMBER == lua_type( L, -1 ) )
+	{
+		lua_Number budget = lua_tonumber( L, -1 );
+		fIdleGcBudget = ( budget > 0. ) ? budget : 0.;
+	}
+	lua_pop( L, 1 );
+
 	// Apparently this is used for automated testing (set application.content.exitOnError in config.lua)
 	lua_getfield( L, -1, "exitOnError" );
 	if ( lua_toboolean( L, -1 ) )
@@ -1247,6 +1271,9 @@ Runtime::LoadApplication( const LoadParameters& parameters )
 		lua_State *L = VMContext().L();
 		bool shouldRestrictLibs = ! ( launchOptions & kUnlockFeatures );
 		bool hasConfig = PushConfig( L, shouldRestrictLibs );
+
+		// ReadConfig() runs only for a config with a content table: forget the last project's interval first.
+		Lua::SetErrorCollectInterval( 0. );
 		if ( hasConfig )
 		{
 			if ( fDelegate )
@@ -2018,6 +2045,7 @@ Runtime::operator()()
 		return;
 	}
 
+	const Rtt_AbsoluteTime frameStart = Rtt_GetAbsoluteTime();
 	LuaErrorScope scope( fVMContext->L(), "frame" );
 	RuntimeGuard guard( * this );
 
@@ -2055,7 +2083,60 @@ Runtime::operator()()
 		fDisplay->Render();
 	}
 
+	scope.SetStep( "IdleCollect" );
+	StepCollectorWhileIdle( frameStart );
+
 	scope.SetStep( "Collect" ); // the collect at the end of the guard
+}
+
+// A step also starts the automatic collector again when the app stopped it.
+void
+Runtime::StepCollectorWhileIdle( Rtt_AbsoluteTime frameStart )
+{
+	if ( fIdleGcBudget <= 0. || IsSuspended() )
+	{
+		return;
+	}
+
+	lua_State *L = fVMContext->L();
+
+	// After a cycle ended here, rest until the heap has grown by a quarter: an idle app pays nothing
+	if ( fIdleGcRestKB > 0 )
+	{
+		if ( lua_gc( L, LUA_GCCOUNT, 0 ) < fIdleGcRestKB + fIdleGcRestKB / 4 )
+		{
+			return;
+		}
+		fIdleGcRestKB = 0;
+	}
+
+	// The budget, cut to what the frame interval has left, less 1 ms for the present
+	const double elapsedUs = (double)Rtt_AbsoluteToMicroseconds( Rtt_GetAbsoluteTime() - frameStart );
+	const double leftUs = 1000000. * GetFrameInterval() - elapsedUs - 1000.;
+	const double budgetUs = 1000. * fIdleGcBudget;
+	const double allowedUs = ( budgetUs < leftUs ) ? budgetUs : leftUs;
+	if ( allowedUs <= 0. )
+	{
+		return;
+	}
+
+	// The debt a large allocation leaves would make one step run until it is paid
+	G( L )->gcdept = 0;
+
+	const Rtt_AbsoluteTime start = Rtt_GetAbsoluteTime();
+	do
+	{
+		int result = Lua::StepProtected( L, 0 );
+		if ( result > 0 )
+		{
+			fIdleGcRestKB = lua_gc( L, LUA_GCCOUNT, 0 );
+		}
+		if ( 0 != result )
+		{
+			break; // a cycle ended, or a finalizer raised (logged)
+		}
+	}
+	while ( (double)Rtt_AbsoluteToMicroseconds( Rtt_GetAbsoluteTime() - start ) < allowedUs );
 }
 void
 Runtime::Render()

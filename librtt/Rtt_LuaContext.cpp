@@ -1118,7 +1118,7 @@ LuaContext::DoCall( lua_State* L, int narg, int nresults )
 			Rtt_LogException("Lua Runtime Error: lua_pcall failed with status: %d, error message is: %s\n", status, lua_tostring( L, -1) );
 		}
 		
-		Lua::CollectProtected( L );
+		Lua::CollectAfterError( L );
 
 #ifndef Rtt_AUTHORING_SIMULATOR
 		// Trigger the unhandledError mechanism

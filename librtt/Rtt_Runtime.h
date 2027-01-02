@@ -344,6 +344,10 @@ class Runtime : public MCallback,
 
 		void Render();
 
+	private:
+		// Collector steps in the time the frame has left, up to application.content.idleGcBudget
+		void StepCollectorWhileIdle( Rtt_AbsoluteTime frameStart );
+
 	public:
 		void Blit();
 		
@@ -392,6 +396,8 @@ class Runtime : public MCallback,
 		U16 fProperties;
 		U32 fSuspendOverrideProperties;
 		U32 fFrame;
+		double fIdleGcBudget; // ms of collector steps after each rendered frame; 0 is off
+		int fIdleGcRestKB; // heap size when an idle step last ended a cycle; 0 when not resting
 		int fLaunchArgsRef;
 		const char *fSimulatorPlatformName;
 		int fDownloadablePluginsRef;

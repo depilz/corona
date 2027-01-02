@@ -1,0 +1,4 @@
+afterRest.entryFreedByIdleSteps=true
+garbage.entryFreedByIdleSteps=true
+garbage.entryStaysInItsFrame=true
+rest.entryStays=true

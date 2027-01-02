@@ -123,11 +123,20 @@ class Lua
 	
 	public:
 		static int DoCall( lua_State* L, int narg, int nresults );
+
+		// One LUA_GCSTEP in protected mode. Returns 1 if it ended a cycle, 0 if not, -1 if it raised (the error is logged).
+		static int StepProtected( lua_State *L, int data );
 		static int DoBuffer( lua_State *L, lua_CFunction loader, lua_CFunction pushargs );
 		static int DoFile( lua_State *L, const char* file, int narg, bool clear, String *errorMesg = NULL );
 
 		// A full collect in protected mode: an error raised by a finalizer is logged.
 		static void CollectProtected( lua_State *L );
+
+		// The full collect after a caught Lua error. With an interval set, it collects only when at least that many
+		// milliseconds have passed since the last one; the first error always collects.
+		static void CollectAfterError( lua_State *L );
+		// 0, negative or NaN collects after every error. Also forgets the time of the last collect.
+		static void SetErrorCollectInterval( double milliseconds );
 
 	public:
 		static int PushModule( lua_State *L, const char *name );
