@@ -30,6 +30,7 @@ public class CoronaLuaErrorHandler implements com.naef.jnlua.JavaFunction {
 		fController = controller;
 		if (!fIsErrorPending) {
 			PreviousExit.untag(CoronaEnvironment.getApplicationContext());
+			fIsShowingError = false;
 		}
 	}
 
