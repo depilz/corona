@@ -179,6 +179,7 @@ local function AppleDownloadPlugins( sdk, platform, build, pluginsToDownload, fo
 	local frameworks = {}
 	local frameworksWeak = {}
 	local usesSwift = false
+	local allowsUndefined
 
 	for _, plugin in pairs(nativePlugins) do
 
@@ -209,6 +210,9 @@ local function AppleDownloadPlugins( sdk, platform, build, pluginsToDownload, fo
 		end
 
 		usesSwift = usesSwift or plugin.usesSwift
+		if plugin.allowUndefinedSymbols == true then
+			allowsUndefined = plugin.path
+		end
 	end
 
 
@@ -260,8 +264,20 @@ local function AppleDownloadPlugins( sdk, platform, build, pluginsToDownload, fo
 	end
 
 
-	return configStrings
+	return configStrings, allowsUndefined
 
+end
+
+local UNDEFINED_FLAG = ' -Xlinker -undefined -Xlinker dynamic_lookup'
+
+-- iphone.allowUndefinedSymbols = false links without UNDEFINED_FLAG, so a symbol that no library provides fails the
+-- link. A plugin of that SDK that needs the flag asks for it with allowUndefinedSymbols = true and puts it back.
+local function undefinedFlag( settings, allowsUndefined )
+	local iphone = settings.ios or settings.iphone or {}
+	if iphone.allowUndefinedSymbols ~= false then return UNDEFINED_FLAG end
+	if not allowsUndefined then return '' end
+	print("Undefined symbols stay allowed, a plugin asks for it: " .. allowsUndefined)
+	return UNDEFINED_FLAG
 end
 
 -- in offline build `user` is nil
@@ -405,10 +421,10 @@ function DownloadPluginsMain(args, user, buildYear, buildRevision)
 		
 		local config = platformConfigs[platform] or platformConfigs.default
 		
-		local simConfig = AppleDownloadPlugins(config.sim[1], config.sim[2], build, pluginsToDownload, forceLoad, settings.plugins)
+		local simConfig, simUndefined = AppleDownloadPlugins(config.sim[1], config.sim[2], build, pluginsToDownload, forceLoad, settings.plugins)
 		if not simConfig then return 1 end
 		
-		local devConfig = AppleDownloadPlugins(config.dev[1], config.dev[2], build, pluginsToDownload, forceLoad, settings.plugins)
+		local devConfig, devUndefined = AppleDownloadPlugins(config.dev[1], config.dev[2], build, pluginsToDownload, forceLoad, settings.plugins)
 		if not devConfig then return 1 end
 		
 
@@ -438,13 +454,15 @@ function DownloadPluginsMain(args, user, buildYear, buildRevision)
 				config:write('OTHER_LDFLAGS = $(inherited) $(CORONA_CUSTOM_LDFLAGS) -all_load \n')
 			end
 		else
+			local devFlag = undefinedFlag(settings, devUndefined)
+			local simFlag = undefinedFlag(settings, simUndefined)
 			-- Use SDK-conditional paths for xcframework (supports M1 simulator and device)
 			if forceLoad then
-				config:write('OTHER_LDFLAGS[sdk=iphoneos*] = $(inherited) $(CORONA_CUSTOM_LDFLAGS) -force_load "$(CORONA_ROOT)/Corona/ios/lib/libplayer.xcframework/ios-arm64/libplayer.a" -Xlinker -undefined -Xlinker dynamic_lookup \n')
-				config:write('OTHER_LDFLAGS[sdk=iphonesimulator*] = $(inherited) $(CORONA_CUSTOM_LDFLAGS) -force_load "$(CORONA_ROOT)/Corona/ios/lib/libplayer.xcframework/ios-arm64_x86_64-simulator/libplayer.a" -Xlinker -undefined -Xlinker dynamic_lookup \n')
+				config:write('OTHER_LDFLAGS[sdk=iphoneos*] = $(inherited) $(CORONA_CUSTOM_LDFLAGS) -force_load "$(CORONA_ROOT)/Corona/ios/lib/libplayer.xcframework/ios-arm64/libplayer.a"' .. devFlag .. ' \n')
+				config:write('OTHER_LDFLAGS[sdk=iphonesimulator*] = $(inherited) $(CORONA_CUSTOM_LDFLAGS) -force_load "$(CORONA_ROOT)/Corona/ios/lib/libplayer.xcframework/ios-arm64_x86_64-simulator/libplayer.a"' .. simFlag .. ' \n')
 			else
-				config:write('OTHER_LDFLAGS[sdk=iphoneos*] = $(inherited) $(CORONA_CUSTOM_LDFLAGS) -all_load -Xlinker -undefined -Xlinker dynamic_lookup\n')
-				config:write('OTHER_LDFLAGS[sdk=iphonesimulator*] = $(inherited) $(CORONA_CUSTOM_LDFLAGS) -all_load -Xlinker -undefined -Xlinker dynamic_lookup\n')
+				config:write('OTHER_LDFLAGS[sdk=iphoneos*] = $(inherited) $(CORONA_CUSTOM_LDFLAGS) -all_load' .. devFlag .. '\n')
+				config:write('OTHER_LDFLAGS[sdk=iphonesimulator*] = $(inherited) $(CORONA_CUSTOM_LDFLAGS) -all_load' .. simFlag .. '\n')
 			end
 		end
 		
