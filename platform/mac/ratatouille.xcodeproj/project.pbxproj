@@ -8522,6 +8522,10 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = "$(S2D_MIN_VER_MACOS:default=12.0)";
 				OTHER_CFLAGS = "-DNS_BLOCK_ASSERTIONS=1";
+				"OTHER_CFLAGS[arch=arm64]" = (
+					"-fexceptions",
+					"-DNS_BLOCK_ASSERTIONS=1",
+				);
 				OTHER_CODE_SIGN_FLAGS = "--deep --timestamp";
 				SDKROOT = macosx;
 				SEPARATE_STRIP = NO;
@@ -9052,6 +9056,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = "$(S2D_MIN_VER_MACOS:default=12.0)";
 				ONLY_ACTIVE_ARCH = YES;
+				"OTHER_CFLAGS[arch=arm64]" = "-fexceptions";
 				OTHER_CODE_SIGN_FLAGS = "--deep --timestamp";
 				OTHER_CPLUSPLUSFLAGS = "$(OTHER_CFLAGS)";
 				SDKROOT = macosx;
@@ -9127,6 +9132,10 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = "$(S2D_MIN_VER_MACOS:default=12.0)";
 				OTHER_CFLAGS = "-DNS_BLOCK_ASSERTIONS=1";
+				"OTHER_CFLAGS[arch=arm64]" = (
+					"-fexceptions",
+					"-DNS_BLOCK_ASSERTIONS=1",
+				);
 				OTHER_CODE_SIGN_FLAGS = "--deep --timestamp";
 				SDKROOT = macosx;
 				SEPARATE_STRIP = NO;
