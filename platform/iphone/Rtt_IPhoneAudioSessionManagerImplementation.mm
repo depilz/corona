@@ -64,6 +64,56 @@ static const char* CoreAudio_FourCCToString(int32_t error_code)
 	return return_string;
 }
 
+// Retry delays in ms after the end callback: the OS can refuse a reactivation made right after an interruption ends, which a wait of 1 to 2 s used to cover.
+static const int64_t kEndInterruptionRetryDelaysMs[] = { 100, 250, 500, 1000, 2000 };
+static const size_t kEndInterruptionRetryCount = sizeof( kEndInterruptionRetryDelaysMs ) / sizeof( kEndInterruptionRetryDelaysMs[0] );
+
+// Bumped at each interruption begin and each finished end, so pending retries of an earlier end do nothing.
+static unsigned int s_endInterruptionGeneration = 0;
+
+// One reactivation attempt; returns true when the end is finished. A retry skips its attempt while the player is
+// suspended (resuming the app ends the interruption then). After the last attempt the end is finished even if the
+// session is still refused; resuming the app retries it.
+static bool Internal_TryEndInterruption(Rtt_IPhoneAudioSessionManagerImplementation* audio_session_manager, bool is_retry, bool is_last_attempt)
+{
+	Rtt::PlatformOpenALPlayer *player = Rtt::PlatformOpenALPlayer::SharedInstance();
+	if ( player && ( ! is_retry || ( player->IsInInterruption() && ! player->IsPlayerSuspended() ) ) )
+	{
+		// A refused reactivation leaves the session state record inactive (EndInterruption deactivates it), so
+		// the next attempt calls the OS again.
+		player->EndInterruption();
+	}
+	bool is_interrupted = player && player->IsInInterruption();
+	if ( is_interrupted && ! is_last_attempt )
+	{
+		return false;
+	}
+	if ( is_interrupted )
+	{
+		NSLog(@"Audio session could not be reactivated after an interruption; audio resumes when the app is resumed.");
+	}
+	++s_endInterruptionGeneration;
+	// Need to make sure our shadow variable is consistent with the real state.
+	[audio_session_manager setAudioSessionActive:YES];
+	audio_session_manager.inInterruption = NO;
+	return true;
+}
+
+static void Internal_ScheduleEndInterruptionRetries(Rtt_IPhoneAudioSessionManagerImplementation* audio_session_manager)
+{
+	const unsigned int generation = s_endInterruptionGeneration;
+	for ( size_t i = 0; i < kEndInterruptionRetryCount; i++ )
+	{
+		const bool is_last_attempt = ( i + 1 == kEndInterruptionRetryCount );
+		dispatch_after( dispatch_time( DISPATCH_TIME_NOW, kEndInterruptionRetryDelaysMs[i] * NSEC_PER_MSEC ), dispatch_get_main_queue(), ^{
+			if ( generation == s_endInterruptionGeneration )
+			{
+				Internal_TryEndInterruption( audio_session_manager, true, is_last_attempt );
+			}
+		});
+	}
+}
+
 // TODO: Replace this InterruptionCallback with NSNotificationCenter events
 // (AVAudioSessionDidBeginInterruptionNotification and AVAudioSessionDidEndInterruptionNotification)
 // as AudioSessionInitialize is deprecated.
@@ -83,6 +133,7 @@ static void Internal_InterruptionCallback(void* user_data, UInt32 interruption_s
 	if(kAudioSessionBeginInterruption == interruption_state)
 	{
 		audio_session_manager.inInterruption = YES;
+		++s_endInterruptionGeneration;
 		// Need to make sure our shadow variable is consistent with the real state.
 		// Don't call the normal setter because Core Audio disabled the active state behind our back already and setting it off again triggers a Core Audio error.
 		// BeginInterruption() calls SetAudioSessionActive so these are redundant. We tested these commented out with 6575 so I don't want to re-enable them.
@@ -92,14 +143,12 @@ static void Internal_InterruptionCallback(void* user_data, UInt32 interruption_s
 	}
 	else if(kAudioSessionEndInterruption == interruption_state)
 	{
-		// Apple bug: There seems to be another race condition bug: 6575 where setting the audio session active too soon causes the operation to fail.
-		// This causes the whole audio chain to not resume correctly. The workaround is to sleep for a period of time.
-		// We tested 1000000 and 2000000 and it worked for us.
-		usleep(1000000);
-		player->EndInterruption();
-		// Need to make sure our shadow variable is consistent with the real state.
-		[audio_session_manager setAudioSessionActive:YES];
-		audio_session_manager.inInterruption = NO;
+		// Reactivating the session right away can fail; instead of blocking the main thread, a refused attempt is
+		// retried later on the main queue.
+		if ( ! Internal_TryEndInterruption( audio_session_manager, false, false ) )
+		{
+			Internal_ScheduleEndInterruptionRetries( audio_session_manager );
+		}
 	}
 }
 

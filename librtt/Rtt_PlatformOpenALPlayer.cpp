@@ -1609,6 +1609,13 @@ PlatformOpenALPlayer::BeginInterruption()
 #endif
 
 	ALmixer_BeginInterruption();
+	for( unsigned int i=0; i<numberOfChannels; i++ )
+	{
+		if( 1 == arrayOfChannelStatesForInterruption[i] )
+		{
+			ALmixer_SetPausedByInterruption(i);
+		}
+	}
 
 	// In a real interruption, the audio session is automatically set inactive,
 	// but we use this for non-real interruptions and our manager needs to get explicitly set
