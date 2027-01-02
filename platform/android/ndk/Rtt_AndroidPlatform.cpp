@@ -17,6 +17,7 @@
 #include "Rtt_LuaLibNative.h"
 #include "Rtt_PlatformInAppStore.h"
 #include "Rtt_PlatformInAppStore.h"
+#include "Rtt_PlatformOpenALPlayer.h"
 #include "Rtt_PreferenceCollection.h"
 #include "Rtt_Runtime.h"
 
@@ -106,6 +107,8 @@ AndroidPlatform::AndroidPlatform(
 	{
 		setenv("SQLITE_TMPDIR", systemCachesDir, 1);
 	}
+
+	PlatformOpenALPlayer::SetAudioConfigDirectory( systemCachesDir );
 }
 
 AndroidPlatform::~AndroidPlatform()

@@ -248,6 +248,11 @@ extern SOUND_DECODER_DECLSPEC size_t SOUND_DECODER_CALL SoundDecoder_Decode(Soun
 extern SOUND_DECODER_DECLSPEC size_t SOUND_DECODER_CALL SoundDecoder_DecodeAll(SoundDecoder_Sample* sound_sample);
 #define Sound_DecodeAll SoundDecoder_DecodeAll
 
+#ifdef __ANDROID__
+/* Takes the decoded block out of the sample, shrunk to its used bytes; the caller frees it. */
+extern SOUND_DECODER_DECLSPEC void* SOUND_DECODER_CALL SoundDecoder_DetachBuffer(SoundDecoder_Sample* sound_sample);
+#endif
+
 extern SOUND_DECODER_DECLSPEC int SOUND_DECODER_CALL SoundDecoder_Rewind(SoundDecoder_Sample* sound_sample);
 #define Sound_Rewind SoundDecoder_Rewind
 

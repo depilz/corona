@@ -110,6 +110,9 @@ class PlatformOpenALPlayer
 		static void SetIdlePauseEnabled( bool enabled );
 		static void SetFrequencyConfigured( bool configured );
 		static void SetMaxSources( unsigned int max_sources );
+#ifdef Rtt_ANDROID_ENV
+		static void SetAudioConfigDirectory( const char* directory );
+#endif
 
 		bool IsInitialized() const;
 		void RuntimeWillTerminate( const Runtime& sender );
