@@ -24,6 +24,9 @@ final class PreviousExit {
 	/** Tells the engine's own state summaries from those of the app and its libraries. */
 	private static final String TAG_PREFIX = "solar2d:";
 
+	/** Set while this process carries a mark. */
+	private static boolean sIsTagged;
+
 	private PreviousExit() {}
 
 	/** Pushes a table with the record of the app's previous process. Returns 0 and pushes nothing before Android 11. */
@@ -64,15 +67,30 @@ final class PreviousExit {
 	}
 
 	/** Leaves a word for this process' own record. To be called right before the engine ends the app; never throws. */
-	static void tag(Context context, String word) {
+	static synchronized void tag(Context context, String word) {
 		if (Build.VERSION.SDK_INT < 30 || context == null) {
 			return;
 		}
 		try {
-			ApiLevel30.writeTag(context, word);
+			ApiLevel30.writeSummary(context, TAG_PREFIX + word);
+			sIsTagged = true;
 		}
 		catch (Throwable ex) {
 			Log.e("Corona", "Failed to mark the app's ending as " + word + ": " + ex);
+		}
+	}
+
+	/** Takes the mark away. To be called when a new runtime starts in a process that outlived the ending it was marked for. */
+	static synchronized void untag(Context context) {
+		if (!sIsTagged) {
+			return;
+		}
+		try {
+			ApiLevel30.writeSummary(context, null);
+			sIsTagged = false;
+		}
+		catch (Throwable ex) {
+			Log.e("Corona", "Failed to take away the mark of the app's ending: " + ex);
 		}
 	}
 
@@ -139,9 +157,9 @@ final class PreviousExit {
 			}
 		}
 
-		static void writeTag(Context context, String word) {
-			byte[] summary = (TAG_PREFIX + word).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-			getActivityManager(context).setProcessStateSummary(summary);
+		static void writeSummary(Context context, String summary) {
+			getActivityManager(context).setProcessStateSummary(
+					(summary != null) ? summary.getBytes(java.nio.charset.StandardCharsets.US_ASCII) : null);
 		}
 
 		/** Returns the newest record of the app's main process, or null. Android lists the newest first. */

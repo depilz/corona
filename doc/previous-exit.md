@@ -170,7 +170,8 @@ The counts:
 - **Only the app's main process counts.** A library can run a process of its own, and its end is not reported here.
 - **The engine's mark takes the place of the app's.** Android keeps one short text per process for the next start, the
   process state summary. In the two cases of `engineTag`, and only then, the engine writes its mark there and replaces
-  what the app or a library had written.
+  what the app or a library had written. If the game starts again in the same process, after a change of the system's
+  theme for example, the engine clears that text. A library that writes there after the engine removes the mark.
 - **`os.exit()` can read `"crashNative"`.** The process can crash while it closes. On an Android 14 emulator it did every
   time, in the graphics driver, and Android recorded that crash.
 - **An update** of the app reads `"userRequested"` before Android 14, and `"packageUpdated"` since.
