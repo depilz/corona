@@ -279,6 +279,25 @@ static ALuint s_releasedBufferIdsCapacity = 0;
 static ALuint s_numReleasedBufferIds = 0;
 static ALuint s_numAgedBufferIds = 0;
 
+/* Disposed data waiting for its channels' completion events; freed by the drain. */
+typedef struct ALmixer_PendingFree
+{
+	ALmixer_Data* data;
+	ALuint stamp;
+	ALboolean held_back;
+} ALmixer_PendingFree;
+static ALmixer_PendingFree* s_pendingFrees = NULL;
+static ALuint s_pendingFreesCapacity = 0;
+static volatile long s_numPendingFrees = 0;
+static ALuint s_pendingFreeClock = 0;
+#if defined(_WIN32) || defined(WINAPI_FAMILY)
+#	define PENDING_FREES_LOAD() InterlockedCompareExchange(&s_numPendingFrees, 0, 0)
+#	define PENDING_FREES_STORE(count) InterlockedExchange(&s_numPendingFrees, (count))
+#else
+#	define PENDING_FREES_LOAD() __atomic_load_n(&s_numPendingFrees, __ATOMIC_ACQUIRE)
+#	define PENDING_FREES_STORE(count) __atomic_store_n(&s_numPendingFrees, (count), __ATOMIC_RELEASE)
+#endif
+
 /* Special stuff for iOS interruption handling */
 ALboolean g_inInterruption = AL_FALSE;
 static ALCcontext* s_interruptionContext = NULL;
@@ -2008,13 +2027,39 @@ static ALint Reconstruct_Sound_Sample(ALmixer_Data* data)
 #endif
 /*************** END REMOVED *************************/	
 
+static ALmixer_PendingFree* Find_Pending_Free(ALmixer_Data* data)
+{
+	long i;
+	for(i=0; i<s_numPendingFrees; i++)
+	{
+		if(s_pendingFrees[i].data == data)
+		{
+			return &s_pendingFrees[i];
+		}
+	}
+	return NULL;
+}
+
+static void Stamp_Pending_Free(ALmixer_PendingFree* entry)
+{
+	s_pendingFreeClock++;
+	entry->stamp = s_pendingFreeClock;
+}
+
 static void Invoke_Channel_Done_Callback(ALint which_channel, ALboolean did_finish_naturally)
 {
+	ALmixer_Data* data = Loaded_Data(ALmixer_Channel_List[which_channel].almixer_data);
+	ALmixer_PendingFree* entry = Find_Pending_Free(data);
+	/* Stamped before the callback so a drain made earlier never frees ahead of this end's event. */
+	if(NULL != entry)
+	{
+		Stamp_Pending_Free(entry);
+	}
 	if(NULL == Channel_Done_Callback)
 	{
 		return;
 	}
-	Channel_Done_Callback(which_channel, ALmixer_Channel_List[which_channel].alsource, Loaded_Data(ALmixer_Channel_List[which_channel].almixer_data), did_finish_naturally, Channel_Done_Callback_Userdata);
+	Channel_Done_Callback(which_channel, ALmixer_Channel_List[which_channel].alsource, data, did_finish_naturally, Channel_Done_Callback_Userdata);
 }
 
 static ALint LookUpBuffer(ALuint buffer, ALmixer_Buffer_Map* buffer_map_list, ALuint num_items_in_list)
@@ -6236,6 +6281,89 @@ static void Internal_FreeData(ALmixer_Data* data)
 	_free(data);
 }
 
+static void Free_Idle_Data(ALmixer_Data* data)
+{
+	if(AL_FALSE == data->decoded_all)
+	{
+		Claim_Stream_Sample(data);
+	}
+	Internal_FreeData(data);
+}
+
+static ALboolean Add_Pending_Free(ALmixer_Data* data, ALboolean held_back)
+{
+	if((ALuint)s_numPendingFrees == s_pendingFreesCapacity)
+	{
+		ALuint capacity = (0 == s_pendingFreesCapacity) ? 8 : (2 * s_pendingFreesCapacity);
+		ALmixer_PendingFree* entries = (ALmixer_PendingFree*)realloc(s_pendingFrees, capacity * sizeof(ALmixer_PendingFree));
+		if(NULL == entries)
+		{
+			ALmixer_SetError("Out of memory");
+			return AL_FALSE;
+		}
+		s_pendingFrees = entries;
+		s_pendingFreesCapacity = capacity;
+	}
+	s_pendingFrees[s_numPendingFrees].data = data;
+	s_pendingFrees[s_numPendingFrees].stamp = 0;
+	s_pendingFrees[s_numPendingFrees].held_back = held_back;
+	PENDING_FREES_STORE(s_numPendingFrees + 1);
+	return AL_TRUE;
+}
+
+static void Remove_Pending_Free(long index)
+{
+	s_pendingFrees[index] = s_pendingFrees[s_numPendingFrees - 1];
+	PENDING_FREES_STORE(s_numPendingFrees - 1);
+}
+
+static void Reset_Pending_Frees(void)
+{
+	free(s_pendingFrees);
+	s_pendingFrees = NULL;
+	s_pendingFreesCapacity = 0;
+	PENDING_FREES_STORE(0);
+}
+
+static ALint Halt_Data_Channels(ALmixer_Data* data, ALint* halted_channels)
+{
+	ALint i;
+	ALint count = 0;
+	for(i=0; i<Number_of_Channels_global; i++)
+	{
+		if(ALmixer_Channel_List[i].channel_in_use && (Loaded_Data(ALmixer_Channel_List[i].almixer_data) == data))
+		{
+			Internal_HaltChannel(i, AL_FALSE);
+			if(NULL != halted_channels)
+			{
+				halted_channels[count] = i;
+			}
+			count++;
+		}
+	}
+	return count;
+}
+
+static void Halt_Held_Back_Frees(void)
+{
+	long i;
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	for(i=0; i<s_numPendingFrees; i++)
+	{
+		if(s_pendingFrees[i].held_back)
+		{
+			Halt_Data_Channels(s_pendingFrees[i].data, NULL);
+			s_pendingFrees[i].held_back = AL_FALSE;
+			Stamp_Pending_Free(&s_pendingFrees[i]);
+		}
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+}
+
 
 
 
@@ -9018,6 +9146,7 @@ void ALmixer_EndInterruption()
 #endif
 
 
+	Halt_Held_Back_Frees();
 	ALmixer_ResumeUpdates();
 	g_inInterruption = AL_FALSE;
 }
@@ -9139,6 +9268,7 @@ void ALmixer_Quit()
 	}	
 	
 	/* Shutdown everything before closing context */
+	Reset_Pending_Frees();
 	Internal_HaltChannel(-1, AL_FALSE);
 	
 	/* This flag will cause the thread to terminate */
@@ -10506,6 +10636,110 @@ void ALmixer_FreeData(ALmixer_Data* data)
 #ifdef ENABLE_ALMIXER_THREADS
 	SDL_UnlockMutex(s_simpleLock);
 #endif
+}
+
+ALmixer_DisposeStatus ALmixer_StopAndFreeData(ALmixer_Data* data, ALint* halted_channels, ALint* number_of_halted_channels, ALuint* drain_token)
+{
+	ALmixer_DisposeStatus status = ALMIXER_DISPOSE_FREED;
+	*number_of_halted_channels = 0;
+	*drain_token = 0;
+	if( (AL_FALSE == ALmixer_Initialized) || (NULL == data) )
+	{
+		return status;
+	}
+	if( (AL_FALSE == g_inInterruption) && (0 == data->in_use) && (0 == PENDING_FREES_LOAD()) )
+	{
+		ALmixer_FreeData(data);
+		return status;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	if(NULL != Find_Pending_Free(data))
+	{
+		status = ALMIXER_DISPOSE_ALREADY_PENDING;
+	}
+	else if(AL_TRUE == g_inInterruption)
+	{
+		if(Add_Pending_Free(data, AL_TRUE))
+		{
+			status = ALMIXER_DISPOSE_HELD_BACK;
+		}
+	}
+	else if(NULL == alcGetCurrentContext())
+	{
+		fprintf(stderr, "ALmixer_FreeData: Programmer Error. You cannot delete data when the OpenAL content is currently NULL. You may have already called ALmixer_Quit() or are in an interruption event\n");
+	}
+	else if(0 == data->in_use)
+	{
+		Free_Idle_Data(data);
+	}
+	else if(Add_Pending_Free(data, AL_FALSE))
+	{
+		*number_of_halted_channels = Halt_Data_Channels(data, halted_channels);
+		*drain_token = s_pendingFreeClock;
+		status = ALMIXER_DISPOSE_PENDING;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return status;
+}
+
+ALboolean ALmixer_FreePendingData(ALuint drain_token, ALboolean force, ALuint* next_drain_token)
+{
+	ALboolean waiting = AL_FALSE;
+	long i = 0;
+	*next_drain_token = 0;
+	if(AL_FALSE == ALmixer_Initialized)
+	{
+		return AL_FALSE;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	if( (AL_FALSE == g_inInterruption) && (NULL != alcGetCurrentContext()) )
+	{
+		while(i < s_numPendingFrees)
+		{
+			ALmixer_PendingFree* entry = &s_pendingFrees[i];
+			if( !entry->held_back && (0 == entry->data->in_use) && (force || (entry->stamp <= drain_token)) )
+			{
+				Free_Idle_Data(entry->data);
+				Remove_Pending_Free(i);
+			}
+			else
+			{
+				if(!entry->held_back)
+				{
+					waiting = AL_TRUE;
+				}
+				i++;
+			}
+		}
+	}
+	*next_drain_token = s_pendingFreeClock;
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return waiting;
+}
+
+ALboolean ALmixer_GetPendingFreeToken(ALuint* drain_token)
+{
+	*drain_token = 0;
+	if( (AL_FALSE == ALmixer_Initialized) || (0 == PENDING_FREES_LOAD()) )
+	{
+		return AL_FALSE;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	*drain_token = s_pendingFreeClock;
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return AL_TRUE;
 }
 
 ALint ALmixer_GetTotalTime(ALmixer_Data* data)
