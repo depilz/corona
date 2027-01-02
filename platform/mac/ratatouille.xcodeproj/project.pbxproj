@@ -152,7 +152,6 @@
 		00572B8E12D2B9BB00FB6A11 /* Rtt_PlatformInAppStore.h in Headers */ = {isa = PBXBuildFile; fileRef = 00572B8A12D2B9BB00FB6A11 /* Rtt_PlatformInAppStore.h */; };
 		005DB22D1410606400B1B0DD /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 005DB22C1410606400B1B0DD /* Quartz.framework */; };
 		00602C3D153F9EA400A82C43 /* NSAlert-OAExtensions.m in Sources */ = {isa = PBXBuildFile; fileRef = 00602C3B153F9EA400A82C43 /* NSAlert-OAExtensions.m */; };
-		006DC6D913678511008DDB3D /* Reachability.m in Sources */ = {isa = PBXBuildFile; fileRef = 006DC6D713678511008DDB3D /* Reachability.m */; };
 		006DC6DF13678AB5008DDB3D /* Rtt_PlatformReachability.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 006DC6DD13678AB5008DDB3D /* Rtt_PlatformReachability.cpp */; };
 		006DC6E013678AB5008DDB3D /* Rtt_PlatformReachability.h in Headers */ = {isa = PBXBuildFile; fileRef = 006DC6DE13678AB5008DDB3D /* Rtt_PlatformReachability.h */; };
 		006E5C4E13AC126E005A90EE /* Rtt_PlatformAudioSessionManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 006E5C4C13AC126E005A90EE /* Rtt_PlatformAudioSessionManager.cpp */; };
@@ -672,7 +671,6 @@
 		A4FBC5531A2D5734004D9A01 /* Rtt_AppleDictionaryWrapper.mm in Sources */ = {isa = PBXBuildFile; fileRef = 000CE92112B7413200D9B6A4 /* Rtt_AppleDictionaryWrapper.mm */; };
 		A4FBC5541A2D5734004D9A01 /* Rtt_AppleEventSound.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 000CE92212B7413200D9B6A4 /* Rtt_AppleEventSound.cpp */; };
 		A4FBC5551A2D5734004D9A01 /* Rtt_ApplePlatform.mm in Sources */ = {isa = PBXBuildFile; fileRef = 000CE92612B7413200D9B6A4 /* Rtt_ApplePlatform.mm */; };
-		A4FBC5561A2D5734004D9A01 /* Rtt_AppleReachability.mm in Sources */ = {isa = PBXBuildFile; fileRef = 006DC6DB13678536008DDB3D /* Rtt_AppleReachability.mm */; };
 		A4FBC5571A2D5734004D9A01 /* Rtt_AppleTextAlignment.mm in Sources */ = {isa = PBXBuildFile; fileRef = 078DA94A176FBE4900A5193E /* Rtt_AppleTextAlignment.mm */; };
 		A4FBC5581A2D5734004D9A01 /* Rtt_AppleTextDelegateWrapperObjectHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = 005C8DEC142D506F00F12B30 /* Rtt_AppleTextDelegateWrapperObjectHelper.m */; };
 		A4FBC5591A2D5734004D9A01 /* Rtt_AppleTimer.mm in Sources */ = {isa = PBXBuildFile; fileRef = 000CE92812B7413200D9B6A4 /* Rtt_AppleTimer.mm */; };
@@ -753,7 +751,6 @@
 		C229DFE51B32221B00D87A7C /* CoronaMacros.h in Headers */ = {isa = PBXBuildFile; fileRef = A491861A1641DD6100A39286 /* CoronaMacros.h */; };
 		C229DFE61B32221B00D87A7C /* CoronaVersion.h in Headers */ = {isa = PBXBuildFile; fileRef = A40C523F16F847EA00AE2ECF /* CoronaVersion.h */; };
 		C229DFE71B32221B00D87A7C /* LuaHashMap.h in Headers */ = {isa = PBXBuildFile; fileRef = 0054B969138205E300BC962A /* LuaHashMap.h */; };
-		C229DFE81B32221B00D87A7C /* Reachability.h in Headers */ = {isa = PBXBuildFile; fileRef = 006DC6D613678511008DDB3D /* Reachability.h */; };
 		C229DFE91B32221B00D87A7C /* Rtt_Allocator.h in Headers */ = {isa = PBXBuildFile; fileRef = 00B73BBC12B71BF20057F594 /* Rtt_Allocator.h */; };
 		C229DFEA1B32221B00D87A7C /* Rtt_Archive.h in Headers */ = {isa = PBXBuildFile; fileRef = 000CE6BB12B73EE300D9B6A4 /* Rtt_Archive.h */; };
 		C229DFEB1B32221B00D87A7C /* Rtt_Array.h in Headers */ = {isa = PBXBuildFile; fileRef = 00B73BBE12B71BF20057F594 /* Rtt_Array.h */; };
@@ -950,7 +947,6 @@
 		C229E0B91B32221B00D87A7C /* CoronaVersion.c in Sources */ = {isa = PBXBuildFile; fileRef = A40C523E16F847EA00AE2ECF /* CoronaVersion.c */; };
 		C229E0BA1B32221B00D87A7C /* LuaHashMap.c in Sources */ = {isa = PBXBuildFile; fileRef = 0054B968138205E300BC962A /* LuaHashMap.c */; };
 		C229E0BB1B32221B00D87A7C /* OSXPackageApp.lua in Sources */ = {isa = PBXBuildFile; fileRef = C263C53B1B2145AB001ABE94 /* OSXPackageApp.lua */; };
-		C229E0BC1B32221B00D87A7C /* Reachability.m in Sources */ = {isa = PBXBuildFile; fileRef = 006DC6D713678511008DDB3D /* Reachability.m */; };
 		C229E0BD1B32221B00D87A7C /* Rtt_Allocator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 00B73BBB12B71BF20057F594 /* Rtt_Allocator.cpp */; };
 		C229E0BE1B32221B00D87A7C /* Rtt_Archive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 000CE6BA12B73EE300D9B6A4 /* Rtt_Archive.cpp */; };
 		C229E0BF1B32221B00D87A7C /* Rtt_Array.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 00B73BBD12B71BF20057F594 /* Rtt_Array.cpp */; };
@@ -1482,7 +1478,6 @@
 		C2DA96441B46460F00DAF684 /* Rtt_ImageSheetPaintAdapter.h in Headers */ = {isa = PBXBuildFile; fileRef = F5800DF71AE0320D00D11339 /* Rtt_ImageSheetPaintAdapter.h */; };
 		C2DA96451B46460F00DAF684 /* Rtt_GradientPaintAdapter.h in Headers */ = {isa = PBXBuildFile; fileRef = A475032617739BFE0064ABA0 /* Rtt_GradientPaintAdapter.h */; };
 		C2DA96461B46460F00DAF684 /* Rtt_WeakPtr.h in Headers */ = {isa = PBXBuildFile; fileRef = A46AC8B9178A25EA00BE6805 /* Rtt_WeakPtr.h */; };
-		C2DA96471B46460F00DAF684 /* Reachability.h in Headers */ = {isa = PBXBuildFile; fileRef = 006DC6D613678511008DDB3D /* Reachability.h */; };
 		C2DA96481B46460F00DAF684 /* Rtt_PlatformVideoProvider.h in Headers */ = {isa = PBXBuildFile; fileRef = 0797EB56181F0C0300FA57B5 /* Rtt_PlatformVideoProvider.h */; };
 		C2DA96491B46460F00DAF684 /* Rtt_MRuntimeDelegate.h in Headers */ = {isa = PBXBuildFile; fileRef = A42E68AC143AB5BA00693E3A /* Rtt_MRuntimeDelegate.h */; };
 		C2DA964A1B46460F00DAF684 /* Rtt_ShapeAdapterRoundedRect.h in Headers */ = {isa = PBXBuildFile; fileRef = A4B66B2417728CF90077B2BF /* Rtt_ShapeAdapterRoundedRect.h */; };
@@ -1548,7 +1543,6 @@
 		C2E993001A6B1A3100E99F46 /* Rtt_AppleDictionaryWrapper.mm in Sources */ = {isa = PBXBuildFile; fileRef = 000CE92112B7413200D9B6A4 /* Rtt_AppleDictionaryWrapper.mm */; };
 		C2E993011A6B1A3100E99F46 /* Rtt_AppleEventSound.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 000CE92212B7413200D9B6A4 /* Rtt_AppleEventSound.cpp */; };
 		C2E993021A6B1A3100E99F46 /* Rtt_ApplePlatform.mm in Sources */ = {isa = PBXBuildFile; fileRef = 000CE92612B7413200D9B6A4 /* Rtt_ApplePlatform.mm */; };
-		C2E993031A6B1A3100E99F46 /* Rtt_AppleReachability.mm in Sources */ = {isa = PBXBuildFile; fileRef = 006DC6DB13678536008DDB3D /* Rtt_AppleReachability.mm */; };
 		C2E993041A6B1A3100E99F46 /* Rtt_AppleTextAlignment.mm in Sources */ = {isa = PBXBuildFile; fileRef = 078DA94A176FBE4900A5193E /* Rtt_AppleTextAlignment.mm */; };
 		C2E993051A6B1A3100E99F46 /* Rtt_AppleTextDelegateWrapperObjectHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = 005C8DEC142D506F00F12B30 /* Rtt_AppleTextDelegateWrapperObjectHelper.m */; };
 		C2E993061A6B1A3100E99F46 /* Rtt_AppleTimer.mm in Sources */ = {isa = PBXBuildFile; fileRef = 000CE92812B7413200D9B6A4 /* Rtt_AppleTimer.mm */; };
@@ -2466,10 +2460,6 @@
 		00602C3A153F9EA400A82C43 /* NSAlert-OAExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = "NSAlert-OAExtensions.h"; sourceTree = "<group>"; };
 		00602C3B153F9EA400A82C43 /* NSAlert-OAExtensions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "NSAlert-OAExtensions.m"; sourceTree = "<group>"; };
 		00602C3C153F9EA400A82C43 /* README.markdown */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = README.markdown; sourceTree = "<group>"; };
-		006DC6D613678511008DDB3D /* Reachability.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Reachability.h; sourceTree = "<group>"; };
-		006DC6D713678511008DDB3D /* Reachability.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = Reachability.m; sourceTree = "<group>"; };
-		006DC6DA13678536008DDB3D /* Rtt_AppleReachability.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_AppleReachability.h; path = ../apple/Rtt_AppleReachability.h; sourceTree = "<group>"; };
-		006DC6DB13678536008DDB3D /* Rtt_AppleReachability.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = Rtt_AppleReachability.mm; path = ../apple/Rtt_AppleReachability.mm; sourceTree = "<group>"; };
 		006DC6DD13678AB5008DDB3D /* Rtt_PlatformReachability.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Rtt_PlatformReachability.cpp; sourceTree = "<group>"; };
 		006DC6DE13678AB5008DDB3D /* Rtt_PlatformReachability.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Rtt_PlatformReachability.h; sourceTree = "<group>"; };
 		006E5C4C13AC126E005A90EE /* Rtt_PlatformAudioSessionManager.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Rtt_PlatformAudioSessionManager.cpp; sourceTree = "<group>"; };
@@ -3392,7 +3382,7 @@
 		F57D17781BE2750800AABAC1 /* GameController.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = GameController.framework; path = System/Library/Frameworks/GameController.framework; sourceTree = SDKROOT; };
 		F5800DF61AE0320D00D11339 /* Rtt_ImageSheetPaintAdapter.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Rtt_ImageSheetPaintAdapter.cpp; path = Display/Rtt_ImageSheetPaintAdapter.cpp; sourceTree = "<group>"; };
 		F5800DF71AE0320D00D11339 /* Rtt_ImageSheetPaintAdapter.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_ImageSheetPaintAdapter.h; path = Display/Rtt_ImageSheetPaintAdapter.h; sourceTree = "<group>"; };
-		F583ABD82ADAF4F2002799CB /* NetworkPlugin.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = NetworkPlugin.xcodeproj; path = ../../plugins/network/mac/NetworkPlugin.xcodeproj; sourceTree = "<group>"; };
+		F583ABD82ADAF4F2002799CB /* NetworkPlugin.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = NetworkPlugin.xcodeproj; path = ../../plugins/network-next/mac/NetworkPlugin.xcodeproj; sourceTree = "<group>"; };
 		F58CA26D245651B2002191EA /* Rtt_HTTPClient.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Rtt_HTTPClient.h; sourceTree = "<group>"; };
 		F58CA27724565212002191EA /* Rtt_HTTPClient.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = Rtt_HTTPClient.mm; sourceTree = SOURCE_ROOT; };
 		F58CA27924565578002191EA /* Rtt_HTTPClientCommon.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Rtt_HTTPClientCommon.cpp; sourceTree = "<group>"; };
@@ -3805,24 +3795,6 @@
 			path = "../../external/Simple-NSAlert-with-Blocks";
 			sourceTree = "<group>";
 		};
-		006DC6D4136784D3008DDB3D /* DDGReachability */ = {
-			isa = PBXGroup;
-			children = (
-				006DC6D513678511008DDB3D /* Reachability */,
-			);
-			name = DDGReachability;
-			sourceTree = "<group>";
-		};
-		006DC6D513678511008DDB3D /* Reachability */ = {
-			isa = PBXGroup;
-			children = (
-				006DC6D613678511008DDB3D /* Reachability.h */,
-				006DC6D713678511008DDB3D /* Reachability.m */,
-			);
-			name = Reachability;
-			path = ../external/Reachability_2.0.4ddg/Reachability;
-			sourceTree = "<group>";
-		};
 		00B7340012B6F6E70057F594 /* external */ = {
 			isa = PBXGroup;
 			children = (
@@ -4229,7 +4201,6 @@
 		00B73C1312B71C040057F594 /* external */ = {
 			isa = PBXGroup;
 			children = (
-				006DC6D4136784D3008DDB3D /* DDGReachability */,
 				000CE89A12B73F7500D9B6A4 /* lsqlite3-7 */,
 				00B73C2612B71C320057F594 /* luaal */,
 			);
@@ -5258,8 +5229,6 @@
 				F54D1E111CA35968000B280E /* Rtt_AppleFont.mm */,
 				000CE92512B7413200D9B6A4 /* Rtt_ApplePlatform.h */,
 				000CE92612B7413200D9B6A4 /* Rtt_ApplePlatform.mm */,
-				006DC6DA13678536008DDB3D /* Rtt_AppleReachability.h */,
-				006DC6DB13678536008DDB3D /* Rtt_AppleReachability.mm */,
 				078DA949176FBE4900A5193E /* Rtt_AppleTextAlignment.h */,
 				078DA94A176FBE4900A5193E /* Rtt_AppleTextAlignment.mm */,
 				005C8DEB142D506F00F12B30 /* Rtt_AppleTextDelegateWrapperObjectHelper.h */,
@@ -5503,7 +5472,6 @@
 				C2DA96701B46460F00DAF684 /* CoronaMacros.h in Headers */,
 				C2DA96711B46460F00DAF684 /* CoronaVersion.h in Headers */,
 				C2DA96411B46460F00DAF684 /* LuaHashMap.h in Headers */,
-				C2DA96471B46460F00DAF684 /* Reachability.h in Headers */,
 				00B73BE812B71BF20057F594 /* Rtt_Allocator.h in Headers */,
 				C2DA962B1B46460F00DAF684 /* Rtt_Archive.h in Headers */,
 				00B73BEA12B71BF20057F594 /* Rtt_Array.h in Headers */,
@@ -5852,7 +5820,6 @@
 				C229DFE51B32221B00D87A7C /* CoronaMacros.h in Headers */,
 				C229DFE61B32221B00D87A7C /* CoronaVersion.h in Headers */,
 				C229DFE71B32221B00D87A7C /* LuaHashMap.h in Headers */,
-				C229DFE81B32221B00D87A7C /* Reachability.h in Headers */,
 				C229DFE91B32221B00D87A7C /* Rtt_Allocator.h in Headers */,
 				C229DFEA1B32221B00D87A7C /* Rtt_Archive.h in Headers */,
 				C229DFEB1B32221B00D87A7C /* Rtt_Array.h in Headers */,
@@ -6942,7 +6909,6 @@
 				A40C524016F847EA00AE2ECF /* CoronaVersion.c in Sources */,
 				0054B976138205E400BC962A /* LuaHashMap.c in Sources */,
 				C263C53E1B2146E8001ABE94 /* OSXPackageApp.lua in Sources */,
-				006DC6D913678511008DDB3D /* Reachability.m in Sources */,
 				00B73BE712B71BF20057F594 /* Rtt_Allocator.cpp in Sources */,
 				000CE76712B73EE300D9B6A4 /* Rtt_Archive.cpp in Sources */,
 				00B73BE912B71BF20057F594 /* Rtt_Array.cpp in Sources */,
@@ -7506,7 +7472,6 @@
 				A4FBC5531A2D5734004D9A01 /* Rtt_AppleDictionaryWrapper.mm in Sources */,
 				A4FBC5541A2D5734004D9A01 /* Rtt_AppleEventSound.cpp in Sources */,
 				A4FBC5551A2D5734004D9A01 /* Rtt_ApplePlatform.mm in Sources */,
-				A4FBC5561A2D5734004D9A01 /* Rtt_AppleReachability.mm in Sources */,
 				A4FBC5571A2D5734004D9A01 /* Rtt_AppleTextAlignment.mm in Sources */,
 				A4FBC5581A2D5734004D9A01 /* Rtt_AppleTextDelegateWrapperObjectHelper.m in Sources */,
 				A4FBC5591A2D5734004D9A01 /* Rtt_AppleTimer.mm in Sources */,
@@ -7550,7 +7515,6 @@
 				C229E0B91B32221B00D87A7C /* CoronaVersion.c in Sources */,
 				C229E0BA1B32221B00D87A7C /* LuaHashMap.c in Sources */,
 				C229E0BB1B32221B00D87A7C /* OSXPackageApp.lua in Sources */,
-				C229E0BC1B32221B00D87A7C /* Reachability.m in Sources */,
 				C229E0BD1B32221B00D87A7C /* Rtt_Allocator.cpp in Sources */,
 				C229E0BE1B32221B00D87A7C /* Rtt_Archive.cpp in Sources */,
 				C229E0BF1B32221B00D87A7C /* Rtt_Array.cpp in Sources */,
@@ -7910,7 +7874,6 @@
 				C2E993001A6B1A3100E99F46 /* Rtt_AppleDictionaryWrapper.mm in Sources */,
 				C2E993011A6B1A3100E99F46 /* Rtt_AppleEventSound.cpp in Sources */,
 				C2E993021A6B1A3100E99F46 /* Rtt_ApplePlatform.mm in Sources */,
-				C2E993031A6B1A3100E99F46 /* Rtt_AppleReachability.mm in Sources */,
 				C2E993041A6B1A3100E99F46 /* Rtt_AppleTextAlignment.mm in Sources */,
 				C2E993051A6B1A3100E99F46 /* Rtt_AppleTextDelegateWrapperObjectHelper.m in Sources */,
 				C2E993061A6B1A3100E99F46 /* Rtt_AppleTimer.mm in Sources */,

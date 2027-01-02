@@ -286,6 +286,7 @@ options.frameworks = {
 	'MediaPlayer',
 	'MessageUI',
 	'MobileCoreServices',
+	'Network',
 	'OpenAL',
 	'QuartzCore',
 	'Security',

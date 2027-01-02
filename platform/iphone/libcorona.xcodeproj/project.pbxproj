@@ -244,8 +244,6 @@
 		00D3F2211613E30E0095C5D6 /* Rtt_LuaCoronaBaseLib.c in Sources */ = {isa = PBXBuildFile; fileRef = 00D3F21E1613E30E0095C5D6 /* Rtt_LuaCoronaBaseLib.c */; };
 		00D3F2221613E30E0095C5D6 /* Rtt_LuaCoronaBaseLib.h in Headers */ = {isa = PBXBuildFile; fileRef = 00D3F21F1613E30E0095C5D6 /* Rtt_LuaCoronaBaseLib.h */; };
 		00D3F2231613E30E0095C5D6 /* Rtt_LuaCoronaBaseLib.m in Sources */ = {isa = PBXBuildFile; fileRef = 00D3F2201613E30E0095C5D6 /* Rtt_LuaCoronaBaseLib.m */; };
-		00E867D5136625DB00AAFA26 /* Reachability.h in Headers */ = {isa = PBXBuildFile; fileRef = 00E867D3136625DB00AAFA26 /* Reachability.h */; };
-		00E867D6136625DB00AAFA26 /* Reachability.m in Sources */ = {isa = PBXBuildFile; fileRef = 00E867D4136625DB00AAFA26 /* Reachability.m */; };
 		00E867D9136630D600AAFA26 /* Rtt_PlatformReachability.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 00E867D7136630D500AAFA26 /* Rtt_PlatformReachability.cpp */; };
 		00E867DA136630D600AAFA26 /* Rtt_PlatformReachability.h in Headers */ = {isa = PBXBuildFile; fileRef = 00E867D8136630D600AAFA26 /* Rtt_PlatformReachability.h */; };
 		00EBD7771641DA7C0075DC8D /* lpeg.c in Sources */ = {isa = PBXBuildFile; fileRef = 00EBD7751641DA7C0075DC8D /* lpeg.c */; };
@@ -1171,8 +1169,6 @@
 		00D3F21E1613E30E0095C5D6 /* Rtt_LuaCoronaBaseLib.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = Rtt_LuaCoronaBaseLib.c; sourceTree = "<group>"; };
 		00D3F21F1613E30E0095C5D6 /* Rtt_LuaCoronaBaseLib.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Rtt_LuaCoronaBaseLib.h; sourceTree = "<group>"; };
 		00D3F2201613E30E0095C5D6 /* Rtt_LuaCoronaBaseLib.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = Rtt_LuaCoronaBaseLib.m; sourceTree = "<group>"; };
-		00E867D3136625DB00AAFA26 /* Reachability.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Reachability.h; sourceTree = "<group>"; };
-		00E867D4136625DB00AAFA26 /* Reachability.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = Reachability.m; sourceTree = "<group>"; };
 		00E867D7136630D500AAFA26 /* Rtt_PlatformReachability.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Rtt_PlatformReachability.cpp; sourceTree = "<group>"; };
 		00E867D8136630D600AAFA26 /* Rtt_PlatformReachability.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Rtt_PlatformReachability.h; sourceTree = "<group>"; };
 		00EBD7751641DA7C0075DC8D /* lpeg.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = lpeg.c; path = ../../external/lpeg/lpeg.c; sourceTree = "<group>"; };
@@ -2222,7 +2218,6 @@
 			isa = PBXGroup;
 			children = (
 				A67E20131797220D0066FF47 /* Box2D */,
-				00E867D0136625AE00AAFA26 /* DDGReachability */,
 				000DCFFA12B084AE00042A5E /* lsqlite */,
 				000DCFF912B084A600042A5E /* luaal */,
 			);
@@ -2338,24 +2333,6 @@
 			);
 			name = LuaHashMap;
 			path = ../../external/LuaHashMap;
-			sourceTree = "<group>";
-		};
-		00E867D0136625AE00AAFA26 /* DDGReachability */ = {
-			isa = PBXGroup;
-			children = (
-				00E867D2136625DB00AAFA26 /* Reachability */,
-			);
-			name = DDGReachability;
-			sourceTree = "<group>";
-		};
-		00E867D2136625DB00AAFA26 /* Reachability */ = {
-			isa = PBXGroup;
-			children = (
-				00E867D3136625DB00AAFA26 /* Reachability.h */,
-				00E867D4136625DB00AAFA26 /* Reachability.m */,
-			);
-			name = Reachability;
-			path = ../external/Reachability_2.0.4ddg/Reachability;
 			sourceTree = "<group>";
 		};
 		00EBD7731641DA380075DC8D /* LPeg */ = {
@@ -3225,7 +3202,6 @@
 				000DCEFC12B082EF00042A5E /* luaal.h in Headers */,
 				0044F0E012CA9D74006EB396 /* Rtt_PlatformInAppStore.h in Headers */,
 				0044F1D912CAB806006EB396 /* Rtt_LuaLibInAppStore.h in Headers */,
-				00E867D5136625DB00AAFA26 /* Reachability.h in Headers */,
 				00E867DA136630D600AAFA26 /* Rtt_PlatformReachability.h in Headers */,
 				F587878C1C80ADCA0033F1D4 /* Rtt_TextureResourceExternalAdapter.h in Headers */,
 				0054B9241382055B00BC962A /* lua_hash_map.hpp in Headers */,
@@ -3890,7 +3866,6 @@
 				F5DE5BE8298109CA00BE463F /* CoronaMemory.cpp in Sources */,
 				0044F1DA12CAB806006EB396 /* Rtt_LuaLibInAppStore.cpp in Sources */,
 				A49EC13C1BD76DA10093F529 /* Rtt_KeyName.cpp in Sources */,
-				00E867D6136625DB00AAFA26 /* Reachability.m in Sources */,
 				50CFBAA21909A9CD00EAF03D /* Rtt_ParticleSystemObject.cpp in Sources */,
 				00E867D9136630D600AAFA26 /* Rtt_PlatformReachability.cpp in Sources */,
 				0054B9251382055B00BC962A /* LuaHashMap.c in Sources */,
