@@ -399,6 +399,9 @@ class Runtime : public MCallback,
 	public:
 		// to prevent recursive handleError!
 		bool fErrorHandlerRecursionGuard;
+	private:
+		// True from a sent "applicationSuspend" until its "applicationResume" is sent.
+		bool fIsSystemSuspendEventSent;
 	public:
 		const char* GetBuildId() { return fBuildId.GetString(); }
 

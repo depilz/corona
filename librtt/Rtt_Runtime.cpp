@@ -188,7 +188,8 @@ Runtime::Runtime(const MPlatform& platform, MCallback* viewCallback)
 	m_fAsyncResultStr(nullptr),
 	m_fAsyncThread(nullptr),
 #endif
-	fErrorHandlerRecursionGuard( false )
+	fErrorHandlerRecursionGuard( false ),
+	fIsSystemSuspendEventSent( false )
 {
 	Rtt_TRACE_SIM( ( "\n%s\n", Rtt_STRING_COPYRIGHT ) );
 	Rtt_TRACE_SIM( ( "\tVersion: %s\n", Rtt_STRING_VERSION ) );
@@ -1453,14 +1454,20 @@ Runtime::CoronaInvokeSystemSuspendEvent()
 	// If Corona (core) has already been suspended, don't trigger a callback.
 	// This only looks at the Corona Core suspend flag.
 	// This might need to be adjusted to deal with the possibility that only some subsystems may be suspended at a time.
-	if ( 0 == fIsSuspended )
+	// Never send a second "applicationSuspend" before its "applicationResume".
+	if ( 0 == fIsSuspended && ! fIsSystemSuspendEventSent )
 	{
+		fIsSystemSuspendEventSent = true;
 		// Invoke the user system event
 		OnSystemEvent( SystemEvent::kOnAppSuspend );
 		// Always do our suspend after the user so we don't get in the user's way, 
 		// e.g. shut down systems so their calls fail,
 		// e.g. suspend video objects which they may want to handle different (destroy objects)
-		OnInternalSystemEvent( SystemEvent::kOnAppSuspend );
+		// A listener may have resumed already; then nothing would answer this one.
+		if ( fIsSystemSuspendEventSent )
+		{
+			OnInternalSystemEvent( SystemEvent::kOnAppSuspend );
+		}
 	}
 }
 
@@ -1469,8 +1476,10 @@ Runtime::CoronaInvokeSystemResumeEvent()
 {
 	// Assumption: Corona has already been resumed at this point. This means the flag check can't look for being suspended.
 	Rtt_ASSERT( fIsSuspended <= 0 );
-	if ( 0 == fIsSuspended )
+	// Only answer an "applicationSuspend" that was sent: a silent suspend, or one before the runtime starts, sends none.
+	if ( 0 == fIsSuspended && fIsSystemSuspendEventSent )
 	{
+		fIsSystemSuspendEventSent = false;
 		// Always do our resume first so the user is oblvious that we were actually doing things.
 		OnInternalSystemEvent( SystemEvent::kOnAppResume );
 		// Invoke the user system event
