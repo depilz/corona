@@ -39,6 +39,7 @@
 #include "Rtt_AndroidWebPopup.h"
 #include "Rtt_AndroidWebViewObject.h"
 
+#include "AndroidAudioAssets.h"
 #include "AndroidDisplayObjectRegistry.h"
 #include "AndroidGLView.h"
 #include "NativeToJavaBridge.h"
@@ -354,11 +355,30 @@ AndroidPlatform::ValidateAssetFile(const char *assetFilename, const int assetSiz
 	return false;
 }
 
+static bool
+PathForStoredAudioAsset( NativeToJavaBridge &bridge, const char *filename, String &result )
+{
+	if ( !filename || strstr( filename, "://" ) )
+	{
+		return false;
+	}
+
+	// Decided once per process; any failure leaves resource audio on extraction.
+	static const bool isInstalled = AndroidAudioAssets::Install( NativeToJavaBridge::GetAssetManagerForStoredAssets() );
+	return isInstalled && !bridge.HasRuntimeBasePath() && AndroidAudioAssets::PathForStoredAsset( filename, result );
+}
+
 void 
 AndroidPlatform::PathForFile( const char *filename, MPlatform::Directory baseDir, U32 flags, String& result ) const
 {
 	// Initialize result to an empty string in case the file was not found.
 	result.Set(NULL);
+
+	if ( (flags & MPlatform::kOpenedByAudioMixer) && MPlatform::kResourceDir == baseDir
+		&& PathForStoredAudioAsset( *fNativeToJavaBridge, filename, result ) )
+	{
+		return;
+	}
 
 	// Fetch the path for the given file.
 	if (filename && strstr(filename, "://"))

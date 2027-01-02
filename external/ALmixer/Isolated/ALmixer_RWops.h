@@ -104,6 +104,11 @@ extern "C" {
 	extern ALMIXER_RWOPS_DECLSPEC ALmixer_RWops* ALMIXER_RWOPS_CALL ALmixer_RWFromFile(const char* file_name, const char* file_mode);
 	extern ALMIXER_RWOPS_DECLSPEC ALmixer_RWops* ALMIXER_RWOPS_CALL ALmixer_RWFromFP(FILE* file_pointer, char autoclose_flag);
 
+	/* Returns a stream for a file name it claims, or NULL to let fopen open the file. */
+	typedef ALmixer_RWops* (ALMIXER_RWOPS_CALL *ALmixer_RWFileOpener)(const char* file_name);
+	/* Read-mode ALmixer_RWFromFile asks this opener first; NULL (the default) restores plain fopen. */
+	extern ALMIXER_RWOPS_DECLSPEC void ALMIXER_RWOPS_CALL ALmixer_SetRWFileOpener(ALmixer_RWFileOpener opener);
+
 #define ALmixer_RWseek(rwops, offset, whence) (rwops)->seek(rwops, offset, whence)
 #define ALmixer_RWtell(rwops) (rwops)->seek(rwops, 0, SEEK_CUR)
 #define ALmixer_RWread(rwops, ptr, size, nitems) (rwops)->read(rwops, ptr, size, nitems)

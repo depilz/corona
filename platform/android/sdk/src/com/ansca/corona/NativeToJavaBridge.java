@@ -642,6 +642,27 @@ public class NativeToJavaBridge {
 		return destinationFile.getAbsolutePath();
 	}
 
+	protected static boolean callHasRuntimeBasePath( CoronaRuntime runtime ) {
+		return runtime.getPath().length() > 0;
+	}
+
+	protected static android.content.res.AssetManager callGetAssetManagerForStoredAssets() {
+		android.content.Context context = CoronaEnvironment.getApplicationContext();
+		if (context == null) {
+			return null;
+		}
+		// Expansion file entries override APK assets, and the native AssetManager cannot see them.
+		com.ansca.corona.storage.FileServices fileServices = new com.ansca.corona.storage.FileServices(context);
+		if (isExistingFile(fileServices.getMainExpansionFile()) || isExistingFile(fileServices.getPatchExpansionFile())) {
+			return null;
+		}
+		return context.getAssets();
+	}
+
+	private static boolean isExistingFile( java.io.File file ) {
+		return (file != null) && file.exists();
+	}
+
 	/**
 	 * Fetches the given image file's dimensions and mime type without loading the file.
 	 * @param imageFileName The path\file name of the image to fetch information from.
