@@ -39,7 +39,6 @@ import android.os.Vibrator;
 import android.provider.MediaStore;
 import android.provider.MediaStore.Images;
 import android.provider.Settings.Secure;
-import android.telephony.TelephonyManager;
 import android.util.Log;
 import android.webkit.MimeTypeMap;
 import android.view.WindowManager;
@@ -2002,24 +2001,6 @@ public class Controller {
 		return "unknown";
 	}
 	
-	protected String GetHardwareIdentifier()
-	{
-		String stringId = null;
-
-		try {
-			String permissionName = android.Manifest.permission.READ_PHONE_STATE;
-			if (myContext.checkCallingOrSelfPermission(permissionName) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-				TelephonyManager telephonyManager = (TelephonyManager)myContext.getSystemService(Context.TELEPHONY_SERVICE);
-				if (telephonyManager != null) {
-					stringId = telephonyManager.getDeviceId();
-				}
-			}
-		}
-		catch (Exception ex) { }
-
-		return stringId;
-	}
-
 	protected String GetOSIdentifier()
 	{
 		Context context = myContext;
@@ -2027,8 +2008,7 @@ public class Controller {
 			return null;
 		}
 
-		// Unable to fetch the phone ID from this device.
-		// Fallback to the OS installation's generated ID. (This ID changes when re-installing the OS.)
+		// The OS installation's generated ID. (This ID changes when re-installing the OS.)
 		return Secure.getString(context.getContentResolver(), Secure.ANDROID_ID);
 	}
 
@@ -2037,22 +2017,11 @@ public class Controller {
 		
 		switch ( identifierType ) {
 			case 0: // kDeviceIdentifier
-				// First attempt to fetch unique phone ID of this device. This ID will never change on the device.
-				// This will only work provided that the "READ_PHONE_STATE" permission has been set and this device is a phone.
-				String hardwareId = GetHardwareIdentifier();
-				if ((hardwareId != null) && (hardwareId.length() > 0)) {
-					stringId = hardwareId;
-				}
-
-				// Unable to fetch the phone ID from this device.
-				// Fallback to the OS installation's generated ID. (This ID changes when re-installing the OS.)
-				if ( null == stringId ) {
-					stringId = GetOSIdentifier();
-				}
+				stringId = GetOSIdentifier();
 				break;
 
 			case 1: // kHardwareIdentifier
-				stringId = GetHardwareIdentifier();
+				// The engine does not read a hardware ID (IMEI/MEID/ESN), so this is always an empty string.
 				break;
 
 			case 2: // kOSIdentifier

@@ -215,10 +215,11 @@ AndroidDevice::GetUniqueIdentifier( IdentifierType t ) const
 	switch ( t )
 	{
 		case MPlatformDevice::kDeviceIdentifier:
-			// The unique identifier can change depending on the state of the "READ_PHONE_STATE" permission, 
-			// so we can't cache the value retrieved the first time.
-			fUniqueIdentifier = Rtt_NEW( & fAllocator, String( & fAllocator ) );
-			fNativeToJavaBridge->GetUniqueIdentifier( t, fUniqueIdentifier );
+			if ( ! fUniqueIdentifier )
+			{
+				fUniqueIdentifier = Rtt_NEW( & fAllocator, String( & fAllocator ) );
+				fNativeToJavaBridge->GetUniqueIdentifier( t, fUniqueIdentifier );
+			}
 			result = fUniqueIdentifier->GetString();
 			break;
 		case MPlatformDevice::kHardwareIdentifier:
