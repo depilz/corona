@@ -53,7 +53,7 @@ Only `"available"` comes with other fields:
 | `time` | When it ended, in whole seconds, as `os.time()` gives them. |
 | `importance` | What the process was to the system shortly before: `"foreground"`, `"foregroundService"`, `"visible"`, `"perceptible"`, `"service"`, `"topSleeping"`, `"cantSaveState"`, `"cached"`, `"gone"` or `"unknown"`. |
 | `description` | Android's own text about the ending. Absent when Android gives none. Its wording can change between versions. |
-| `pss`, `rss` | The memory the process used, in kB, when Android last measured it. Absent when Android never did, which is common after a short run. |
+| `pss`, `rss` | The memory the process used, in kB, when Android last measured it. Absent when Android never did, which is common after a short run. It can be far from what the app really used at the end. |
 | `engineTag` | Set when the engine ended the app, or was about to: `"luaError"` or `"stuckSuspend"`. Absent otherwise. |
 
 The reasons:
@@ -62,7 +62,7 @@ The reasons:
 |---|---|---|
 | `"unknown"` | 0 | Android does not know. A reason newer than this engine also reads `"unknown"`, with its own `code`. |
 | `"exitSelf"` | 1 | The app ended its process itself, with `os.exit()` for example. |
-| `"signaled"` | 2 | A signal ended it. Some devices report a kill for lack of memory this way, with `exitStatus` 9. |
+| `"signaled"` | 2 | A signal ended it. An end with the memory full can read this way, with `exitStatus` 9, also on a device that reports others as `"lowMemory"`. |
 | `"lowMemory"` | 3 | The system needed the memory. |
 | `"crash"` | 4 | An error in Java code that nothing caught. |
 | `"crashNative"` | 5 | A crash in native code. |
@@ -172,6 +172,8 @@ The counts:
   without its screen, for a push message or a job for example. When that process ends, its record hides the one before, a
   crash included. `importance` is a hint: it is then `"service"` or `"cached"`, for example, as it also is when a game in
   the background ends.
+- **"available" does not prove an earlier game.** A Samsung phone can open a newly installed app by itself, without
+  showing it, and stop it. The first start then reads `"userRequested"`. This was seen on Android 12.
 - **The record does not say which version of the app ended.** After an update it can still be about the version before.
 - **The engine's mark takes the place of the app's.** Android keeps one short text per process for the next start, the
   process state summary. In the two cases of `engineTag`, and only then, the engine writes its mark there and replaces
