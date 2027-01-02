@@ -12,11 +12,13 @@ Windows runner with no secret, then uses what it built:
    cannot be read until a name in them gets quotes, one that has those quotes already, one with a column added with
    `DEFAULT true`, one with an index on such a column, whose rows cannot be changed until `REINDEX`, one with an index
    on `round()` that misses a row until `REINDEX`, and one with a `CHECK` on `date('now')`, which can be read and
-   takes no new row. The digests run once more with Windows' FIPS policy on (`--fips`, which only the workflow
-   passes): the script sets the policy, asks Windows in a new process whether it is on, and puts back what the
-   registry held, no value included; when Windows says it is off the line is UNTESTED. The built DLL, Simulator and
-   CoronaBuilder must name `bcrypt.dll` and hold no "CryptoPP"; the release's DLL must hold it, or the search proves
-   nothing and is UNTESTED. Last, the build's `LuaToCppFile.bat` must compile a good Lua file and refuse a broken one.
+   takes no new row. `sqlite-answers` runs in a fixed time zone, five hours behind UTC (`CASE_ENV` in the script):
+   GitHub's machines run on UTC, where two answers about dates that changed look the same. The digests run once more
+   with Windows' FIPS policy on (`--fips`, which only the workflow passes): the script sets the policy, asks Windows
+   in a new process whether it is on, and puts back what the registry held, no value included; when Windows says it is
+   off the line is UNTESTED. The built DLL, Simulator and CoronaBuilder must name `bcrypt.dll` and hold no "CryptoPP";
+   the release's DLL must hold it, or the search proves nothing and is UNTESTED. Last, the build's `LuaToCppFile.bat`
+   must compile a good Lua file and refuse a broken one.
 3. `windows-check.py java` needs no build. `windows-jre.py` lays a Temurin JDK 21 out as the installer's `jre` folder,
    and `keytool` and `jarsigner` run from it as the engine calls them; a wrong password is planted and must be refused.
    The JDK is the runner's own. When that is another Temurin 21 than the installer's, the line says UNTESTED.
