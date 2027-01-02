@@ -999,8 +999,6 @@ BEGIN
     IDS_CONSOLE_FREE        "Could not free console."
     IDS_DIR_s_NOTFOUND_INSTALL 
                             "Solar2D Simulator cannot find the directory %s.\nPlease re-run the installer."
-    IDS_FILE_s_NOTFOUND_INSTALL 
-                            "Solar2D Simulator cannot find the file %s.\nPlease re-run the installer."
     IDS_INVALID_ALIAS       "The password for the alias was not valid, or the Java JDK was not found."
     IDS_QUIT                "Quit"
     IDS_CONTINUE            "Continue"
@@ -1050,8 +1048,6 @@ BEGIN
     IDS_VIEW_EXPLORER       "View in E&xplorer"
     IDS_JDKNOTFOUND         "Could not find the Java Development Kit (JDK).  This is required in order to build for Android.\n\nWould you like to download it now?"
     IDS_INSTALLNOW          "Install now"
-    IDS_COULDNOTLOAD_s_ERR_d "Could not load %s, error %ld"
-    IDS_FUNCTION_s_IN_s     "Could not find %s in %s."
     IDS_APPCORRUPTED        "This application has been corrupted.  Please download and reinstall."
     IDS_CLICKBUYNOW         "Your trial evaluation has expired. To continue using, please click Buy Now to purchase the Solar2D."
     IDS_BUYNOW              "Upgrade Now"

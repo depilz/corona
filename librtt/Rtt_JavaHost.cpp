@@ -20,7 +20,6 @@
 #include "windows.h"
 #include "shellapi.h"  // ShellExecute()
 #include "WinString.h"
-#include "Resource.h"  // error string ids
 #ifdef Rtt_NO_GUI
 #include "Rtt_WinConsolePlatform.h"
 #else

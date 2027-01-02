@@ -449,20 +449,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "jdk-headers",
-      "name": "JDK headers",
-      "version": "v1.7.45",
-      "scope": "excluded",
-      "description": "Read at compile time only.",
-      "licenses": [{ "license": { "name": "The notice in each file" } }],
-      "properties": [
-        { "name": "corona:version-file", "value": "external/JDK7/ReadMe.txt" },
-        { "name": "corona:version-text", "value": "JDK {version} files" },
-        { "name": "corona:folder", "value": "external/JDK7" }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "7za",
       "name": "7-Zip command line",
       "version": "9.20",
@@ -472,19 +458,6 @@
       "properties": [
         { "name": "corona:version-file", "value": "platform/windows/Build.Tools/7za.exe" },
         { "name": "corona:version-text", "value": "7-Zip (A) {version}  Copyright" }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "zlib",
-      "name": "zlib",
-      "version": "1.2.3",
-      "description": "Inside zipalign.exe of the Android tools (Apache-2.0), which is shipped as a program and states no version of its own.",
-      "licenses": [{ "license": { "id": "Zlib" } }],
-      "cpe": "cpe:2.3:a:zlib:zlib:1.2.3:*:*:*:*:*:*:*",
-      "properties": [
-        { "name": "corona:version-file", "value": "platform/windows/Build.Tools/zipalign.exe" },
-        { "name": "corona:version-text", "value": " inflate {version} Copyright" }
       ]
     },
     {

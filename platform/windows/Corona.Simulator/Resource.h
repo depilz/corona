@@ -96,7 +96,6 @@
 #define IDS_CONSOLE_FAILED              530
 #define IDS_CONSOLE_FREE                531
 #define IDS_DIR_s_NOTFOUND_INSTALL      532
-#define IDS_FILE_s_NOTFOUND_INSTALL     533
 #define IDS_INVALID_ALIAS               534
 #define IDS_QUIT                        535
 #define IDS_CONTINUE                    536
@@ -111,8 +110,6 @@
 #define IDS_VIEW_EXPLORER               545
 #define IDS_JDKNOTFOUND                 546
 #define IDS_INSTALLNOW                  547
-#define IDS_COULDNOTLOAD_s_ERR_d        548
-#define IDS_FUNCTION_s_IN_s             549
 #define IDS_APPCORRUPTED                550
 #define IDS_CLICKBUYNOW                 551
 #define IDS_BUYNOW                      552

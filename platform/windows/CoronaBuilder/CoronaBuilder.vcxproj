@@ -286,7 +286,6 @@
     <ClInclude Include="..\Corona.Simulator\Rtt\Rtt_Win32AppPackager.h" />
     <ClInclude Include="..\Corona.Simulator\Rtt\Rtt_Win32AppPackagerParams.h" />
     <ClInclude Include="..\Corona.Simulator\Rtt\Rtt_WinPlatformServices.h" />
-    <ClInclude Include="Resource.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="..\..\..\tools\CoronaBuilder\Rtt_AppPackagerFactory.h" />
     <ClInclude Include="..\..\..\tools\CoronaBuilder\Rtt_BuildParams.h" />

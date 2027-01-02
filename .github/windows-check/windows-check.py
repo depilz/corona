@@ -26,7 +26,8 @@ Modes:
     assemble --engine <tree> --release <sdk dir> --sdk <dir>
                     an SDK folder as the installer lays it out: the release's files under the ones built here. Its
                     android-template.zip gets android/verification-metadata.xml and the sum of Gradle's distribution.
-                    The release's files of Apache Ant are left out; the build must not bring them back.
+                    The release's files of Apache Ant, and three that nothing reads, are left out; the build must not
+                    bring them back.
     pack --sdk <dir> --out <dir> --label <word> [--android-sdk <dir>] [--ant-launches <n>] [--record] <target>...
                     package .github/smoke-build/project with that SDK's CoronaBuilder: win32, html5, android.
                     android: Gradle refuses every download that is not in the list or differs from it. What it fetched
@@ -115,10 +116,11 @@ WRAPPER = "gradle/wrapper/gradle-wrapper.properties"
 # What release 3740 carried to run Apache Ant.
 ANT_FILES = ("Resources/ant.jar", "Resources/ant-launcher.jar", "Resources/AntInvoke.jar",
              "Resources/AntLiveManifest.jar", "Resources/build.xml", "APACHE LICENSE", "APACHE NOTICE")
+# What it carried and nothing reads.
+UNUSED_FILES = ("Resources/ListKeyStore.jar", "Resources/zipalign.exe", "Resources/build.properties")
 TEST_JAR = "Resources/_coronatest.jar"
-# The packager's two commands before Gradle.
+# The packager's command before Gradle.
 UNPACKS = re.compile(r'7za\.exe" x -y ".*" -o"([^"]+)"$')
-ZIPS = re.compile(r'7za\.exe" a -tzip "')
 # Gradle writes the app's own over these two of the template's, in its manifest step.
 GRADLE_WRITES = ("template/app/src/main/AndroidManifest.xml", "template/app/src/main/res/values/strings.xml")
 # A space, a character of cmd, an accent, and a letter outside the Western code page.
@@ -972,7 +974,7 @@ def assemble(args):
     checks = Checks()
     shutil.copytree(release, sdk)
     # The release's own copies would hide a build that still needs them.
-    removed = files_there(sdk, ANT_FILES)
+    removed = files_there(sdk, ANT_FILES + UNUSED_FILES)
     for name in removed:
         os.remove(os.path.join(sdk, name))
     named = shutil.ignore_patterns("*.exp", "*.ilk", "*.lib", "*.pdb", "lfs.dll", "CoronaBuilder.exe", "Native", "jre")
@@ -1000,9 +1002,10 @@ def assemble(args):
     url = pin_template(android_template(sdk), pins, GRADLE_SHA256)
     print(f"windows-check: info: assemble: android-template.zip pins {len(read_pins(pins))} files and {GRADLE_ZIP}; "
           f"its wrapper names {url}")
-    brought = files_there(sdk, ANT_FILES)
-    checks.record("assemble: no file of Apache Ant", not brought,
-                  f"the build brings {', '.join(brought)}" if brought else f"{len(removed)} of the release removed")
+    for what, names in (("no file of Apache Ant", ANT_FILES), ("no file that nothing reads", UNUSED_FILES)):
+        brought = files_there(sdk, names)
+        checks.record(f"assemble: {what}", not brought, f"the build brings {', '.join(brought)}" if brought else
+                      f"{len(set(removed).intersection(names))} of the release removed")
     own = os.path.join(built, "Corona", TEST_JAR)
     checks.record(f"assemble: {TEST_JAR}", os.path.isfile(own) and same_file(own, os.path.join(sdk, TEST_JAR)),
                   "the build's own file")
@@ -1388,9 +1391,9 @@ def pack_one(target, args, sdk, builder, project, work, out, env, checks):
 
 
 def check_commands(lines, ant_launches, checks):
-    """What an Android pack ran. No Ant is also what a pack with no step at all shows, so the step's own two count."""
+    """What an Android pack ran. No Ant is also what a pack with no step at all shows, so the step's own counts too."""
     for name, pattern, wanted in (("ant launches", r"org\.apache\.tools\.ant\.launch\.Launcher", ant_launches),
-                                  ("template unpacked by 7za.exe", UNPACKS, 1), ("input.zip made by 7za.exe", ZIPS, 1),
+                                  ("template unpacked by 7za.exe", UNPACKS, 1),
                                   ("gradle launches", r"gradlew\.bat", 1)):
         count = sum(re.search(pattern, line) is not None for line in lines)
         checks.record(f"android {name}", count == wanted, f"{count}, expected {wanted}")
@@ -1404,7 +1407,7 @@ def check_step(sdk, lines, checks, name):
     wanted = step_files(sdk)
     problems = step_problems(wanted, folders[0])
     checks.record(name, not problems, f"{len(problems)} problems" if problems else
-                  f"{len(wanted)} files of the template and the libraries are in the folder and in input.zip")
+                  f"{len(wanted)} files of the template and the libraries are in the folder")
     checks.tail("\n".join(problems))
 
 
@@ -1419,7 +1422,7 @@ def step_files(sdk):
 
 
 def step_problems(wanted, folder):
-    """What is not as the step must leave it. Gradle ran in the folder since, but input.zip is from before."""
+    """What is not as the step must leave it. Gradle ran in the folder since."""
     problems = [] if "template/app/libs/Corona.aar" in wanted else ["the SDK has no Corona.aar"]
     for name, digest in sorted(wanted.items()):
         path = os.path.join(folder, *name.split("/"))
@@ -1427,18 +1430,6 @@ def step_problems(wanted, folder):
             problems.append(f"{name}: not in the folder")
         elif name not in GRADLE_WRITES and file_hash(path) != digest:
             problems.append(f"{name}: differs in the folder")
-    package = os.path.join(folder, "input.zip")
-    if not os.path.isfile(package):
-        return problems + ["no input.zip"]
-    try:
-        packed = {name.replace("\\", "/"): digest for name, digest in listed_files(package).items()}
-    except zipfile.BadZipFile as error:
-        return problems + [f"input.zip: {error}"]
-    for name, digest in sorted(wanted.items()):
-        if packed.get(name) != digest:
-            problems.append(f"{name}: {'differs in' if name in packed else 'not in'} input.zip")
-    if "resource.car" in packed:
-        problems.append("resource.car: in input.zip")
     return problems
 
 
@@ -2461,18 +2452,15 @@ def failed_checks(check):
 def selftest_step(wrong):
     """The Android packager's step before Gradle: its commands, the folder it leaves, and where a damaged SDK stops."""
     unpack = 'Prepackage: running: "C:\\sdk\\7za.exe" x -y "C:\\sdk\\t.zip" -o"{}"'
-    package = 'Prepackage: running: "C:\\sdk\\7za.exe" a -tzip "C:\\t\\input.zip" "C:\\t\\*" -x!resource.car'
     gradle = 'Build: running: cmd /c gradlew.bat'
     ant = 'Prepackage: running: "java.exe" org.apache.tools.ant.launch.Launcher'
-    unpacked, zipped = "android template unpacked by 7za.exe", "android input.zip made by 7za.exe"
+    unpacked = "android template unpacked by 7za.exe"
     for what, lines, wanted in (
-            ("as they must be", [unpack, package, gradle], []),
-            ("an Ant launch", [ant, unpack, package, gradle], ["android ant launches"]),
-            ("no step", [gradle], [unpacked, zipped]),
-            ("not unpacked", [package, gradle], [unpacked]),
-            ("not zipped", [unpack, gradle], [zipped]),
-            ("unpacked twice", [unpack, unpack, package, gradle], [unpacked]),
-            ("no Gradle", [unpack, package], ["android gradle launches"])):
+            ("as they must be", [unpack, gradle], []),
+            ("an Ant launch", [ant, unpack, gradle], ["android ant launches"]),
+            ("no step", [gradle], [unpacked]),
+            ("unpacked twice", [unpack, unpack, gradle], [unpacked]),
+            ("no Gradle", [unpack], ["android gradle launches"])):
         expect(f"android commands: {what}", failed_checks(lambda checks: check_commands(lines, 0, checks)), wanted,
                wrong)
 
@@ -2491,16 +2479,12 @@ def selftest_step(wrong):
         aar, other, setup = "template/app/libs/Corona.aar", "template/app/libs/other.jar", "template/setup.bat"
         left = {**files, aar: "library", other: "libraries' own"}
 
-        def problems(in_folder=None, in_zip=None):
+        def problems(in_folder=None):
             """Of a folder as the step and Gradle leave it, but for these files: None takes one away."""
             shutil.rmtree(kept, ignore_errors=True)
             for name, text in {**left, GRADLE_WRITES[0]: "Gradle's", **(in_folder or {})}.items():
                 if text is not None:
                     write_text(os.path.join(kept, *name.split("/")), text)
-            with zipfile.ZipFile(os.path.join(kept, "input.zip"), "w") as archive:
-                for name, text in {**left, **(in_zip or {})}.items():
-                    if text is not None:
-                        archive.writestr(name, text)
             return step_problems(step_files(sdk), kept)
 
         for what, got, wanted in (
@@ -2510,11 +2494,7 @@ def selftest_step(wrong):
                 ("no Corona.aar", problems({aar: None}), [f"{aar}: not in the folder"]),
                 ("the template's library, not the SDK's", problems({other: "template's"}),
                  [f"{other}: differs in the folder"]),
-                ("no manifest", problems({GRADLE_WRITES[0]: None}), [f"{GRADLE_WRITES[0]}: not in the folder"]),
-                ("one file less in input.zip", problems(None, {aar: None}), [f"{aar}: not in input.zip"]),
-                ("one file changed in input.zip", problems(None, {GRADLE_WRITES[0]: "Gradle's"}),
-                 [f"{GRADLE_WRITES[0]}: differs in input.zip"]),
-                ("resource.car in input.zip", problems(None, {"resource.car": "x"}), ["resource.car: in input.zip"])):
+                ("no manifest", problems({GRADLE_WRITES[0]: None}), [f"{GRADLE_WRITES[0]}: not in the folder"])):
             expect(f"android folder: {what}", got, wanted, wrong)
         problems()
         name = "step"
@@ -2522,10 +2502,6 @@ def selftest_step(wrong):
                failed_checks(lambda checks: check_step(sdk, [unpack.format(kept)], checks, name)), [], wrong)
         expect("android folder: not in the log", failed_checks(lambda checks: check_step(sdk, [gradle], checks, name)),
                [f"{name} names its folder"], wrong)
-        os.remove(os.path.join(kept, "input.zip"))
-        expect("android folder: no input.zip", step_problems(step_files(sdk), kept), ["no input.zip"], wrong)
-        write_text(os.path.join(kept, "input.zip"), "PK")
-        expect("android folder: input.zip is cut", len(step_problems(step_files(sdk), kept)), 1, wrong)
         with set_aside(os.path.join(libraries, "Corona.aar")):
             expect("android folder: the SDK has no Corona.aar", step_problems(step_files(sdk), kept)[0],
                    "the SDK has no Corona.aar", wrong)
@@ -2600,11 +2576,6 @@ def selftest_android_packs(wrong):
                         archive.extractall(left)
                     failure = "failed to copy the Android libraries from " + android_libraries(root)
                     shutil.copytree(android_libraries(sdk), os.path.join(left, os.path.dirname(aar)))
-                    names = listed_files(left)
-                    with zipfile.ZipFile(os.path.join(left, "input.zip"), "w") as archive:
-                        for name in names:
-                            archive.write(os.path.join(left, name), name)
-                    lines.append(f'Prepackage: running: "{root}7za.exe" a -tzip "input.zip"')
                     failure = ""
                 except (OSError, zipfile.BadZipFile):
                     lines.append(f"ERROR: {failure}")
@@ -2676,12 +2647,13 @@ def selftest_android_packs(wrong):
 
 
 def selftest_assemble(wrong):
-    """The SDK folder of a made-up release and build: nothing of Apache Ant, and the build's own test library."""
+    """The SDK folder of a made-up release and build: nothing of Apache Ant, nothing unused, and the build's own test
+    library."""
     def assembled(in_build=(), without=()):
         with tempfile.TemporaryDirectory() as folder:
             release, engine = os.path.join(folder, "release"), os.path.join(folder, "engine")
             built = os.path.join(engine, "platform", "windows", "Bin")
-            for name in ("Corona Simulator.exe", TEST_JAR, *ANT_FILES):
+            for name in ("Corona Simulator.exe", TEST_JAR, *ANT_FILES, *UNUSED_FILES):
                 write_text(os.path.join(release, name), "release")
             os.makedirs(os.path.join(release, "Native", "Corona", "win", "bin"))
             os.makedirs(os.path.dirname(android_template(release)))
@@ -2701,6 +2673,9 @@ def selftest_assemble(wrong):
                  "Resources/AntLiveManifest.jar", "Resources/build.xml", "APACHE LICENSE", "APACHE NOTICE"):
         expect(f"an assembled folder with {name}", assembled(in_build=["Corona/" + name]),
                (1, ["no file of Apache Ant"]), wrong)
+    for name in ("Resources/ListKeyStore.jar", "Resources/zipalign.exe", "Resources/build.properties"):
+        expect(f"an assembled folder with {name}", assembled(in_build=["Corona/" + name]),
+               (1, ["no file that nothing reads"]), wrong)
     expect("an assembled folder without the build's test library", assembled(without=["Corona/" + TEST_JAR]),
            (1, [TEST_JAR]), wrong)
 

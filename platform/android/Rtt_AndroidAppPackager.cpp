@@ -245,9 +245,9 @@ AndroidAppPackager::Build( AppPackagerParams * params, const char * tmpDirBase )
     // This is not as foolproof as mkdtemp() but has the advantage of working on Win32
     if ( mkdir( mktemp(tmpDir) ) )
 	{
-		char* inputFile = Prepackage( params, tmpDir );
+		char* preparedDir = Prepackage( params, tmpDir );
 
-		if (inputFile) //offline build
+		if (preparedDir) //offline build
 		{
 			const AndroidAppPackagerParams * androidParams = (const AndroidAppPackagerParams *)params;
 
@@ -755,14 +755,13 @@ AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir 
 
 #if defined( Rtt_WIN_ENV )
 
-		const std::string tmpDirPath = tmpDir;
 		const std::string zipToolStr = EscapeArgument( ParentFolder( fResourcesDir.GetString(), 1 ) + "\\7za.exe" );
 
 		run( zipToolStr + " x -y " + EscapeArgument( templateZip ) + " -o" + tmpDirStr,
 			"failed to unpack the Android template " + templateZip );
 		if (failure.empty())
 		{
-			const std::string appLibs = tmpDirPath + "\\template\\app\\libs";
+			const std::string appLibs = std::string( tmpDir ) + "\\template\\app\\libs";
 			CopyDirectoryTreeSettings settings{};
 			settings.ParamsPointer = params;
 			settings.SourceDirectoryPath = gradleLibs.c_str();
@@ -777,9 +776,6 @@ AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir 
 				}
 			}
 		}
-		run( zipToolStr + " a -tzip " + EscapeArgument( tmpDirPath + "\\input.zip" ) + " " + EscapeArgument( tmpDirPath + "\\*" )
-				+ " -x!resource.car",
-			"failed to create input.zip in " + tmpDirPath );
 
 #else
 
@@ -806,15 +802,6 @@ AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir 
 				"/bin/mkdir -p " + appLibsStr + " && /bin/cp -RL " + EscapeArgument( gradleLibs + "/." ) + " " + appLibsStr,
 				"failed to copy the Android libraries from " + gradleLibs
 			},
-			{
-#if defined( Rtt_LINUX_ENV )
-				// Nothing reads the file, and Linux may not have "zip".
-				"cd " + tmpDirStr + " && { test ! -x /usr/bin/zip || /usr/bin/zip -qr input.zip . -x resource.car; }",
-#else
-				"cd " + tmpDirStr + " && /usr/bin/zip -qr input.zip . -x resource.car",
-#endif
-				"failed to create input.zip in " + std::string( tmpDir )
-			},
 		};
 		for ( const auto& step : steps )
 		{
@@ -836,10 +823,10 @@ AndroidAppPackager::Prepackage( AppPackagerParams * params, const char * tmpDir 
 
 		if ( iresult == 0 )
 		{
-			const char kDstName[] = "input.zip";
-			size_t resultLen = strlen( tmpDir ) + strlen( kDstName ) + sizeof( LUA_DIRSEP );
-			result = (char *) malloc( resultLen + 1 );
-			snprintf( result, resultLen, "%s" LUA_DIRSEP "%s", tmpDir, kDstName );
+			// Gradle works in the folder itself. Build() only asks whether there is a result.
+			const size_t resultSize = strlen( tmpDir ) + 1;
+			result = (char *) malloc( resultSize );
+			memcpy( result, tmpDir, resultSize );
 		}
 	}
 
