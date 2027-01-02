@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for codesign in the selftest: every signature fails.
+echo "codesign: signing refused by the selftest" >&2
+exit 1

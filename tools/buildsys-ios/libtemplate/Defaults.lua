@@ -280,7 +280,6 @@ options.frameworks = {
 	'CoreVideo',
 	'CoreText',
 	'GameKit',
-	'GLKit',
 	'ImageIO',
 	'MapKit',
 	'MediaPlayer',

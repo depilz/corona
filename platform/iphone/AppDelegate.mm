@@ -429,6 +429,7 @@ IsEnterprise()
 @property (nonatomic, retain) NSDictionary *launchOptions;
 @property (nonatomic, retain) NSDictionary *pendingLaunchOptions; // scene-based launch: held until the window scene connects
 @property (nonatomic, assign) BOOL didLaunch;
+@property (nonatomic, assign) BOOL suspendedInBackground; // the one suspend taken at enter-background
 
 + (BOOL)usesSceneLifecycle;
 - (BOOL)launchWithApplication:(UIApplication *)application options:(NSDictionary *)launchOptions;
@@ -1111,6 +1112,14 @@ SetLaunchArgs( UIApplication *application, NSDictionary *launchOptions, Rtt::Run
 {
 	[[self getCoronaAppDelegate] performSelector:_cmd withObject:application];
 	appEnteredBackground = YES;
+
+	// An app that never became active was never suspended by resign-active, so it is suspended while in the
+	// background. The view counts suspends: this one is undone exactly once, at enter-foreground.
+	if ( ! fIsAppStarted && view.runtime && ! self.suspendedInBackground )
+	{
+		[view suspend];
+		self.suspendedInBackground = YES;
+	}
 }
 
 // If UIApplicationExitsOnSuspend is false, then iOS will call applicationWillEnterForeground:
@@ -1118,6 +1127,12 @@ SetLaunchArgs( UIApplication *application, NSDictionary *launchOptions, Rtt::Run
 - (void)applicationWillEnterForeground:(UIApplication *)application
 {
 	appEnteredBackground = NO;
+
+	if ( self.suspendedInBackground )
+	{
+		self.suspendedInBackground = NO;
+		[view resume];
+	}
 
 	[[self getCoronaAppDelegate] performSelector:_cmd withObject:application];
 }

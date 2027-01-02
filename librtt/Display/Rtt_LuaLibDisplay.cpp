@@ -2456,6 +2456,11 @@ DisplayLibrary::captureScreen( lua_State *L )
     // Do a screenshot.
     BitmapPaint *paint = display.CaptureScreen( saveToFile,
                                                 false );
+#if defined( Rtt_AUTHORING_SIMULATOR ) && defined( Rtt_MAC_ENV )
+    // Run the queued unbind of the capture framebuffer now: the view's next flush reads it and crashes the driver
+    display.Invalidate();
+    display.Render();
+#endif
     if( ! paint )
     {
         CoronaLuaError( L, "display.captureScreen() unable to capture screen. The platform or device might not be supported" );
@@ -2609,6 +2614,11 @@ DisplayLibrary::captureBounds( lua_State *L )
     BitmapPaint *paint = display.CaptureBounds( &bounds,
                                                 saveToFile,
                                                 false );
+#if defined( Rtt_AUTHORING_SIMULATOR ) && defined( Rtt_MAC_ENV )
+    // Run the queued unbind of the capture framebuffer now: the view's next flush reads it and crashes the driver
+    display.Invalidate();
+    display.Render();
+#endif
     if( ! paint )
     {
         CoronaLuaError( L, "display.CaptureBounds() unable to capture screen bounds. The platform or device might not be supported" );
