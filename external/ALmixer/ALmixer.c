@@ -95,6 +95,11 @@
 	
 	#else
 		#include "SDL_thread.h"
+		typedef void SimpleSignal;
+		#define SimpleMutex_CreateSignal() NULL
+		#define SimpleMutex_DestroySignal(simple_signal)
+		#define SimpleMutex_PostSignal(simple_signal)
+		#define SimpleMutex_WaitSignal(simple_signal, timeout_ms)
 	#endif
 #endif
 
@@ -243,6 +248,7 @@ static ALuint Is_Playing_global = 0;
 static ALboolean g_StreamThreadEnabled = AL_FALSE;
 static SDL_mutex* s_simpleLock;
 static SDL_Thread* Stream_Thread_global = NULL;
+static SimpleSignal* s_updateThreadWake = NULL;
 #endif /* ENABLE_ALMIXER_THREADS */
 
 static LinkedList* s_listOfALmixerData = NULL;
@@ -413,6 +419,29 @@ static void Internal_LowerThreadPriority(SDL_Thread* simple_thread)
 #else
 	/* No-Op */
 #endif
+}
+
+static void Internal_WakeUpdateThread(void)
+{
+	if(NULL != s_updateThreadWake)
+	{
+		SimpleMutex_PostSignal(s_updateThreadWake);
+	}
+}
+
+static void Internal_DestroyUpdateThreadWake(void)
+{
+	SimpleMutex_DestroySignal(s_updateThreadWake);
+	s_updateThreadWake = NULL;
+}
+
+static ALboolean Internal_IsUpdateThreadIdle(void)
+{
+	ALboolean is_idle;
+	SDL_LockMutex(s_simpleLock);
+	is_idle = (0 == Is_Playing_global) && (AL_TRUE == g_StreamThreadEnabled);
+	SDL_UnlockMutex(s_simpleLock);
+	return is_idle;
 }
 #endif /* ENABLE_ALMIXER_THREADS */
 
@@ -2857,6 +2886,9 @@ fprintf(stderr, "error in rewind\n");
 
 	/* Add to the counter that something is playing */
 	Is_Playing_global++;
+#ifdef ENABLE_ALMIXER_THREADS
+	Internal_WakeUpdateThread();
+#endif
 	if(-1 == ret_flag)
 	{
 			fprintf(stderr, "BACKDOOR ERROR >>>>>>>>>>>>>>>>>>\n");
@@ -6441,13 +6473,21 @@ static int Stream_Data_Thread_Callback(void* data)
 		 */
 		if(0 == retval)
 		{
-			/* Let's be nice and make the thread sleep since
-			 * little work was done in update
-			 */
-			/* Make sure times are multiples of 10
-			 * for optimal performance and accuracy in Linux
-			 */
-			ALmixer_Delay(10);
+			if((NULL != s_updateThreadWake) && (AL_TRUE == Internal_IsUpdateThreadIdle()))
+			{
+				/* Waits only while no channel is in use; every play posts the signal. */
+				SimpleMutex_WaitSignal(s_updateThreadWake, -1);
+			}
+			else
+			{
+				/* Let's be nice and make the thread sleep since
+				 * little work was done in update
+				 */
+				/* Make sure times are multiples of 10
+				 * for optimal performance and accuracy in Linux
+				 */
+				ALmixer_Delay(10);
+			}
 		}
 		else
 		{
@@ -7034,6 +7074,7 @@ ALboolean ALmixer_Init(ALuint frequency, ALuint num_sources, ALuint refresh)
 		Number_of_Channels_global = 0;
 		return AL_FALSE;
 	}
+	s_updateThreadWake = SimpleMutex_CreateSignal();
 		
 	g_StreamThreadEnabled = AL_TRUE;
 	Stream_Thread_global = SDL_CreateThread(Stream_Data_Thread_Callback, NULL);
@@ -7041,6 +7082,7 @@ ALboolean ALmixer_Init(ALuint frequency, ALuint num_sources, ALuint refresh)
 	{
 		/* SDL sets the error message already? */
 		SDL_DestroyMutex(s_simpleLock);
+		Internal_DestroyUpdateThreadWake();
 		_free(source);
 		_free(ALmixer_Channel_List);
 		_free(Source_Map_List);
@@ -7591,6 +7633,7 @@ ALboolean ALmixer_InitMixer(ALuint num_sources)
 		Number_of_Channels_global = 0;
 		return AL_FALSE;
 	}
+	s_updateThreadWake = SimpleMutex_CreateSignal();
 		
 
 	g_StreamThreadEnabled = AL_TRUE;
@@ -7599,6 +7642,7 @@ ALboolean ALmixer_InitMixer(ALuint num_sources)
 	{
 		/* SDL sets the error message already? */
 		SDL_DestroyMutex(s_simpleLock);
+		Internal_DestroyUpdateThreadWake();
 		_free(source);
 		_free(ALmixer_Channel_List);
 		_free(Source_Map_List);
@@ -7726,6 +7770,8 @@ void ALmixer_SuspendUpdates()
 	/*	SDL_LockMutex(s_simpleLock); */
 	g_StreamThreadEnabled = AL_FALSE;
 	/*	SDL_UnlockMutex(s_simpleLock); */
+	/* An idle thread waits on the signal: wake it so it sees the flag and the join returns. */
+	Internal_WakeUpdateThread();
 	
 	SDL_WaitThread(Stream_Thread_global, NULL);
 	Stream_Thread_global = NULL;
@@ -7821,12 +7867,15 @@ void ALmixer_Quit()
 	ALmixer_Initialized = AL_FALSE;
 #ifdef ENABLE_ALMIXER_THREADS
 	g_StreamThreadEnabled = AL_FALSE;
+	/* An idle thread waits on the signal: wake it so it sees the flag and the join returns. */
+	Internal_WakeUpdateThread();
 	SDL_UnlockMutex(s_simpleLock);
 	/* This is safe to call with NULL thread, so we don't need to do anything special for interruptions. */
 	SDL_WaitThread(Stream_Thread_global, NULL);
 	Stream_Thread_global = NULL;
 
 	SDL_DestroyMutex(s_simpleLock);
+	Internal_DestroyUpdateThreadWake();
 #endif
 	g_inInterruption = AL_FALSE;
 	

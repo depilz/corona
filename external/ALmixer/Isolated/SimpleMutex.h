@@ -38,6 +38,13 @@ extern SIMPLE_MUTEX_DECLSPEC void SIMPLE_MUTEX_CALL SimpleMutex_DestroyMutex(Sim
 extern SIMPLE_MUTEX_DECLSPEC int SIMPLE_MUTEX_CALL SimpleMutex_LockMutex(SimpleMutex* simple_mutex);
 extern SIMPLE_MUTEX_DECLSPEC void SIMPLE_MUTEX_CALL SimpleMutex_UnlockMutex(SimpleMutex* simple_mutex);
 
+typedef struct SimpleSignal SimpleSignal;
+
+extern SIMPLE_MUTEX_DECLSPEC SimpleSignal* SIMPLE_MUTEX_CALL SimpleMutex_CreateSignal(void);
+extern SIMPLE_MUTEX_DECLSPEC void SIMPLE_MUTEX_CALL SimpleMutex_DestroySignal(SimpleSignal* simple_signal);
+extern SIMPLE_MUTEX_DECLSPEC void SIMPLE_MUTEX_CALL SimpleMutex_PostSignal(SimpleSignal* simple_signal);
+extern SIMPLE_MUTEX_DECLSPEC int SIMPLE_MUTEX_CALL SimpleMutex_WaitSignal(SimpleSignal* simple_signal, int timeout_ms);
+
 
 /* Ends C function definitions when using C++ */
 #ifdef __cplusplus
