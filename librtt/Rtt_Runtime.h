@@ -289,6 +289,11 @@ class Runtime : public MCallback,
 		bool IsSuspendOverrideProperty( U32 mask ) const { return (fSuspendOverrideProperties & mask) != 0; }
 		void ToggleSuspendOverrideProperty( U32 mask ) { fSuspendOverrideProperties ^= mask; }
 		void SetSuspendOverrideProperty( U32 mask, bool value );
+
+		// application.content.freeFocusOnMultitouchSwitch
+		bool FreesFocusOnMultitouchSwitch() const { return fFreesFocusOnMultitouchSwitch; }
+		// application.content.touchSamples
+		bool HasTouchSamples() const { return fHasTouchSamples; }
 	
 		bool IsCoronaKit() const { return kIsCoronaKit == ( fProperties & kIsCoronaKit ); }
 		
@@ -390,6 +395,8 @@ class Runtime : public MCallback,
 		const char *fSimulatorPlatformName;
 		int fDownloadablePluginsRef;
 		int fDownloadablePluginsCount;
+		bool fFreesFocusOnMultitouchSwitch;
+		bool fHasTouchSamples;
 		const MRuntimeDelegate *fDelegate;
 		mutable bool fShowingTrialMessages;
 

@@ -904,6 +904,7 @@ class HitEvent : public VirtualEvent
 	public:
 		void InvalidateTime();
 		void SetTime( double newValue ) const { fTime = newValue; }
+		double GetTime() const { return fTime; }
 
 	public:
 		void SetId( const void *newValue ) { fId = newValue; }
@@ -971,6 +972,14 @@ class TouchEvent : public HitEvent
 		Phase GetPhase() const { return (Phase)fPhase; }
 		static Phase phaseForType( int touchType );
 
+		// The points the OS batched into this event, oldest first, with the event's own point last.
+		// Each is 3 floats: x and y in screen coordinates, and how many ms before this event it happened.
+		// Does not own the array, which must outlive the dispatch.
+		void SetSamples( const float *samples, int numSamples ) { fSamples = samples; fNumSamples = numSamples; }
+
+	private:
+		void PushSamples( lua_State *L, const Display& display ) const;
+
 	public:
 		virtual const char* Name() const;
 		virtual int Push( lua_State *L ) const;
@@ -991,6 +1000,8 @@ class TouchEvent : public HitEvent
 	private:
 		U16 fPhase;
 		U16 fProperties;
+		int fNumSamples;
+		const float *fSamples; // Does not own
 		Real fXStartScreen;
 		Real fYStartScreen;
 		mutable Real fXStartContent;

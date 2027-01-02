@@ -12,6 +12,7 @@
 #include "Rtt_LuaLibSystem.h"
 
 #include "Display/Rtt_Display.h"
+#include "Display/Rtt_StageObject.h"
 #include "Display/Rtt_TextureFactory.h"
 #include "Rtt_LuaContext.h"
 #include "Display/Rtt_LuaLibDisplay.h"
@@ -1425,6 +1426,23 @@ MaskForEvent( MPlatformDevice::EventType t )
     return result;
 }
 
+static bool
+IsMultitouch( const Runtime& runtime )
+{
+    return runtime.Platform().GetDevice().DoesNotify( MPlatformDevice::kMultitouchEvent );
+}
+
+// With application.content.freeFocusOnMultitouchSwitch, a focus set in one mode does not outlive it.
+static void
+DidSwitchNotifications( Runtime& runtime, bool wasMultitouch )
+{
+    if ( runtime.FreesFocusOnMultitouchSwitch()
+         && IsMultitouch( runtime ) != wasMultitouch )
+    {
+        runtime.GetDisplay().GetStage()->RemoveAllFocus();
+    }
+}
+
 int
 LuaLibSystem::BeginListener( lua_State *L )
 {
@@ -1444,7 +1462,9 @@ LuaLibSystem::BeginListener( lua_State *L )
             else
 #endif
             {
+                bool wasMultitouch = IsMultitouch( * runtime );
                 runtime->Platform().GetDevice().BeginNotifications( t );
+                DidSwitchNotifications( * runtime, wasMultitouch );
             }
         }
     }
@@ -1471,7 +1491,9 @@ LuaLibSystem::EndListener( lua_State *L )
             else
 #endif
             {
+                bool wasMultitouch = IsMultitouch( * runtime );
                 runtime->Platform().GetDevice().EndNotifications( t );
+                DidSwitchNotifications( * runtime, wasMultitouch );
             }
         }
     }

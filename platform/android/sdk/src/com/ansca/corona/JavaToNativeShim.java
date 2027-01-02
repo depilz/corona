@@ -68,6 +68,8 @@ public class JavaToNativeShim {
     private static native void nativeInputDeviceStatusEvent(
     			long bridgeAddress, int coronaDeviceId, boolean hasConnectionStateChanged, boolean wasReconfigured);
     private static native void nativeTapEvent( long bridgeAddress, int x, int y, int count );
+    private static native boolean nativeHasTouchSamples( long bridgeAddress );
+    private static native void nativeSetTouchSamples( long bridgeAddress, float[] samples );
     private static native void nativeTouchEvent( long bridgeAddress, int x, int y, int xStart, int yStart, int type, long timestamp, int id, float pressure );
     private static native void nativeMouseEvent(
     			long bridgeAddress, int x, int y, int scrollX, int scrollY, long timestamp,
@@ -434,10 +436,27 @@ public class JavaToNativeShim {
 				isPrimaryButtonDown, isSecondaryButtonDown, isMiddleButtonDown);
 	}
 	
+	/** Determines if config.lua asks for touch samples. Call it on the runtime's thread, once config.lua was read. */
+	static boolean hasTouchSamples(CoronaRuntime runtime) {
+		if (runtime == null || runtime.wasDisposed()) {
+			return false;
+		}
+		return nativeHasTouchSamples(runtime.getJavaToNativeBridgeAddress());
+	}
+
+	/** Hands over the samples of the touch event that is raised next, if it has any. */
+	private static void setTouchSamples(CoronaRuntime runtime, com.ansca.corona.input.TouchTracker touchTracker) {
+		float[] samples = touchTracker.getLastPoint().getSamples();
+		if (samples != null) {
+			nativeSetTouchSamples(runtime.getJavaToNativeBridgeAddress(), samples);
+		}
+	}
+
 	public static void touchEvent(CoronaRuntime runtime, com.ansca.corona.input.TouchTracker touchTracker) {
 		if (runtime == null || runtime.wasDisposed()) {
 			return;
 		}
+		setTouchSamples(runtime, touchTracker);
 		nativeTouchEvent(runtime.getJavaToNativeBridgeAddress(), 
 				(int)touchTracker.getLastPoint().getX(),
 				(int)touchTracker.getLastPoint().getY(),
@@ -460,6 +479,7 @@ public class JavaToNativeShim {
 		if (runtime == null || runtime.wasDisposed()) {
 			return;
 		}
+		setTouchSamples(runtime, touchTracker);
 		nativeMultitouchEventAdd(runtime.getJavaToNativeBridgeAddress(), 
 				(int)touchTracker.getLastPoint().getX(),
 				(int)touchTracker.getLastPoint().getY(),

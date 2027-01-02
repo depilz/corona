@@ -53,6 +53,7 @@
 
 
 #include "Rtt_Event.h"
+#include <vector>
 #include "Rtt_GPU.h"
 #include "Rtt_MCallback.h"
 
@@ -999,6 +1000,22 @@ InitializeEvents( CoronaView *view, Rtt::TouchEvent *touchEvents, NSSet *touches
 	}
 }
 
+#ifndef Rtt_TVOS_ENV
+static void
+SetSamples( CoronaView *view, Rtt::TouchEvent& touchEvent, UITouch *touch, UIEvent *event, std::vector<float>& samples )
+{
+	// The last one is a copy of the touch itself
+	for ( UITouch *t in [event coalescedTouchesForTouch:touch] )
+	{
+		CGPoint point = [t locationInCoronaView:view];
+		samples.push_back( point.x );
+		samples.push_back( point.y );
+		samples.push_back( ( touch.timestamp - t.timestamp ) * 1000. );
+	}
+	touchEvent.SetSamples( samples.data(), (int)samples.size() / 3 );
+}
+#endif
+
 - (void)dispatchTouches:(NSSet *)touches withEvent:(UIEvent *)event
 {
 	using namespace Rtt;
@@ -1018,6 +1035,21 @@ InitializeEvents( CoronaView *view, Rtt::TouchEvent *touchEvents, NSSet *touches
 		Rtt_ASSERT( touchEvents );
 
 		InitializeEvents( self, touchEvents, touches, fTouchesData );
+
+#ifndef Rtt_TVOS_ENV
+		std::vector< std::vector<float> > samples; // Must outlive the dispatch
+		if ( _runtime && _runtime->HasTouchSamples() )
+		{
+			samples.resize( numEvents );
+			for ( int i = 0; i < numEvents; i++ )
+			{
+				if ( TouchEvent::kMoved == touchEvents[i].GetPhase() )
+				{
+					SetSamples( self, touchEvents[i], (UITouch *)touchEvents[i].GetId(), event, samples[i] );
+				}
+			}
+		}
+#endif
 
 		MultitouchEvent t( touchEvents, numEvents );
 		[self dispatchEvent: (&t)];
@@ -1116,6 +1148,11 @@ PrintTouches( NSSet *touches, const char *header )
 #else
 		Rtt::Real pressure = [CoronaView getTouchForce:touch];
 		Rtt::TouchEvent t( currentTouchPosition.x, currentTouchPosition.y, fStartTouchPosition.x, fStartTouchPosition.y, Rtt::TouchEvent::kMoved, pressure );
+		std::vector<float> samples; // Must outlive the dispatch
+		if ( _runtime && _runtime->HasTouchSamples() )
+		{
+			SetSamples( self, t, touch, event, samples );
+		}
 #endif
 		t.SetId( touch );
 		[self dispatchEvent: (&t)];

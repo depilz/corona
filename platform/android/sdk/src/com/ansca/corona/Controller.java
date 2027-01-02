@@ -255,6 +255,17 @@ public class Controller {
 		  && mySensorManager.isActive(JavaToNativeShim.EventTypeMultitouch);
 	}
 	
+	/** Set on the runtime's thread and read by the main thread for each touch. */
+	private volatile boolean myTouchSamplesEnabled;
+
+	void setTouchSamplesEnabled(boolean enabled) {
+		myTouchSamplesEnabled = enabled;
+	}
+
+	public boolean areTouchSamplesEnabled() {
+		return myTouchSamplesEnabled;
+	}
+
 	public synchronized void start() {
 		if ( !myInitialResume ) {
 			if(myRuntimeState == RuntimeState.Stopping || myRuntimeState == RuntimeState.Running) {

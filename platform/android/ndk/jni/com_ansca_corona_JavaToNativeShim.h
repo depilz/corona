@@ -253,6 +253,22 @@ JNIEXPORT void JNICALL Java_com_ansca_corona_JavaToNativeShim_nativeTapEvent
 
 /*
  * Class:     com_ansca_corona_JavaToNativeShim
+ * Method:    nativeHasTouchSamples
+ * Signature: (J)Z
+ */
+JNIEXPORT jboolean JNICALL Java_com_ansca_corona_JavaToNativeShim_nativeHasTouchSamples
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     com_ansca_corona_JavaToNativeShim
+ * Method:    nativeSetTouchSamples
+ * Signature: (J[F)V
+ */
+JNIEXPORT void JNICALL Java_com_ansca_corona_JavaToNativeShim_nativeSetTouchSamples
+  (JNIEnv *, jclass, jlong, jfloatArray);
+
+/*
+ * Class:     com_ansca_corona_JavaToNativeShim
  * Method:    nativeTouchEvent
  * Signature: (IIIIIJI)V
  */

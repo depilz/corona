@@ -412,7 +412,11 @@ public class InputHandler {
 					}
 
 					// Update the pointer's touch tracker.
-					touchPoint = new TouchPoint(xValue, yValue, event.getEventTime());
+					float[] samples = null;
+					if ((touchPhase == TouchPhase.MOVED) && fController.areTouchSamplesEnabled()) {
+						samples = getSamplesFrom(event, pointerIndex, touchTracker.getLastPoint().getTimestamp());
+					}
+					touchPoint = new TouchPoint(xValue, yValue, event.getEventTime(), samples);
 					touchTracker.updateWith(touchPoint, touchPhase, event.getPressure(pointerIndex));
 
 					// Prepare to raise the received touch event.
@@ -494,6 +498,32 @@ public class InputHandler {
 		// Consume the event by returning true.
 		return true;
     }
+
+	/**
+	 * Copies the points batched into the given "move" event for one pointer. See TouchPoint.getSamples().
+	 * @param lastTimestamp Time of the pointer's last raised event, in whole milliseconds. Points that are not newer are
+	 *                      left out. Android can deliver a computed point and then batch the raw ones before it with
+	 *                      that point's coordinates. A raw point of the same millisecond is left out with them.
+	 */
+	private static float[] getSamplesFrom(android.view.MotionEvent event, int pointerIndex, long lastTimestamp) {
+		int historySize = event.getHistorySize();
+		int firstIndex = 0;
+		while ((firstIndex < historySize) && (event.getHistoricalEventTime(firstIndex) <= lastTimestamp)) {
+			firstIndex++;
+		}
+
+		float[] samples = new float[3 * (historySize - firstIndex + 1)];
+		int offset = 0;
+		for (int index = firstIndex; index < historySize; index++) {
+			samples[offset++] = event.getHistoricalX(pointerIndex, index);
+			samples[offset++] = event.getHistoricalY(pointerIndex, index);
+			samples[offset++] = event.getEventTime() - event.getHistoricalEventTime(index);
+		}
+		samples[offset++] = event.getX(pointerIndex);
+		samples[offset++] = event.getY(pointerIndex);
+		samples[offset] = 0;
+		return samples;
+	}
 
 	/**
 	 * Posts tap events to Corona if the given motion event provides them.

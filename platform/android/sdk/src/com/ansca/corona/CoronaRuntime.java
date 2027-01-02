@@ -392,6 +392,12 @@ public class CoronaRuntime {
 		if (fWasDisposed) {
 			return;
 		}
+
+		// The config.lua file has been read by now. The controller is released on another thread when disposed.
+		Controller controller = fController;
+		if (controller != null) {
+			controller.setTouchSamplesEnabled(JavaToNativeShim.hasTouchSamples(this));
+		}
 		
 		// Notify the rest of the application about this event.
 		for (CoronaRuntimeWillLoadMainListener listener : cloneWillLoadMainListenerCollection()) {

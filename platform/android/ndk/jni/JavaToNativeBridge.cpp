@@ -909,11 +909,28 @@ absoluteTimeFromSystemClockUptime(Rtt::Runtime *runtimePointer, long time, Nativ
 	return currentAbsoluteTime - deltaTimeInMilliseconds;
 }
 
+bool
+JavaToNativeBridge::HasTouchSamples() const
+{
+	return fRuntime && fRuntime->HasTouchSamples();
+}
+
+void
+JavaToNativeBridge::SetTouchSamples(JNIEnv *env, jfloatArray samples)
+{
+	fTouchSamples.resize( env->GetArrayLength( samples ) );
+	env->GetFloatArrayRegion( samples, 0, (jsize)fTouchSamples.size(), fTouchSamples.data() );
+}
+
 // TODO: call Rtt::TouchEvent::phaseForType when above function is removed
 void 
 JavaToNativeBridge::TouchEvent(int x, int y, int xStart, int yStart, int touchType, long timestamp, int touchId, float pressure)
 {
 // 	NativeTrace trace( "JavaToNativeBridge::TouchEvent" );
+
+	// Taken on every exit, so that a later event never carries them. Must outlive the dispatch.
+	std::vector<float> samples;
+	samples.swap( fTouchSamples );
 
 	if ( fRuntime == NULL || fNativeToJavaBridge == NULL)
 		return;
@@ -921,6 +938,7 @@ JavaToNativeBridge::TouchEvent(int x, int y, int xStart, int yStart, int touchTy
 	Rtt::TouchEvent e( Rtt_FloatToReal( x ), Rtt_FloatToReal( y ), xStart, yStart, phaseForType(touchType), Rtt_FloatToReal( pressure ) );
 	e.SetId( (void*)touchId );
 	e.SetTime( absoluteTimeFromSystemClockUptime(fRuntime, timestamp, fNativeToJavaBridge) );
+	e.SetSamples( samples.data(), (int)samples.size() / 3 );
 	
 	fRuntime->DispatchEvent( e );
 }
@@ -1269,6 +1287,7 @@ JavaToNativeBridge::MultitouchEventAdd(
 	// Do not add another touch event to the multitouch buffer if the maximum has been reached.
 	if (fMultitouchEventCount >= kMaxMultitouchPointerEvents)
 	{
+		fTouchSamples.clear();
 		return;
 	}
 
@@ -1279,6 +1298,11 @@ JavaToNativeBridge::MultitouchEventAdd(
 		event.SetId((void*)touchId);
 	}
 	event.SetTime(absoluteTimeFromSystemClockUptime(fRuntime, timestamp, fNativeToJavaBridge));
+
+	std::vector<float>& samples = fMultitouchSamples[fMultitouchEventCount];
+	samples.swap(fTouchSamples);
+	fTouchSamples.clear();
+	event.SetSamples(samples.data(), (int)samples.size() / 3);
 
 	// Add the touch event to the buffer.
 	fMultitouchEventBuffer[fMultitouchEventCount] = event;
