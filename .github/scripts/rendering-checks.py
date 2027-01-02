@@ -400,7 +400,7 @@ def check_covered_frames(log):
     uncovered = None if back is None else log.next_index("after uncover", back)
     if uncovered is None:
         return UNKNOWN, "the log lacks a step: covered, background, active again, uncovered"
-    start, end, last = (log.frame_at(n) for n in (away, uncovered, len(log.samples) - 1))
+    start, end, last = (log.frame_at(n) for n in (away, uncovered - 1, len(log.samples) - 1))
     if start is None:
         return UNKNOWN, f"no Lua frame reported by the {BACKGROUND}"
     text = f"Lua frames advanced {end - start} while covered (0) and {last - end} once uncovered (needs {MIN_FRAMES})"
@@ -940,7 +940,8 @@ def covered_log(frames_while_covered, frames_after=150):
                      (12, f"NOTE {BACKGROUND}"), (12, totals("note", 200, lua(200, 1))),
                      (22, f"NOTE {FOREGROUND}"), (22, totals("note", 200, lua(200, 1))),
                      (22, f"NOTE {ACTIVE}"), (22, totals("note", 200, lua(200, 1, 1))),
-                     (28, "CMD probe.uncover"), (28, totals("after uncover", end, lua(end, 1, 1))),
+                     (27, totals("tick", end, lua(end, 1, 1))),
+                     (28, "CMD probe.uncover"), (28, totals("after uncover", end + 1, lua(end + 1, 1, 1))),
                      (32, totals("cmd", end + frames_after, lua(end + frames_after, 1, 1))))
 
 
