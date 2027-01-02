@@ -869,7 +869,7 @@ class CoronaSensorManager {
 			fHasReceivedData = true;
 
 			// Send location data to the Lua listener.
-			if (myCoronaRuntime != null && myCoronaRuntime.isRunning()) {
+			if (myCoronaRuntime != null && myCoronaRuntime.canQueueAnswers()) {
 				myCoronaRuntime.getTaskDispatcher().send(new com.ansca.corona.events.LocationTask(
 						location.getLatitude(),
 						location.getLongitude(),

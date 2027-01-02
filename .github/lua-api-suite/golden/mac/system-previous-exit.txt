@@ -1,0 +1,8 @@
+exitReport.addAndRemove=true
+exitReport.hasEventSource=false
+previousExit.again.fields=1
+previousExit.again.status=unsupported
+previousExit.fields=1
+previousExit.status=unsupported
+previousExit.type=table
+previousExitTrace=nil

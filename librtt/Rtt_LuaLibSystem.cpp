@@ -304,6 +304,15 @@ LuaLibSystem::getInfo( lua_State *L )
     {
         // This is a place where we can add system.getInfo() categories that return arbitrary types
         result = platform.PushSystemInfo( L, key );
+
+        // Lets an app tell a platform that cannot answer from an engine without this key, which returns nil.
+        if ( Rtt_StringCompare( key, "previousExit" ) == 0 && ( result == 0 || lua_isnil( L, -1 ) ) )
+        {
+            lua_createtable( L, 0, 1 );
+            lua_pushliteral( L, "unsupported" );
+            lua_setfield( L, -2, "status" );
+            result = 1;
+        }
     }
     
     return result;
@@ -1320,6 +1329,9 @@ static const char kKeyName[] = "key";
 static const char kInputDeviceStatusName[] = "inputDeviceStatus";
 static const char kMouseName[] = "mouse";
 static const char kFoldName[] = "fold";
+#if defined( Rtt_IPHONE_ENV )
+static const char kExitReportName[] = "exitReport";
+#endif
 
 static MPlatformDevice::EventType
 EventTypeForName( const char *eventName )
@@ -1382,6 +1394,12 @@ EventTypeForName( const char *eventName )
     {
         result = MPlatformDevice::kFoldEvent;
     }
+#if defined( Rtt_IPHONE_ENV )
+    else if ( strcmp( kExitReportName, eventName ) == 0 )
+    {
+        result = MPlatformDevice::kExitReportEvent;
+    }
+#endif
     
     return result;
 }

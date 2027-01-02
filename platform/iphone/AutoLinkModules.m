@@ -20,6 +20,7 @@ otool -l libplayer.a | grep -A 4 LC_LINKER_OPTION | grep string | grep -v '\-fra
 #endif
 @import MapKit;
 @import MessageUI;
+@import MetricKit;
 @import MobileCoreServices;
 @import OpenAL;
 @import Photos;

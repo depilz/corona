@@ -10,6 +10,7 @@
 #include "Core/Rtt_Build.h"
 
 #include "Rtt_IPhoneDevice.h"
+#include "Rtt_IPhoneExitReport.h"
 #include "Rtt_IPhoneOrientation.h"
 
 #include "Rtt_LuaContext.h"
@@ -121,7 +122,8 @@ IPhoneDevice::IPhoneDevice( Rtt_Allocator &allocator, CoronaView *view )
 	fView( view ),
 	fTracker(),
 	fPreviousOrientation( DeviceOrientation::kUnknown ),
-	fInputDeviceManager( &allocator )
+	fInputDeviceManager( &allocator ),
+	fExitReportSubscriber( nil )
 {
 }
 
@@ -135,6 +137,7 @@ IPhoneDevice::~IPhoneDevice()
 		kLocationEvent,
 		kHeadingEvent,
 		kMultitouchEvent,
+		kExitReportEvent,
 	};
 	const int kEventsLen = sizeof( kEvents ) / sizeof( kEvents[0] );
 	for ( int i = 0; i < kEventsLen; i++ )
@@ -145,7 +148,8 @@ IPhoneDevice::~IPhoneDevice()
 			EndNotifications( t );
 		}
 	}
-	
+	[fExitReportSubscriber release];
+
 	fView = nil; // Weak ref, so no release.
 }
 
@@ -394,6 +398,7 @@ IPhoneDevice::HasEventSource( EventType type ) const
 		case MPlatformDevice::kHeadingEvent:
 		case MPlatformDevice::kMultitouchEvent:
 		case MPlatformDevice::kInputDeviceStatusEvent:
+		case MPlatformDevice::kExitReportEvent:
 			hasEventSource = true;
 			break;
 		case MPlatformDevice::kKeyEvent:
@@ -474,6 +479,23 @@ IPhoneDevice::BeginNotifications( EventType type ) const
 			[fView startHingeMonitoring];
 			break;
 		}
+		case MPlatformDevice::kExitReportEvent:
+		{
+			if ( ! fExitReportSubscriber )
+			{
+				fExitReportSubscriber = [[CoronaExitReportSubscriber alloc] init];
+			}
+
+			__block CoronaView *view = fView; // __block, so that the handler does not retain the view.
+			[fExitReportSubscriber startWithHandler:^( NSDictionary *event )
+			{
+				if ( view.runtime )
+				{
+					[view sendEvent:event];
+				}
+			}];
+			break;
+		}
 		default:
 			Rtt_ASSERT_NOT_REACHED();
 			break;
@@ -532,6 +554,11 @@ IPhoneDevice::EndNotifications( EventType type ) const
 		case MPlatformDevice::kFoldEvent:
 		{
 			// Keep observing so system.getInfo("foldState") stays current; FoldEvent dispatch is gated by DoesNotify().
+			break;
+		}
+		case MPlatformDevice::kExitReportEvent:
+		{
+			[fExitReportSubscriber stop];
 			break;
 		}
 		default:

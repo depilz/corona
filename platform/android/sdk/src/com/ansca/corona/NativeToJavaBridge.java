@@ -2243,6 +2243,12 @@ public class NativeToJavaBridge {
 				valuesPushed = 1;
 			}
 		}
+		else if (key.equals("previousExit")) {
+			valuesPushed = PreviousExit.push(luaState, context);
+		}
+		else if (key.equals("previousExitTrace")) {
+			valuesPushed = PreviousExit.pushTrace(luaState, context);
+		}
 
 		// Push nil if failed to fetch the requested value.
 		if (valuesPushed <= 0) {

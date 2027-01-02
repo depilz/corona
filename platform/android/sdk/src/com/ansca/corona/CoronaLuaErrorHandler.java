@@ -21,10 +21,17 @@ public class CoronaLuaErrorHandler implements com.naef.jnlua.JavaFunction {
 	/** Set true if an error dialog is currently being shown. */
 	private boolean fIsShowingError = false;
 
+	/** Set until the dialog of an error is on screen. If the activity restarts meanwhile, it appears over the new one. */
+	private volatile boolean fIsErrorPending = false;
+
 	private Controller fController;
 
 	void setController(Controller controller) {
 		fController = controller;
+		if (!fIsErrorPending) {
+			PreviousExit.untag(CoronaEnvironment.getApplicationContext());
+			fIsShowingError = false;
+		}
 	}
 
 	/**
@@ -158,6 +165,8 @@ public class CoronaLuaErrorHandler implements com.naef.jnlua.JavaFunction {
 		// By default or if the "unhandledError" listener returns false, we shutdown the app
 		if (bail)
 		{
+			PreviousExit.tag(CoronaEnvironment.getApplicationContext(), "luaError");
+
 			RuntimeException exception = new RuntimeException(builder.toString());
 			exception.setStackTrace(new StackTraceElement[] {});
 
@@ -220,9 +229,12 @@ public class CoronaLuaErrorHandler implements com.naef.jnlua.JavaFunction {
 		
 		// Display the error in an alert dialog on the UI thread.
 		fIsShowingError = true;
+		fIsErrorPending = true;
 		activity.runOnUiThread(new Runnable() {
 			@Override
 			public void run() {
+				fIsErrorPending = false;
+
 				// Do not continue if the activity has already been destroyed.
 				// This can happen if the Lua error occurred during an application exit.
 				android.app.Activity activity = com.ansca.corona.CoronaEnvironment.getCoronaActivity();
