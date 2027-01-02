@@ -622,6 +622,10 @@ PlatformOpenALPlayer::RetainInstance()
 		if ( starts_clean )
 		{
 			ALmixer_HaltChannel( -1 );
+			// A channel keeps its volumes after its sound ends, and the new run's first sounds take these channels.
+			ALmixer_SetMinVolumeChannel( -1, 0.0f );
+			ALmixer_SetMaxVolumeChannel( -1, 1.0f );
+			ALmixer_SetVolumeChannel( -1, 1.0f );
 			sOpenALPlayer->isSuspended = false;
 			// Only after the halt: a channel that ends lowers its group's channel count.
 			ALmixer_ResetGroups();
