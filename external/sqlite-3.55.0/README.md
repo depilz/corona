@@ -66,11 +66,15 @@ In everyday queries and saved databases. The check asks for an example of each: 
   did the same; on a device set to UTC nothing changes. Write `datetime('now')`. Times an app saved with `'now','utc'`
   are wrong by the time zone the device had then, summer time included, and do not match the new ones. Nothing corrects
   them, and the file does not say which time zone it was: the app has to decide whether to correct them, mark them or
-  leave them.
-- `ALTER TABLE ... ADD COLUMN` with a `CHECK` that a saved row breaks fails with "CHECK constraint failed", and the
-  column is not added: `ADD COLUMN level INTEGER DEFAULT 0 CHECK (level > 0)` in a table with rows. 3.19.0 added it,
-  with rows that broke their own `CHECK`. An app that changes its tables this way stops there, or finds no such column
-  later: correct the rows first, or give a `DEFAULT` that the `CHECK` accepts.
+  leave them. `datetime('now','utc','localtime')` gives the local time (was the time in UTC);
+  `datetime('now','localtime')` gives it in both versions.
+- `ALTER TABLE ... ADD COLUMN` with a `CHECK` checks the whole table. It fails with "CHECK constraint failed", and the
+  column is not added, when a saved row breaks the new `CHECK` or one the table already had:
+  `ADD COLUMN level INTEGER DEFAULT 0 CHECK (level > 0)` in a table with rows. 3.19.0 added it, with rows that broke
+  their own `CHECK`; in such a table every later column with a `CHECK` is refused until those rows are corrected. In a
+  table with a `CHECK` on `date('now')` it fails with "SQL logic error". An app that changes its tables this way stops
+  there, or finds no such column later: give a `DEFAULT` that the new `CHECK` accepts, and first correct the rows that
+  break an older `CHECK`, or a new one that looks at other columns.
 - `PRAGMA table_info` gives the types `ANY`, `BLOB`, `INT`, `INTEGER`, `REAL` and `TEXT` in capitals, also when the
   table was made with `integer`. Other types, `varchar(10)` for one, stay as they were written. Turn the text into
   capitals before comparing it.
@@ -111,5 +115,5 @@ Others:
   an aggregate, `?1000`, `1_000`, the `auto` and `subsec` date modifiers.
 
 `.github/windows-check/golden/sqlite*.changed-since-release.txt` name each answer that differs from the release.
-The two questions about `'now'` need a time zone that is not UTC, and GitHub's machines run on UTC, so the check gives
-`sqlite-answers.lua` one that is five hours behind it.
+The two answers about `'now'` that changed show it only in a time zone that is not UTC, and GitHub's machines run on
+UTC, so the check gives `sqlite-answers.lua` one that is five hours behind it.
