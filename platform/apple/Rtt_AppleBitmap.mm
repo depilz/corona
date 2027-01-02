@@ -1099,15 +1099,13 @@ AppleTextBitmap::Crop( U8 *bits, U32 marginX, U32 marginY, Ink ink ) const
 		memset( data + ( fBleedY + h ) * rowSize, 0, fBleedY * rowSize );
 	}
 
-	#ifdef Rtt_MAC_ENV
-		// How NSImage scales its pixels depends on its size, so those of the box come from an image of its size
-		U8 *box = data ? Draw( NULL, 0, 0, ink ) : NULL;
-		for ( size_t j = 0; box && j < h; j++ )
-		{
-			memcpy( data + ( fBleedY + j ) * rowSize + fBleedX * pixelSize, box + j * w * pixelSize, w * pixelSize );
-		}
-		Rtt_FREE( box );
-	#endif
+	// The margin can change the pixels of the box: iOS can put a glyph a fraction of a pixel aside, and NSImage scales by its size
+	U8 *box = data ? Draw( NULL, 0, 0, ink ) : NULL;
+	for ( size_t j = 0; box && j < h; j++ )
+	{
+		memcpy( data + ( fBleedY + j ) * rowSize + fBleedX * pixelSize, box + j * w * pixelSize, w * pixelSize );
+	}
+	Rtt_FREE( box );
 
 	return data;
 }
