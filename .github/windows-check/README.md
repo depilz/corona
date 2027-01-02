@@ -19,10 +19,17 @@ Windows runner with no secret, then uses what it built:
    off the line is UNTESTED. The built DLL, Simulator and CoronaBuilder must name `bcrypt.dll` and hold no "CryptoPP";
    the release's DLL must hold it, or the search proves nothing and is UNTESTED. Last, the build's `LuaToCppFile.bat`
    must compile a good Lua file and refuse a broken one.
-3. `windows-check.py assemble` lays the build over the release into one SDK folder.
-4. `windows-check.py pack` packs `.github/smoke-build/project` for Win32, the web and Android with that SDK's
-   CoronaBuilder.
-5. `windows-check.py simulator` tries to start the Simulator with Mesa's software OpenGL. It is a try: it cannot fail
+3. `windows-check.py java` needs no build. `windows-jre.py` lays a Temurin JDK 21 out as the installer's `jre` folder,
+   and `keytool` and `jarsigner` run from it as the engine calls them; a wrong password is planted and must be refused.
+   The JDK is the runner's own. When that is another Temurin 21 than the installer's, the line says UNTESTED.
+4. `windows-check.py assemble` lays the build over the release into one SDK folder, with that `jre`. Microsoft's
+   runtime files there, outside `jre`, must be the compiling Visual Studio's own, stand beside every program that
+   loads them, and have a version not older than `VC_TOOLS_VERSION` nor than the linker of a program that loads them.
+   The release's `msvcp140.dll` is planted in place of the build's, and must be refused.
+5. `windows-check.py pack` packs `.github/smoke-build/project` for Win32, the web and Android with that SDK's
+   CoronaBuilder. The Windows app must carry the template's `msvcp140.dll` and `vcruntime140.dll`, under the same
+   rules.
+6. `windows-check.py simulator` tries to start the Simulator with Mesa's software OpenGL. It is a try: it cannot fail
    the job, and the step "NOT TESTED - the Simulator did not start here" shows when it did not run. When the Simulator
    warns about the video hardware, the try answers "Ignore" as a user can, and it names the OpenGL files that were
    loaded. The project covers the screen with one colour and reads a pixel back; only the right colour counts.
@@ -36,14 +43,15 @@ Windows runner with no secret, then uses what it built:
 - **On any machine with Python 3**, no Windows needed:
 
   ```
+  python3 .github/scripts/windows-jre.py selftest
   python3 .github/scripts/windows-build.py selftest
   python3 .github/windows-check/windows-check.py selftest
   python3 .github/scripts/windows-files.py .
   ```
 
   The last one needs the submodules the workflow names in `SUBMODULES`.
-- **On a Windows machine** with Visual Studio 2022, the v142 tools and their MFC: run the `run:` lines of the
-  workflow's build job in their order, from the root of the repository.
+- **On a Windows machine** with Visual Studio 2022, the v143 tools and their MFC, and Windows SDK 10.0.26100: run the
+  `run:` lines of the workflow's build job in their order, from the root of the repository.
 
 `python3 .github/windows-check/windows-check.py --help` lists every mode and its options.
 

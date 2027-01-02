@@ -41,7 +41,7 @@ echo Compiling Lua %%F to $(OutDir)Resources\homescreen\%%~nxF ...
 )
 
 REM Copy all other Corona Simulator related files to the "Bin\Corona" directory.
-xcopy "$(VCInstallDir)redist\$(PlatformTarget)\Microsoft.VC$(PlatformToolsetVersion).MFC\*.dll" "$(OutDir)" /Y /I
+copy /y "$(VCInstallDir)Redist\MSVC\$(VCToolsRedistVersion)\x86\Microsoft.VC143.MFC\mfc140u.dll" "$(OutDir)" || exit /b 1
 xcopy "..\..\resources\Skins" "$(OutDir)Resources\Skins" /Y /I /E
 copy "..\Build.Tools\7za.exe" "$(OutDir)" /Y
 copy "..\Build.Tools\zipalign.exe" "$(OutDir)Resources" /Y

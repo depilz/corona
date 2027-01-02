@@ -1,7 +1,7 @@
 @echo off
 rem build.cmd <crypto|markdown|lua> <engine tree> <output folder>
 rem
-rem Compiles check-<name>.exe with the compiler of the Windows projects (v142, x86, /MD) and links the .lib and .obj
+rem Compiles check-<name>.exe with the compiler of the Windows projects (v143, x86, /MD) and links the .lib and .obj
 rem files the Release|Win32 solutions left in the tree. The projects compile some of those with /GL, which only the
 rem same compiler version can link.
 setlocal
@@ -18,10 +18,10 @@ if not defined WINDOWS_SDK_VERSION goto noversion
 rem vswhere is run from its own folder, so that no quoted path with "(x86)" goes through for /f.
 pushd "%ProgramFiles(x86)%\Microsoft Visual Studio\Installer" || exit /b 2
 set "VS="
-for /f "usebackq delims=" %%i in (`.\vswhere.exe -latest -products * -property installationPath`) do set "VS=%%i"
+for /f "usebackq delims=" %%i in (`.\vswhere.exe -latest -version "[17.0,18.0)" -products * -property installationPath`) do set "VS=%%i"
 popd
 if not defined VS (
-  echo build.cmd: no Visual Studio found by vswhere
+  echo build.cmd: no Visual Studio 2022 found by vswhere
   exit /b 2
 )
 call "%VS%\VC\Auxiliary\Build\vcvarsall.bat" x86 %WINDOWS_SDK_VERSION% -vcvars_ver=%VC_TOOLS_VERSION% || exit /b 2

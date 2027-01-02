@@ -24,7 +24,8 @@ copy "$(SolutionDir)Bin\Corona\CoronaLabs.Corona.Native.dll" "$(IntDir)AppTempla
 copy "$(SolutionDir)Bin\Corona\lua.dll" "$(IntDir)AppTemplate" /Y
 copy "$(SolutionDir)Bin\Corona\OpenAL32.dll" "$(IntDir)AppTemplate" /Y
 copy "$(SolutionDir)Bin\Corona\pthreads.dll" "$(IntDir)AppTemplate" /Y
-xcopy "$(VCInstallDir)redist\$(PlatformTarget)\Microsoft.VC$(PlatformToolsetVersion).CRT\*.dll" "$(IntDir)AppTemplate" /Y /I
+copy /y "$(VCInstallDir)Redist\MSVC\$(VCToolsRedistVersion)\x86\Microsoft.VC143.CRT\msvcp140.dll" "$(IntDir)AppTemplate" || exit /b 1
+copy /y "$(VCInstallDir)Redist\MSVC\$(VCToolsRedistVersion)\x86\Microsoft.VC143.CRT\vcruntime140.dll" "$(IntDir)AppTemplate" || exit /b 1
 xcopy "$(SolutionDir)Bin\Corona\Resources\Corona" "$(IntDir)AppTemplate\Resources" /Y /I
 
 REM Zip up the app template and copy it into the Corona directory. Needed for local builds via the Corona Simulator.

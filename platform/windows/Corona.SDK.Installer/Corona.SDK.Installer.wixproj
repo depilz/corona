@@ -74,7 +74,6 @@ copy "$(TargetPath)" "$(SolutionDir)Bin\$(ProjectName)"</PostBuildEvent>
    mkdir "$(SolutionDir)Bin\Corona"
    move /y "$(SolutionDir)Bin\Native" "$(SolutionDir)Bin\Corona\"
    move /y "$(SolutionDir)Bin\jre" "$(SolutionDir)Bin\Corona\"
-   move /y "$(SolutionDir)Bin\redist"\* "$(SolutionDir)Bin\Corona\"
 
    REM Compile all Corona related projects to the target directory.
    "$(DevEnvDir)devenv" "$(SolutionDir)Corona.Shell.sln" /rebuild "Release|Win32"
@@ -105,6 +104,9 @@ copy "$(TargetPath)" "$(SolutionDir)Bin\$(ProjectName)"</PostBuildEvent>
    xcopy /y "$(SolutionDir)Bin\Lua\lua.exe" "$(SolutionDir)Bin\Corona\Native\Corona\win\bin\"
    xcopy /y "$(SolutionDir)Bin\Lua\lua.dll" "$(SolutionDir)Bin\Corona\Native\Corona\win\bin\"
    xcopy /y "$(SolutionDir)Bin\Lua\luac.exe" "$(SolutionDir)Bin\Corona\Native\Corona\win\bin\"
+   copy /y "$(SolutionDir)Bin\Corona\msvcp140.dll" "$(SolutionDir)Bin\Corona\Native\Corona\win\bin\" || exit /b 1
+   copy /y "$(SolutionDir)Bin\Corona\vcruntime140.dll" "$(SolutionDir)Bin\Corona\Native\Corona\win\bin\" || exit /b 1
+   copy /y "$(SolutionDir)Bin\Corona\mfc140u.dll" "$(SolutionDir)Bin\Corona\Native\Corona\win\bin\" || exit /b 1
 
    REM Restore Corona Simulator.pdb
    copy "%25TEMP%25\Corona Simulator.pdb" "$(SolutionDir)Bin\Corona\"

@@ -503,26 +503,26 @@
     },
     {
       "type": "library",
-      "bom-ref": "jetbrains-runtime",
-      "name": "JetBrains Runtime",
-      "version": "17.0.6",
-      "description": "The Java the installer carries.",
+      "bom-ref": "temurin-jdk",
+      "name": "Eclipse Temurin JDK",
+      "version": "21.0.13.1+2",
+      "description": "The Java the installer carries, laid out from Adoptium's Windows x64 zip.",
       "licenses": [{ "expression": "GPL-2.0-only WITH Classpath-exception-2.0" }],
       "properties": [
-        { "name": "corona:version-file", "value": ".github/pins/downloads.txt" },
-        { "name": "corona:version-text", "value": "releases/download/1.0/jre.win32.7z {version}" }
+        { "name": "corona:version-file", "value": ".github/scripts/windows-jre.py" },
+        { "name": "corona:version-text", "value": "VERSION = \"{version}\"" }
       ]
     },
     {
       "type": "library",
       "bom-ref": "msvc-runtime",
       "name": "Microsoft Visual C++ runtime",
-      "version": "1.0",
-      "description": "DLLs the installer carries. The version is that of the archive they come from.",
+      "version": "14.44",
+      "description": "DLLs from the compiling Visual Studio: the installer carries three, every built Windows app two of them. The version is that of its tools.",
       "licenses": [{ "license": { "name": "Microsoft software license terms" } }],
       "properties": [
-        { "name": "corona:version-file", "value": ".github/pins/downloads.txt" },
-        { "name": "corona:version-text", "value": "releases/download/1.0/redist.win32.7z {version}" }
+        { "name": "corona:version-file", "value": ".github/workflows/windows-check.yml" },
+        { "name": "corona:version-text", "value": "VC_TOOLS_VERSION: \"{version}\"" }
       ]
     }
   ]

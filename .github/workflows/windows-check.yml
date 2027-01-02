@@ -44,8 +44,8 @@ concurrency:
 
 env:
   # The Visual C++ tools and Windows SDK the engine's projects are written for.
-  VC_TOOLS_VERSION: "14.29"
-  WINDOWS_SDK_VERSION: "10.0.19041.0"
+  VC_TOOLS_VERSION: "14.44"
+  WINDOWS_SDK_VERSION: "10.0.26100.0"
   # The submodules the three solutions read; windows-files.py fails when one of them is left out.
   SUBMODULES: >-
     external/Box2D external/live-libs
@@ -65,6 +65,7 @@ jobs:
         run: git submodule update --init --depth 1 --jobs 8 -- $SUBMODULES
       - name: Look up every file the Windows projects name
         run: |
+          python3 .github/scripts/windows-jre.py selftest
           python3 .github/scripts/windows-build.py selftest
           python3 .github/windows-check/windows-check.py selftest
           python3 .github/scripts/windows-files.py .
@@ -72,7 +73,7 @@ jobs:
   build:
     name: Windows build
     runs-on: windows-2022
-    # The limits of the steps add up to 137 minutes, so a step at its limit still leaves time to upload the logs.
+    # The limits of the steps add up to 133 minutes, so a step at its limit still leaves time to upload the logs.
     timeout-minutes: 140
     steps:
       # The release builds the repository's own bytes, so no line ends are converted here either.
@@ -102,66 +103,78 @@ jobs:
           git update-index --skip-worktree "$script"
           printf '@echo Not signed: %%1\r\n@exit /b 0\r\n' > "$script"
 
-      # The image has the v142 compiler but not its MFC and ATL; 16.11 is the Visual Studio release of the 14.29 tools.
-      - name: Install MFC for the v142 tools
-        id: mfc
+      # The image holds these: nothing is installed, and what is missing is named.
+      - name: Look for the compiler, MFC, the SDK and the runtime files
+        id: tools
         shell: powershell
-        timeout-minutes: 15
+        timeout-minutes: 3
         run: |
           $ErrorActionPreference = 'Stop'
           if (-not $env:VC_TOOLS_VERSION -or -not $env:WINDOWS_SDK_VERSION) { Write-Host '::error title=Versions::VC_TOOLS_VERSION and WINDOWS_SDK_VERSION must be set'; exit 1 }
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\Include\$env:WINDOWS_SDK_VERSION\um\Windows.h")) { Write-Host "::error title=Windows SDK::Windows SDK $env:WINDOWS_SDK_VERSION was not found"; exit 1 }
-          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
-          $vs = & "$installer\vswhere.exe" -latest -version '[17.0,18.0)' -products * -property installationPath
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -version '[17.0,18.0)' -products * -property installationPath
           if (-not $vs) { Write-Host '::error title=Visual Studio::Visual Studio 2022 was not found'; exit 1 }
-          function Find-Mfc {
-            Get-ChildItem "$vs\VC\Tools\MSVC" -Directory -Filter "$env:VC_TOOLS_VERSION.*" | Where-Object {
-              (Test-Path "$($_.FullName)\atlmfc\include\afxwin.h") -and
-              (Test-Path "$($_.FullName)\atlmfc\include\atlstr.h") -and
-              (Test-Path "$($_.FullName)\atlmfc\lib\x86\mfc140u.lib") -and
-              (Test-Path "$($_.FullName)\bin\Hostx86\x86\cl.exe") }
-          }
-          if (-not (Find-Mfc)) {
-            $start = Get-Date
-            $arguments = 'modify', '--installPath', "`"$vs`"", '--add', "Microsoft.VisualStudio.Component.VC.$env:VC_TOOLS_VERSION.16.11.MFC", '--quiet', '--norestart'
-            $process = Start-Process "$installer\vs_installer.exe" -ArgumentList $arguments -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
-            $code = $process.ExitCode
-            Write-Host "Installer ended with $code after $([int]((Get-Date) - $start).TotalSeconds) s"
-            if (@(0, 3010) -notcontains $code -or -not (Find-Mfc)) {
-              $logs = "$env:RUNNER_TEMP\windows-logs\installer"
-              New-Item -ItemType Directory -Force $logs | Out-Null
-              Get-ChildItem $env:TEMP -Filter 'dd_*' -File | Where-Object LastWriteTime -ge $start | Copy-Item -Destination $logs
-              Get-ChildItem $logs -Filter 'dd_*errors.log' | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
-              Write-Host "::error title=MFC is missing::The Visual Studio installer ended with $code and the $env:VC_TOOLS_VERSION MFC files are not there. Its logs are in the artifact."
-              exit 1
-            }
-          }
-          Write-Host "MFC found in $((Find-Mfc).FullName)"
+          # The versions the projects get when they name none: the tools folder and the folder of the runtime files.
+          $tools = "$(Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -ErrorAction SilentlyContinue)".Trim()
+          $redist = "$(Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt" -ErrorAction SilentlyContinue)".Trim()
+          Write-Host "Visual Studio $vs, tools '$tools', runtime files '$redist', Windows SDK $env:WINDOWS_SDK_VERSION"
+          $missing = @()
+          if (-not $tools.StartsWith("$env:VC_TOOLS_VERSION.")) { $missing += "tools $env:VC_TOOLS_VERSION as the default; the default is '$tools'" }
+          $msvc = "$vs\VC\Tools\MSVC\$tools"
+          $runtime = "$vs\VC\Redist\MSVC\$redist\x86"
+          $files = @(
+            "$msvc\bin\Hostx86\x86\cl.exe", "$msvc\atlmfc\include\afxwin.h", "$msvc\atlmfc\include\atlstr.h", "$msvc\atlmfc\lib\x86\mfc140u.lib",
+            "${env:ProgramFiles(x86)}\Windows Kits\10\Include\$env:WINDOWS_SDK_VERSION\um\Windows.h",
+            "$runtime\Microsoft.VC143.CRT\msvcp140.dll", "$runtime\Microsoft.VC143.CRT\vcruntime140.dll", "$runtime\Microsoft.VC143.MFC\mfc140u.dll")
+          $absent = @($files | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
+          Write-Host "Looked for $($files.Count) files; $($absent.Count) missing"
+          $missing += $absent
+          # Printed only: what the projects' copy lines get, here and after vcvars32.bat, which the release build calls.
+          $project = "$PWD\platform\windows\Corona.Native.Library.Win32\Corona.Native.Library.Win32.vcxproj"
+          $ask = "`"$vs\MSBuild\Current\Bin\MSBuild.exe`" `"$project`" -nologo -p:Configuration=Release.App -p:Platform=Win32 -getProperty:VCInstallDir -getProperty:VCToolsRedistVersion"
+          $batch = "$env:RUNNER_TEMP\runtime-folder.cmd"
+          Set-Content -LiteralPath $batch -Encoding ascii -Value '@echo off', 'echo MSBuild in this job:', $ask, "call `"$vs\VC\Auxiliary\Build\vcvars32.bat`" >nul", 'echo MSBuild after vcvars32.bat, VCToolsVersion=%VCToolsVersion%:', $ask
+          cmd /d /c $batch
+          if ($missing.Count) { $missing | ForEach-Object { Write-Host "::error title=Missing on this machine::$_" }; exit 1 }
           exit 0
+
+      # The image took this JDK from Adoptium's zip; another Temurin 21 still runs the tests, as UNTESTED.
+      - name: Lay the image's Java out as the jre folder
+        id: jre
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: |
+          if (-not $env:JAVA_HOME_21_X64) { Write-Host '::error title=Java::JAVA_HOME_21_X64 is not set on this machine'; exit 1 }
+          python .github/scripts/windows-jre.py lay "$env:JAVA_HOME_21_X64" "$env:RUNNER_TEMP\jre" --other-temurin-21
+
+      # keytool and jarsigner called as the engine calls them, with a wrong password planted; no build is needed.
+      - name: Test the keystore tools on that Java
+        if: ${{ !cancelled() && steps.jre.outcome == 'success' }}
+        timeout-minutes: 5
+        run: python .github/windows-check/windows-check.py java --jre "$env:RUNNER_TEMP\jre" --engine .
 
       # Each solution builds even after another one failed, so that one run shows every error.
       - name: Build Corona.Shell.sln
-        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 15
         run: python .github/scripts/windows-build.py build Corona.Shell.sln --out "$env:RUNNER_TEMP\windows-logs"
 
       - name: Build Corona.Simulator.sln
-        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 20
         run: python .github/scripts/windows-build.py build Corona.Simulator.sln --out "$env:RUNNER_TEMP\windows-logs"
 
       - name: Build CoronaBuilder.sln
-        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 10
         run: python .github/scripts/windows-build.py build CoronaBuilder.sln --out "$env:RUNNER_TEMP\windows-logs"
 
       - name: Report
-        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 2
         run: python .github/scripts/windows-build.py report --out "$env:RUNNER_TEMP\windows-logs"
 
       - name: The build changed no tracked file
-        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 2
         shell: bash
         run: |
@@ -174,7 +187,7 @@ jobs:
 
       # The three programs of host/ link the libraries the solutions left in the tree.
       - name: Build the test programs
-        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 5
         run: python .github/windows-check/windows-check.py build-host --engine . --host "$env:RUNNER_TEMP\host"
 
@@ -198,33 +211,33 @@ jobs:
       # answers of that case, for windows-check.py from-log. --fips turns on Windows' FIPS policy for one more digest
       # run; it changes the machine, which a runner may and a developer's machine should not.
       - name: Check the libraries
-        if: ${{ !cancelled() && steps.mfc.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           $release = @(if ('${{ steps.release.outcome }}' -eq 'success') { '--release', "$env:RUNNER_TEMP\release" })
           python .github/windows-check/windows-check.py libraries --engine . --host "$env:RUNNER_TEMP\host" --out "$env:RUNNER_TEMP\run-logs\libraries" --fips @release
 
-      # The release gives the parts this job does not build; the Android template gets the list of pinned downloads.
+      # The release gives the parts this job does not build, the jre the one laid out above; Android gets the pinned downloads.
       - name: Put an SDK folder together
         id: sdk
-        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && steps.jre.outcome == 'success' }}
         timeout-minutes: 5
-        run: python .github/windows-check/windows-check.py assemble --engine . --release "$env:RUNNER_TEMP\release" --sdk "$env:RUNNER_TEMP\sdk"
+        run: python .github/windows-check/windows-check.py assemble --engine . --release "$env:RUNNER_TEMP\release" --jre "$env:RUNNER_TEMP\jre" --sdk "$env:RUNNER_TEMP\sdk"
 
       - name: Package a Windows app and a web app
-        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outputs.ready == 'yes' }}
         timeout-minutes: 7
         run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built win32 html5
 
       - name: Package an Android app
-        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outputs.ready == 'yes' }}
         timeout-minutes: 20
         run: python .github/windows-check/windows-check.py pack --sdk "$env:RUNNER_TEMP\sdk" --out "$env:RUNNER_TEMP\run-logs\pack" --label built --android-sdk "$env:ANDROID_HOME" android
 
       # A try, not a check: the machine has no graphics card. It cannot fail the job; the next step says whether it ran.
       - name: Try to start the Simulator
         id: simulator
-        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outputs.ready == 'yes' }}
         continue-on-error: true
         timeout-minutes: 6
         run: |

@@ -643,42 +643,22 @@ jobs:
           del /q /f Native\Icon?
           del /q /f /s Native\Corona\tvos\frameworks
           del /q /f /s Native\Corona\mac\frameworks
+      # Adoptium's own zip of Eclipse Temurin JDK 21, its size and SHA-256 compared before windows-jre.py lays it out.
       - name: Put JRE in place
         shell: bash
         run: |
-          curl -sL https://github.com/coronalabs/binary-data/releases/download/1.0/jre.win32.7z -o jre.win32.7z
-          7z x jre.win32.7z -o"platform/windows/Bin" -y
-      - name: Put redistributables in place
-        shell: bash
-        run: |
-          curl -sL https://github.com/coronalabs/binary-data/releases/download/1.0/redist.win32.7z -o redist.win32.7z
-          7z x redist.win32.7z -o"platform/windows/Bin/redist" -y
+          curl -fsSL --retry 3 --retry-all-errors https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip -o temurin-jdk.zip
+          size=$(stat -c %s temurin-jdk.zip)
+          if [ "$size" != 205447663 ]; then echo "::error title=Java::temurin-jdk.zip has $size bytes, not 205447663"; exit 1; fi
+          echo "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2  temurin-jdk.zip" | sha256sum -c -
+          python .github/scripts/windows-jre.py lay temurin-jdk.zip platform/windows/Bin/jre
+          rm temurin-jdk.zip
       - name: Install Codesigning Tools
         shell: cmd
         run: |
           choco install dotnet-8.0-runtime --no-progress
           nuget install Microsoft.Windows.SDK.BuildTools -Version 10.0.22621.3233 -x
           nuget install Microsoft.Trusted.Signing.Client -Version 1.0.53 -x
-      - name: Missing VC Components
-        shell: powershell
-        run: |
-          Set-Location "C:\Program Files (x86)\Microsoft Visual Studio\Installer\"
-          $InstallPath = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise"
-          $componentsToAdd = @(
-            "Microsoft.VisualStudio.Component.VC.14.29.16.11.MFC"
-          )
-          [string]$workloadArgs = $componentsToAdd | ForEach-Object {" --add " +  $_}
-          $Arguments = ('/c', "vs_installer.exe", 'modify', '--installPath', "`"$InstallPath`"",$workloadArgs, '--quiet', '--norestart')
-          $process = Start-Process -FilePath cmd.exe -ArgumentList $Arguments -Wait -PassThru -WindowStyle Hidden
-          if ($process.ExitCode -eq 0)
-          {
-              Write-Host "components have been successfully added"
-          }
-          else
-          {
-              Write-Host "components were not installed"
-              exit 1
-          }
       - name: Build Corona Simulator
         shell: cmd
         run: |

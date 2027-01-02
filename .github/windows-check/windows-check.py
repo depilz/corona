@@ -23,11 +23,22 @@ Modes:
                     write the files a saved job log prints, after checking each one's line count and SHA-256. It takes
                     GitHub's time stamps and a byte-order mark; one file that does not match its first line, or a cut
                     block, and nothing is written. --golden defaults to golden/ beside this script.
-    assemble --engine <tree> --release <sdk dir> --sdk <dir>
-                    an SDK folder as the installer lays it out: the release's files under the ones built here. Its
-                    android-template.zip gets android/verification-metadata.xml and the sum of Gradle's distribution.
+    assemble --engine <tree> --release <sdk dir> --jre <dir> --sdk <dir>
+                    an SDK folder as the installer lays it out: the release's files under the ones built here, and the
+                    jre windows-jre.py laid out in place of the release's. Its android-template.zip gets
+                    android/verification-metadata.xml and the sum of Gradle's distribution. Microsoft's runtime files
+                    must be the compiling Visual Studio's own, beside every program that loads them, and not older than
+                    VC_TOOLS_VERSION or the linker of such a program; jre is left out.
+                    The release's msvcp140.dll is planted in place of the build's and must be refused.
+    java --jre <dir> --engine <tree>
+                    a jre as the engine uses it, no build needed: the release file and java -version name the version
+                    of windows-jre.py, or the line is UNTESTED with a warning when it is another Temurin 21; javac and
+                    jlink run; keytool lists the alias of platform/android/resources/debug.keystore and jarsigner signs
+                    a copy of _coronatest.jar with it, both as ListKeyStore.cpp calls them. No keystore content is
+                    printed. A wrong password is planted and must be refused.
     pack --sdk <dir> --out <dir> --label <word> [--android-sdk <dir>] [--ant-launches <n>] [--record] <target>...
                     package .github/smoke-build/project with that SDK's CoronaBuilder: win32, html5, android.
+                    win32: the app carries the template's msvcp140.dll and vcruntime140.dll, under the same rules.
                     android: Gradle refuses every download that is not in the list or differs from it. What it fetched
                     is hashed; the files outside the list are PINS NEEDED and printed between two marker lines:
                         windows-check: pins: pins-needed.txt: <n> lines, sha256 <hex>
@@ -59,6 +70,7 @@ import itertools
 import json
 import os
 import pathlib
+import posixpath
 import re
 import shutil
 import sqlite3
@@ -71,6 +83,8 @@ import time
 import zipfile
 from xml.etree import ElementTree
 
+# A script imported from .github/scripts would leave a __pycache__ there, which git sees.
+sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 GITHUB = os.path.dirname(HERE)
 SUITE = os.path.join(GITHUB, "lua-api-suite")
@@ -89,6 +103,24 @@ SIMULATOR_SECONDS = 60
 OUTPUT_TAIL_LINES = 40
 CASE_RUNS = itertools.count(1)
 NATIVE_DLL = "CoronaLabs.Corona.Native.dll"
+# Microsoft's runtime files the engine's programs load, and the two a built Windows app carries.
+RUNTIME_FILES = ("msvcp140.dll", "vcruntime140.dll", "mfc140u.dll")
+APP_RUNTIME = RUNTIME_FILES[:2]
+RUNTIME_DLL = re.compile(r"(msvcp|vcruntime|mfc|concrt)\w*\.dll", re.I)
+TOOLS = "Native/Corona/win/bin"
+# The Simulator loads it, so Windows looks for the runtime files it loads beside the Simulator.
+LOADED_FROM_ROOT = f"resources/{NATIVE_DLL.lower()}"
+# VS_FIXEDFILEINFO: its signature and structure version, then the file version's major and minor.
+VERSION_RESOURCE = struct.pack("<II", 0xFEEF04BD, 0x10000)
+JRE_SCRIPT = os.path.join(GITHUB, "scripts", "windows-jre.py")
+JAVA_SECONDS = 40
+EXE = ".exe" if WINDOWS else ""
+LINE_END = "\r\n" if WINDOWS else "\n"
+# What platform/shared/ListKeyStore.cpp gives keytool and jarsigner, and the keystore, passwords and alias of a debug
+# build (tools/CoronaBuilder/Rtt_AppPackagerAndroidFactory.cpp), in platform/android/resources beside the test jar.
+JAVA_TOOL_OPTIONS = "-Duser.language=en"
+DEBUG_KEYSTORE = ("debug.keystore", "android", "androiddebugkey")
+TEST_JAR = "_coronatest.jar"
 # The built programs that compute digests: each must name Windows' bcrypt.dll and hold no CryptoPP.
 DIGEST_PROGRAMS = (NATIVE_DLL, "Corona Simulator.exe", "CoronaBuilder.exe")
 FIPS_KEY = r"SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy"
@@ -778,8 +810,8 @@ def check_markdown(program, checks, work):
 
 # ---------------------------------------------------------------- the shipped DLL's exports
 
-def pe_exports(path):
-    """(machine, export names) of a DLL, read from the file itself."""
+def read_pe(path):
+    """(bytes, machine, linker version, offset of the data directories, address -> file offset) of a Windows program."""
     with open(path, "rb") as f:
         data = f.read()
     pe = struct.unpack_from("<I", data, 0x3C)[0]
@@ -797,6 +829,12 @@ def pe_exports(path):
                 return address - start + raw
         raise CannotCheck(f"{path}: address {address:#x} is in no section")
 
+    return data, machine, tuple(data[optional + 2:optional + 4]), directories, offset
+
+
+def pe_exports(path):
+    """(machine, export names) of a DLL, read from the file itself."""
+    data, machine, _, directories, offset = read_pe(path)
     address = struct.unpack_from("<I", data, directories)[0]
     if not address:
         return machine, []
@@ -806,6 +844,31 @@ def pe_exports(path):
         at = offset(struct.unpack_from("<I", data, offset(names) + 4 * i)[0])
         found.append(data[at:data.index(b"\0", at)].decode("ascii", "replace"))
     return machine, sorted(found)
+
+
+def pe_imports(path):
+    """(linker version, names of the DLLs Windows loads with it) of a Windows program, read from the file itself."""
+    data, _, linker, directories, offset = read_pe(path)
+    address = struct.unpack_from("<I", data, directories + 8)[0]
+    names = []
+    # One entry of 20 bytes per DLL, the address of its name at 12; an entry of zeros ends the table.
+    at = offset(address) if address else len(data)
+    while at + 20 <= len(data) and struct.unpack_from("<I", data, at + 12)[0]:
+        start = offset(struct.unpack_from("<I", data, at + 12)[0])
+        names.append(data[start:data.index(b"\0", start)].decode("ascii", "replace"))
+        at += 20
+    return linker, names
+
+
+def file_version(path):
+    """(major, minor) of a file's version, from its version resource; None when it has none."""
+    with open(path, "rb") as f:
+        data = f.read()
+    at = data.find(VERSION_RESOURCE)
+    if at < 0:
+        return None
+    high = struct.unpack_from("<I", data, at + 8)[0]
+    return high >> 16, high & 0xFFFF
 
 
 def check_exports(path, goldens, checks):
@@ -942,12 +1005,15 @@ def build_host(args):
 
 def assemble(args):
     """What the installer's pre-build does (Corona.SDK.Installer.wixproj), on top of a release: the release gives the
-    parts this machine does not build (the Android library and template, webtemplate.zip, jre), the build the rest."""
+    parts this machine does not build (the Android library and template, webtemplate.zip), the build the rest, and the
+    jre is the one given, as windows-jre.py laid it out."""
     release, sdk = find_release(args.release), os.path.abspath(args.sdk)
     built = os.path.join(os.path.abspath(args.engine), "platform", "windows", "Bin")
     if not os.path.isfile(os.path.join(built, "Corona", "Corona Simulator.exe")):
         raise CannotCheck(f"no Corona Simulator.exe in {built}\\Corona")
+    checks = Checks()
     shutil.copytree(release, sdk)
+    put_jre(os.path.abspath(args.jre), sdk)
     named = shutil.ignore_patterns("*.exp", "*.ilk", "*.lib", "*.pdb", "lfs.dll", "CoronaBuilder.exe", "Native", "jre")
 
     def skip(folder, names):
@@ -959,7 +1025,8 @@ def assemble(args):
     shutil.copytree(os.path.join(built, "Corona"), sdk, ignore=skip, dirs_exist_ok=True)
     tools = os.path.join(sdk, "Native", "Corona", "win", "bin")
     replaced = 0
-    for folder, names in (("Corona", ("lfs.dll", "CoronaBuilder.exe")), ("Lua", ("lua.exe", "lua.dll", "luac.exe"))):
+    for folder, names in (("Corona", ("lfs.dll", "CoronaBuilder.exe", *RUNTIME_FILES)),
+                          ("Lua", ("lua.exe", "lua.dll", "luac.exe"))):
         for name in names:
             shutil.copy2(os.path.join(built, folder, name), tools)
             replaced += 1
@@ -973,7 +1040,12 @@ def assemble(args):
     url = pin_template(android_template(sdk), pins, GRADLE_SHA256)
     print(f"windows-check: info: assemble: android-template.zip pins {len(read_pins(pins))} files and {GRADLE_ZIP}; "
           f"its wrapper names {url}")
-    return 0
+    # The folder is complete here: a runtime file that fails below must not keep the packs from being tried.
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write("ready=yes\n")
+    guarded("runtime files", lambda: check_sdk_runtime(release, sdk, checks), checks)
+    return checks.finish()
 
 
 def file_hash(path):
@@ -986,6 +1058,206 @@ def file_hash(path):
 
 def same_file(one, other):
     return os.path.isfile(other) and os.path.getsize(one) == os.path.getsize(other) and file_hash(one) == file_hash(other)
+
+
+# ---------------------------------------------------------------- Microsoft's runtime files
+
+def compiler_runtime():
+    """The x86 runtime files of the Visual Studio that compiles, the folder the projects' post-build copies from."""
+    vswhere = os.path.join(os.environ.get("ProgramFiles(x86)", ""), "Microsoft Visual Studio", "Installer", "vswhere.exe")
+    vs = subprocess.run([vswhere, "-latest", "-version", "[17.0,18.0)", "-products", "*", "-property", "installationPath"],
+                        capture_output=True, text=True).stdout.strip()
+    named = os.path.join(vs, "VC", "Auxiliary", "Build", "Microsoft.VCRedistVersion.default.txt")
+    if not vs or not os.path.isfile(named):
+        raise CannotCheck(f"no runtime files of Visual Studio 2022 here: {named}")
+    with open(named, encoding="utf-8-sig") as f:
+        return os.path.join(vs, "VC", "Redist", "MSVC", f.read().strip(), "x86")
+
+
+def tools_version():
+    """(major, minor) of the compiler, as the workflow names it."""
+    found = re.fullmatch(r"(\d+)\.(\d+)", os.environ.get("VC_TOOLS_VERSION", ""))
+    if not found:
+        raise CannotCheck("VC_TOOLS_VERSION is not set as <major>.<minor>")
+    return int(found.group(1)), int(found.group(2))
+
+
+def as_version(version):
+    return ".".join(map(str, version)) if version else "none"
+
+
+def program_files(root):
+    """{name with /: path} of the programs and DLLs under root, the Java folder left out: it brings its own."""
+    found = {}
+    for folder, _, names in os.walk(root):
+        for name in names:
+            relative = os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/")
+            if name.lower().endswith((".exe", ".dll")) and relative.split("/")[0].lower() != "jre":
+                found[relative] = os.path.join(folder, name)
+    return found
+
+
+def runtime_rows(files, required, compiler, tools):
+    """(ok, name, detail) of each rule on Microsoft's runtime files among files: the required ones are there, each
+    program finds the ones it loads in the folder it is loaded from, and each is the compiler's own file, with a
+    major.minor not lower than the compiler's nor than the linker's of a program that loads it."""
+    spelled = {name.lower(): name for name in files}
+    runtime = sorted(name for name in files if RUNTIME_DLL.fullmatch(posixpath.basename(name)))
+    programs = sorted(set(files) - set(runtime))
+    rows = [(name.lower() in spelled, f"{name} is there", "") for name in required]
+    newest, loading = {}, 0
+    for name in programs:
+        try:
+            linker, imports = pe_imports(files[name])
+        except (CannotCheck, struct.error, ValueError) as error:
+            rows.append((False, f"{name} is read", str(error)))
+            continue
+        folder = "" if name.lower() == LOADED_FROM_ROOT else posixpath.dirname(name)
+        loads = [dll for dll in imports if RUNTIME_DLL.fullmatch(dll)]
+        absent = [dll for dll in loads if posixpath.join(folder, dll).lower() not in spelled]
+        for dll in set(loads) - set(absent):
+            found = spelled[posixpath.join(folder, dll).lower()]
+            newest[found] = max(newest.get(found, (0, 0)), linker)
+        if loads:
+            loading += 1
+            rows.append((not absent, f"{name} finds its runtime files",
+                         f"{', '.join(absent)} not in {folder or 'the root'}" if absent else ", ".join(loads)))
+    for name in runtime:
+        version, linker = file_version(files[name]), newest.get(name, (0, 0))
+        rows.append((version is not None and version >= max(tools, linker), f"{name} is not older than the compiler",
+                     f"{as_version(version)}; the compiler {as_version(tools)}, the newest linker that loads it "
+                     f"{as_version(linker)}"))
+        own = glob.glob(os.path.join(glob.escape(compiler), "*", posixpath.basename(name)))
+        rows.append((bool(own) and same_file(files[name], own[0]), f"{name} is the compiler's own file",
+                     own[0] if own else f"not in {compiler}"))
+    rows.append((bool(loading and runtime), "runtime files looked at",
+                 f"{len(programs)} programs, {loading} of them load a runtime file, {len(runtime)} runtime files"))
+    return rows
+
+
+def sdk_runtime_rows(release, sdk, compiler, tools):
+    """The rules in the SDK folder, then once more with the release's msvcp140.dll planted, which they must refuse."""
+    files = program_files(sdk)
+    rows = runtime_rows(files, [*RUNTIME_FILES, *(f"{TOOLS}/{name}" for name in RUNTIME_FILES)], compiler, tools)
+    old = os.path.join(release, "msvcp140.dll")
+    planted = {name: old if name.lower() == "msvcp140.dll" else path for name, path in files.items()}
+    refused = os.path.isfile(old) and (False, "msvcp140.dll is not older than the compiler") in [
+        (ok, name) for ok, name, _ in runtime_rows(planted, [], compiler, tools)]
+    rows.append((refused, "planted: the release's msvcp140.dll is refused",
+                 as_version(file_version(old)) if os.path.isfile(old) else f"no {old}"))
+    return rows
+
+
+def app_runtime_rows(app, template, compiler, tools):
+    """The rules in a packed Windows app, which must carry the two files its template carries."""
+    with zipfile.ZipFile(template) as archive:
+        carried = {name.replace("\\", "/").lower() for name in archive.namelist()}
+    return ([(name in carried, f"Template.zip carries {name}", "") for name in APP_RUNTIME]
+            + runtime_rows(program_files(app), APP_RUNTIME, compiler, tools))
+
+
+def record_rows(rows, label, checks):
+    for ok, name, detail in rows:
+        checks.record(f"{label}{name}", ok, detail)
+
+
+def check_sdk_runtime(release, sdk, checks):
+    record_rows(sdk_runtime_rows(release, sdk, compiler_runtime(), tools_version()), "runtime: ", checks)
+
+
+def check_app_runtime(app, sdk, checks):
+    record_rows(app_runtime_rows(app, release_template(sdk), compiler_runtime(), tools_version()), "win32 runtime: ",
+                checks)
+
+
+# ---------------------------------------------------------------- Java
+
+def jre_script():
+    """windows-jre.py, which lays the installer's jre out: its VERSION and MAKER are what the jre must be."""
+    spec = importlib.util.spec_from_file_location("windows_jre", JRE_SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def put_jre(jre, sdk):
+    """The installer carries the jre windows-jre.py laid out, not the release's."""
+    if not os.path.isfile(os.path.join(jre, "bin", "jarsigner.exe")):
+        raise CannotCheck(f"no bin\\jarsigner.exe in {jre}, which the Simulator and CoronaBuilder look for")
+    target = os.path.join(sdk, "jre")
+    old = sum(len(names) for _, _, names in os.walk(target))
+    if os.path.isdir(target):
+        shutil.rmtree(target)
+    shutil.copytree(jre, target)
+    print(f"windows-check: info: assemble: jre: the release's {old} files replaced by the "
+          f"{sum(len(names) for _, _, names in os.walk(target))} of {jre}")
+
+
+def signature(jar):
+    """The signature files of a jar, which jarsigner writes anew; the test jar comes signed already."""
+    with zipfile.ZipFile(jar) as archive:
+        return {name: archive.read(name) for name in archive.namelist()
+                if re.fullmatch(r"META-INF/[^/]+\.SF", name, re.I)}
+
+
+def java_errors(output):
+    """Only the lines that say what went wrong: keytool -rfc prints the keystore's certificates, which stay out."""
+    return "\n".join(line for line in output.splitlines() if re.search(r"error|exception", line, re.I))
+
+
+def check_java(jre, resources, work, checks, run=run):
+    """The jre as the engine uses it: its version, and keytool and jarsigner called as ListKeyStore.cpp calls them."""
+    shipped = jre_script()
+    values = shipped.release_values({"release": (0, lambda: open(os.path.join(jre, "release"), "rb"))})
+    maker, version = values.get("IMPLEMENTOR", "?"), re.sub(r"-LTS$", "", values.get("JAVA_RUNTIME_VERSION", "?"))
+    if maker != shipped.MAKER or re.split(r"[.+-]", version)[0] != "21":
+        checks.record("the jre is a Temurin 21", False, f"{maker} {version}")
+    elif version != shipped.VERSION:
+        checks.say("UNTESTED", "the shipped Java",
+                   f"this jre is Temurin {version}; the installer ships {shipped.VERSION}")
+        if not checks.quiet:
+            print(f"::warning title=Shipped Java not tested::The Java tests ran on Temurin {version}, not on the "
+                  f"{shipped.VERSION} the installer ships.")
+    else:
+        checks.record("the jre is the shipped Java", True, f"{maker} {version}")
+    env = dict(os.environ, JAVA_TOOL_OPTIONS=JAVA_TOOL_OPTIONS)
+
+    def tool(name, *arguments):
+        return run([os.path.join(jre, "bin", name + EXE), *arguments], JAVA_SECONDS, env=env)
+
+    feature = version.split("+")[0]
+    for name, argument, wanted in (("java", "-version", f"Temurin-{version} "),
+                                   ("javac", "-version", f"javac {feature}"), ("jlink", "--version", feature)):
+        code, output = tool(name, argument)
+        if not checks.record(f"{name} {argument} names {version}", code == 0 and wanted in output, ended(code)):
+            checks.tail(output)
+    keystore, password, alias = os.path.join(resources, DEBUG_KEYSTORE[0]), *DEBUG_KEYSTORE[1:]
+    code, output = tool("keytool", "-list", "-keystore", keystore, "-storepass", password, "-rfc")
+    # Split as ListKeyStore.cpp splits it on Windows, where a line that does not end in \r\n is no alias.
+    aliases = [line[len("Alias name: "):] for line in output.split(LINE_END) if line.startswith("Alias name: ")]
+    if not checks.record("keytool lists the debug keystore's alias", code == 0 and aliases == [alias],
+                         f"{ended(code)}, {len(aliases)} aliases"):
+        checks.tail(java_errors(output))
+    jar, planted = os.path.join(work, TEST_JAR), os.path.join(work, "planted.jar")
+    for path in (jar, planted):
+        shutil.copyfile(os.path.join(resources, TEST_JAR), path)
+    before = signature(jar)
+    code, output = tool("jarsigner", "-keystore", keystore, "-storepass", password, "-keypass", password, jar, alias)
+    if not checks.record("jarsigner signs a copy of the test jar", code == 0 and before != signature(jar) != {},
+                         ended(code)):
+        checks.tail(java_errors(output))
+    code, output = tool("jarsigner", "-keystore", keystore, "-storepass", password + "-wrong", "-keypass", password,
+                        planted, alias)
+    checks.record("planted: jarsigner refuses a wrong password", code not in (0, None) and signature(planted) == before,
+                  ended(code))
+
+
+def java(args):
+    checks = Checks()
+    resources = os.path.join(os.path.abspath(args.engine), "platform", "android", "resources")
+    with work_folder() as work:
+        guarded("java", lambda: check_java(os.path.abspath(args.jre), resources, work, checks), checks)
+    return checks.finish()
 
 
 # ---------------------------------------------------------------- Android downloads, pinned
@@ -1322,6 +1594,8 @@ def pack_one(target, args, sdk, builder, project, work, out, env, checks):
     write_text(os.path.join(out, f"{args.label}-{target}.files.txt"),
                "".join(f"{digest}  {name}\n" for name, digest in sorted(files.items())))
     {"win32": verify_win32, "html5": verify_html5, "android": verify_android}[target](made, sdk, checks)
+    if target == "win32":
+        guarded("win32 runtime files", lambda: check_app_runtime(made, sdk, checks), checks)
     if target == "android":
         lines = tool_lines(output)
         for line in lines:
@@ -1752,6 +2026,8 @@ def selftest(args):
     selftest_everyday(wrong)
     selftest_fips(wrong)
     selftest_crypto_library(wrong)
+    selftest_runtime(wrong)
+    selftest_java(wrong)
     for compiles, code, made, wanted in ((True, 0, True, True), (True, 1, False, False), (True, 0, False, False),
                                          (False, 1, False, True), (False, 0, True, False), (False, 1, True, False),
                                          (False, 0, False, False), (False, None, False, False)):
@@ -2201,6 +2477,182 @@ def selftest_crypto_library(wrong):
         expect(f"Crypto++ search: {what}", words(built, sample), wanted, wrong)
 
 
+def fake_program(linker, imports):
+    """The smallest Windows program the readers here take: one section, which holds the import table."""
+    size = 20 * (len(imports) + 1)
+    entries, at = b"", 0x1000 + size
+    for name in imports:
+        entries += struct.pack("<5I", 0, 0, 0, at, 0)
+        at += len(name) + 1
+    section = entries + bytes(20) + b"".join(name.encode() + b"\0" for name in imports)
+    header = bytearray(0x200)
+    header[:2], header[0x40:0x44] = b"MZ", b"PE\0\0"
+    struct.pack_into("<I", header, 0x3C, 0x40)
+    struct.pack_into("<HH", header, 0x44, 0x14C, 1)
+    struct.pack_into("<H", header, 0x54, 224)
+    struct.pack_into("<HBB", header, 0x58, 0x10B, *linker)
+    struct.pack_into("<II", header, 0x58 + 96 + 8, 0x1000, size)
+    struct.pack_into("<4I", header, 0x58 + 224 + 8, len(section), 0x1000, len(section), 0x200)
+    return bytes(header) + section
+
+
+def fake_runtime(version, build=35211):
+    return b"MZ runtime " + VERSION_RESOURCE + struct.pack("<II", version[0] << 16 | version[1], build << 16)
+
+
+def selftest_runtime(wrong):
+    """The rules on Microsoft's runtime files, in a small SDK and a small packed app, each broken once."""
+    compiler = {"Microsoft.VC143.CRT/msvcp140.dll": fake_runtime((14, 44)),
+                "Microsoft.VC143.CRT/vcruntime140.dll": fake_runtime((14, 44), 35212),
+                "Microsoft.VC143.MFC/mfc140u.dll": fake_runtime((14, 44), 35213)}
+    runtime = {name.split("/")[1]: data for name, data in compiler.items()}
+    sdk = {"Corona Simulator.exe": fake_program((14, 44), ["mfc140u.dll", "MSVCP140.dll", "KERNEL32.dll"]),
+           "Resources/" + NATIVE_DLL: fake_program((14, 44), ["VCRUNTIME140.dll"]),
+           f"{TOOLS}/CoronaBuilder.exe": fake_program((14, 44), ["mfc140u.dll", "VCRUNTIME140.dll"]),
+           "jre/bin/java.exe": fake_program((14, 50), ["msvcp140_2.dll"]), "jre/bin/msvcp140.dll": b"MZ",
+           "Resources/readme.txt": b"not a program",
+           **runtime, **{f"{TOOLS}/{name}": data for name, data in runtime.items()}}
+    app = {"Smoke.exe": fake_program((14, 44), ["VCRUNTIME140.dll", "lua.dll"]),
+           "lua.dll": fake_program((14, 44), ["VCRUNTIME140.dll", "MSVCP140.dll"]),
+           **{name: runtime[name] for name in APP_RUNTIME}}
+    old = {"msvcp140.dll": fake_runtime((14, 29), 30133)}
+    with tempfile.TemporaryDirectory() as folder:
+        def lay(name, files):
+            root = os.path.join(folder, name)
+            shutil.rmtree(root, ignore_errors=True)
+            os.makedirs(root)
+            for path, data in files.items():
+                os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
+                with open(os.path.join(root, path), "wb") as f:
+                    f.write(data)
+            return root
+
+        def failed(rows):
+            return [name for ok, name, _ in rows if not ok]
+
+        def sdk_fails(files, release=old, changed_compiler=None):
+            tools = lay("compiler", changed_compiler or compiler)
+            return failed(sdk_runtime_rows(lay("release", release), lay("sdk", files), tools, (14, 44)))
+
+        def app_fails(files, template=APP_RUNTIME):
+            zipped = os.path.join(lay("template", {}), "Template.zip")
+            with zipfile.ZipFile(zipped, "w") as archive:
+                for name in template:
+                    archive.writestr(name, runtime[name])
+            return failed(app_runtime_rows(lay("app", files), zipped, lay("compiler", compiler), (14, 44)))
+
+        rows = runtime_rows(program_files(lay("sdk", sdk)), [], lay("compiler", compiler), (14, 44))
+        expect("runtime: what is looked at", rows[-1],
+               (True, "runtime files looked at", "3 programs, 3 of them load a runtime file, 6 runtime files"), wrong)
+        expect("runtime: no program is seen to load one",
+               sdk_fails({name: fake_program((14, 44), []) if name.endswith((".exe", NATIVE_DLL)) else data
+                          for name, data in sdk.items()}), ["runtime files looked at"], wrong)
+        expect("runtime: the SDK as it must be", sdk_fails(sdk), [], wrong)
+        lower = dict(compiler, **{"Microsoft.VC143.CRT/msvcp140.dll": fake_runtime((14, 43))})
+        expect("runtime: a lower minor version",
+               sdk_fails(dict(sdk, **{"msvcp140.dll": lower["Microsoft.VC143.CRT/msvcp140.dll"],
+                                      f"{TOOLS}/msvcp140.dll": lower["Microsoft.VC143.CRT/msvcp140.dll"]}),
+                         changed_compiler=lower),
+               [f"{TOOLS}/msvcp140.dll is not older than the compiler", "msvcp140.dll is not older than the compiler"],
+               wrong)
+        expect("runtime: missing from the SDK's tools",
+               sdk_fails({name: data for name, data in sdk.items() if name != f"{TOOLS}/mfc140u.dll"}),
+               [f"{TOOLS}/mfc140u.dll is there", f"{TOOLS}/CoronaBuilder.exe finds its runtime files"], wrong)
+        expect("runtime: a program with a newer linker",
+               sdk_fails(dict(sdk, **{"Corona Simulator.exe": fake_program((14, 45), ["mfc140u.dll"])})),
+               ["mfc140u.dll is not older than the compiler"], wrong)
+        expect("runtime: not the compiler's own bytes",
+               sdk_fails(dict(sdk, **{"vcruntime140.dll": fake_runtime((14, 44), 1)})),
+               ["vcruntime140.dll is the compiler's own file"], wrong)
+        expect("runtime: a DLL that is not a program", sdk_fails(dict(sdk, **{"plugin.dll": b"MZ"})),
+               ["plugin.dll is read"], wrong)
+        expect("runtime: the release's file is not refused", sdk_fails(sdk, release=runtime),
+               ["planted: the release's msvcp140.dll is refused"], wrong)
+        expect("runtime: nothing to look at", sdk_fails({"jre/bin/msvcp140.dll": b"MZ"}, release={})[-2:],
+               ["runtime files looked at", "planted: the release's msvcp140.dll is refused"], wrong)
+        expect("runtime: the packed app as it must be", app_fails(app), [], wrong)
+        expect("runtime: missing from the packed app", app_fails({n: d for n, d in app.items() if n != "vcruntime140.dll"}),
+               ["vcruntime140.dll is there", "Smoke.exe finds its runtime files", "lua.dll finds its runtime files"],
+               wrong)
+        expect("runtime: missing from the template", app_fails(app, template=APP_RUNTIME[:1]),
+               ["Template.zip carries vcruntime140.dll"], wrong)
+
+
+def selftest_java(wrong):
+    """The Java mode with stand-ins for the tools, each answering wrong once."""
+    shipped = jre_script()
+    with tempfile.TemporaryDirectory() as folder:
+        resources, jre = os.path.join(folder, "resources"), os.path.join(folder, "jre")
+        os.makedirs(resources)
+        with zipfile.ZipFile(os.path.join(resources, TEST_JAR), "w") as jar:
+            jar.writestr("META-INF/ANDROIDD.SF", "signed in 2010")
+
+        def words(version=shipped.VERSION, maker=shipped.MAKER, signs="right", aliases=("androiddebugkey",), says=None):
+            write_text(os.path.join(jre, "release"), f'IMPLEMENTOR="{maker}"\nJAVA_RUNTIME_VERSION="{version}-LTS"\n')
+            feature = version.split("+")[0]
+
+            def stand_in(command, seconds, env=None):
+                name = os.path.basename(command[0])[:-len(EXE) or None]
+                # keytool in another language says no "Alias name:"
+                listed = aliases if env.get("JAVA_TOOL_OPTIONS") == JAVA_TOOL_OPTIONS else ()
+                answers = {"java": f"OpenJDK Runtime Environment Temurin-{says or version} (build x)\n",
+                           "javac": f"javac {feature}\n", "jlink": f"{feature}\n",
+                           "keytool": LINE_END.join(["Your keystore contains 1 entry",
+                                                     *(f"Alias name: {a}" for a in listed),
+                                                     "-----BEGIN CERTIFICATE-----", ""])}
+                if name != "jarsigner":
+                    return 0, answers[name]
+                right = command[command.index("-storepass") + 1] == DEBUG_KEYSTORE[1]
+                if signs == "any" or signs in ("right", "ends 1") and right:
+                    with zipfile.ZipFile(command[-2], "w") as jar:
+                        jar.writestr("META-INF/ANDROIDD.SF", "signed now")
+                    return (1, "") if signs == "ends 1" else (0, "")
+                return (0, "") if signs == "silent" else (1, "jarsigner error: keystore password was incorrect\n")
+
+            checks = Checks(quiet=True)
+            with tempfile.TemporaryDirectory() as work:
+                check_java(jre, resources, work, checks, run=stand_in)
+            return len(checks.names["ok"]), {word: names for word, names in checks.names.items()
+                                             if names and word != "ok"}
+
+        signing, planted = "jarsigner signs a copy of the test jar", "planted: jarsigner refuses a wrong password"
+        lists = "keytool lists the debug keystore's alias"
+        for what, got, wanted in (
+                ("the jre as it must be", words(), (7, {})),
+                ("told jarsigner failed", words(signs="never"), (6, {"FAIL": [signing]})),
+                ("jarsigner ends 0 and signs nothing", words(signs="silent"), (5, {"FAIL": [signing, planted]})),
+                ("jarsigner signs and ends 1", words(signs="ends 1"), (6, {"FAIL": [signing]})),
+                ("a wrong password is taken", words(signs="any"), (6, {"FAIL": [planted]})),
+                ("keytool lists another alias", words(aliases=("other",)), (6, {"FAIL": [lists]})),
+                ("java -version names another build", words(says="21.0.13.1+3"),
+                 (6, {"FAIL": [f"java -version names {shipped.VERSION}"]})),
+                ("another Temurin 21", words(version="21.0.14+7"), (6, {"UNTESTED": ["the shipped Java"]})),
+                ("another maker", words(maker="JetBrains s.r.o."), (6, {"FAIL": ["the jre is a Temurin 21"]})),
+                ("another version than 21", words(version="17.0.6+10"), (6, {"FAIL": ["the jre is a Temurin 21"]}))):
+            expect(f"java: {what}", got, wanted, wrong)
+
+        sdk, given = os.path.join(folder, "sdk"), os.path.join(folder, "given")
+
+        def sdk_files():
+            return sorted(os.path.relpath(os.path.join(at, name), sdk).replace(os.sep, "/")
+                          for at, _, names in os.walk(sdk) for name in names)
+
+        write_text(os.path.join(sdk, "jre", "bin", "release-17.dll"), "")
+        write_text(os.path.join(given, "release"), "")
+        try:
+            put_jre(given, sdk)
+            refused = False
+        except CannotCheck:
+            refused = True
+        kept = sdk_files()
+        write_text(os.path.join(given, "bin", "jarsigner.exe"), "")
+        with contextlib.redirect_stdout(io.StringIO()):
+            put_jre(given, sdk)
+        expect("java: assemble refuses a jre with no jarsigner.exe, and puts one that has it",
+               (refused, kept, sdk_files()),
+               (True, ["jre/bin/release-17.dll"], ["jre/bin/jarsigner.exe", "jre/release"]), wrong)
+
+
 def selftest_pack(wrong):
     """What an Android pack is called when it fails, and that both refusals are planted, with stand-ins for the rest."""
     kept = {name: globals()[name] for name in ("android_template", "template_is_pinned", "build_app", "check_downloads",
@@ -2262,7 +2714,8 @@ def main():
     sub.add_argument("--release")
     sub.add_argument("--record", action="store_true")
     sub.add_argument("--fips", action="store_true")
-    mode("assemble", assemble, "--engine", "--release", "--sdk")
+    mode("assemble", assemble, "--engine", "--release", "--jre", "--sdk")
+    mode("java", java, "--jre", "--engine")
     sub = mode("pack", pack, "--sdk", "--out", "--label")
     sub.add_argument("--android-sdk")
     sub.add_argument("--ant-launches", type=int, default=1)

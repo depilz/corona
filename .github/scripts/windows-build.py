@@ -19,11 +19,11 @@ OUTPUTS = {
     "Corona.Shell.sln": ["Bin/Lua/lua.exe", "Bin/Lua/luac.exe", "Bin/Lua/lua.dll", "Bin/Corona/lua.dll",
         "Bin/Corona/pthreads.dll", "Bin/Corona/OpenAL32.dll", "Bin/Corona/ALmixer.dll",
         "Bin/Corona/CoronaLabs.Corona.Native.dll", "Bin/Corona/Corona.Shell.exe",
-        "Bin/Corona/Resources/AppTemplates/Win32/Template.zip"],
+        "Bin/Corona/Resources/AppTemplates/Win32/Template.zip", "Bin/Corona/msvcp140.dll", "Bin/Corona/vcruntime140.dll"],
     "Corona.Simulator.sln": ["Bin/Corona/Corona Simulator.exe", "Bin/Corona/Corona.Console.exe",
         "Bin/Corona/Corona.Debugger.exe", "Bin/Corona/Corona.LiveServer.exe",
         "Bin/Corona/Resources/CoronaLabs.Corona.Native.dll", "Bin/Corona/Resources/homescreen/main.lua",
-        "Bin/Corona/Corona3rdPartyLicenses.txt"],
+        "Bin/Corona/Corona3rdPartyLicenses.txt", "Bin/Corona/mfc140u.dll"],
     "CoronaBuilder.sln": ["Bin/Corona/CoronaBuilder.exe", "Bin/Corona/lfs.dll"],
 }
 WITH_PLACE = re.compile(r"^\s*(?:\d+>)?(?P<file>[^\s(][^(]*?)\((?P<line>\d+)(?:,\d+)*\)\s*:\s*(?:fatal )?error (?P<code>\w+)\s*:\s*(?P<text>.*?)(?:\s+\[(?P<proj>[^\[\]]+)\])?\s*$")
@@ -61,6 +61,10 @@ def projects(sln, config):
         c = re.search(re.escape(m.group(2)) + r"\." + re.escape(config) + r"\|Win32\.Build\.0 = ([^|\s]+)\|", text, re.I)
         if c: out.append((m.group(1).replace("\\", "/"), c.group(1)))
     return out
+
+def toolsets(project):
+    """the toolsets a project's configurations name"""
+    return set(re.findall(r"<PlatformToolset>([^<]*)<", project.read_text(encoding="utf-8-sig", errors="replace")))
 
 def msbuild_path():
     vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
@@ -158,6 +162,9 @@ def selftest(a):
     assert DONE.match(r"  Lua.Library.Win32.vcxproj -> C:\w\lua.dll").group(1) == "Lua.Library.Win32.vcxproj"
     assert annotation(got[0]).startswith("::error file=librtt/Rtt_Lua.cpp,line=12,title=C2065 in Corona.Rtt"), annotation(got[0])
     for s in OUTPUTS: assert projects(s, "Release"), s
+    # A project left on an older toolset still links with the others, so nothing else would show it.
+    named = {rel: toolsets(WIN / rel) for s in OUTPUTS for rel, _ in projects(s, "Release")}
+    assert all(t == {"v143"} for t in named.values()), {rel: sorted(t) for rel, t in named.items() if t != {"v143"}}
     print("selftest passed:", {s: len(projects(s, "Release")) for s in OUTPUTS}); return 0
 
 if __name__ == "__main__":
