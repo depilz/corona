@@ -431,6 +431,157 @@ ALdouble Internal_alcMacOSXGetMixerOutputRate()
 	#define ALmixer_Delay SDL_Delay
 #endif
 
+#ifdef ALMIXER_MACOS
+#include <pthread.h>
+static ALuint s_numDeletedBufferNotes = 0;
+static ALuint s_lastBufferDeleteTicks = 0;
+static ALuint s_numNudgedBufferNotes = 0;
+static pthread_mutex_t s_refusedBufferIdsLock = PTHREAD_MUTEX_INITIALIZER;
+static ALuint* s_refusedBufferIds = NULL;
+static ALuint s_numRefusedBufferIds = 0;
+static ALuint s_refusedBufferIdsCapacity = 0;
+
+/* macOS OpenAL refuses some deletes made soon after a stop; the nudge deletes those buffers again later */
+static ALuint Keep_Refused_Buffer_Ids(ALsizei num_buffers, const ALuint* buffers)
+{
+	ALsizei i;
+	ALuint num_kept = 0;
+	for(i=0; i<num_buffers; i++)
+	{
+		if(AL_FALSE == alIsBuffer(buffers[i]))
+		{
+			continue;
+		}
+		pthread_mutex_lock(&s_refusedBufferIdsLock);
+		if(s_numRefusedBufferIds == s_refusedBufferIdsCapacity)
+		{
+			ALuint capacity = (0 == s_refusedBufferIdsCapacity) ? 8 : (2 * s_refusedBufferIdsCapacity);
+			ALuint* ids = (ALuint*)realloc(s_refusedBufferIds, capacity * sizeof(ALuint));
+			if(NULL != ids)
+			{
+				s_refusedBufferIds = ids;
+				s_refusedBufferIdsCapacity = capacity;
+			}
+		}
+		if(s_numRefusedBufferIds < s_refusedBufferIdsCapacity)
+		{
+			s_refusedBufferIds[s_numRefusedBufferIds] = buffers[i];
+			s_numRefusedBufferIds++;
+			num_kept++;
+		}
+		pthread_mutex_unlock(&s_refusedBufferIdsLock);
+	}
+	return num_kept;
+}
+
+static void Note_Deleted_Buffers(ALsizei num_buffers, const ALuint* buffers)
+{
+	if(Keep_Refused_Buffer_Ids(num_buffers, buffers) > 0)
+	{
+		alGetError();
+	}
+	__atomic_store_n(&s_lastBufferDeleteTicks, ALmixer_GetTicks(), __ATOMIC_RELAXED);
+	__atomic_add_fetch(&s_numDeletedBufferNotes, 1, __ATOMIC_RELEASE);
+}
+
+static ALboolean Retry_Refused_Deletes(void)
+{
+	ALuint i;
+	ALuint num_still_refused = 0;
+	pthread_mutex_lock(&s_refusedBufferIdsLock);
+	for(i=0; i<s_numRefusedBufferIds; i++)
+	{
+		_alDeleteBuffers(1, &s_refusedBufferIds[i]);
+		if(AL_TRUE == alIsBuffer(s_refusedBufferIds[i]))
+		{
+			s_refusedBufferIds[num_still_refused] = s_refusedBufferIds[i];
+			num_still_refused++;
+		}
+	}
+	s_numRefusedBufferIds = num_still_refused;
+	pthread_mutex_unlock(&s_refusedBufferIdsLock);
+	alGetError();
+	if(num_still_refused > 0)
+	{
+		Note_Deleted_Buffers(0, NULL);
+		return AL_TRUE;
+	}
+	return AL_FALSE;
+}
+
+static void Free_Refused_Buffer_Ids(void)
+{
+	pthread_mutex_lock(&s_refusedBufferIdsLock);
+	if(s_numRefusedBufferIds > 0)
+	{
+		_alDeleteBuffers((ALsizei)s_numRefusedBufferIds, s_refusedBufferIds);
+		alGetError();
+	}
+	free(s_refusedBufferIds);
+	s_refusedBufferIds = NULL;
+	s_numRefusedBufferIds = 0;
+	s_refusedBufferIdsCapacity = 0;
+	pthread_mutex_unlock(&s_refusedBufferIdsLock);
+}
+
+static ALboolean Is_Nudge_Due(ALuint* num_notes, ALboolean* still_owed)
+{
+	*num_notes = __atomic_load_n(&s_numDeletedBufferNotes, __ATOMIC_ACQUIRE);
+	*still_owed = AL_FALSE;
+	if(*num_notes == __atomic_load_n(&s_numNudgedBufferNotes, __ATOMIC_RELAXED))
+	{
+		return AL_FALSE;
+	}
+	/* lets macOS OpenAL release buffers deleted in a burst; must run at least ~12 ms after the last delete */
+	if(ALmixer_GetTicks() - __atomic_load_n(&s_lastBufferDeleteTicks, __ATOMIC_RELAXED) < 50)
+	{
+		*still_owed = AL_TRUE;
+		return AL_FALSE;
+	}
+	return AL_TRUE;
+}
+
+static ALboolean Nudge_Deleted_Buffers(void)
+{
+	ALuint buffer = 0;
+	ALuint num_notes;
+	ALboolean still_owed;
+	if(AL_FALSE == Is_Nudge_Due(&num_notes, &still_owed))
+	{
+		return still_owed;
+	}
+	still_owed = Retry_Refused_Deletes();
+	_alGenBuffers(1, &buffer);
+	_alDeleteBuffers(1, &buffer);
+	alGetError();
+	__atomic_store_n(&s_numNudgedBufferNotes, num_notes, __ATOMIC_RELAXED);
+	return still_owed;
+}
+
+static ALboolean Release_Deleted_Buffers(void)
+{
+	ALuint num_notes;
+	ALboolean still_owed = AL_FALSE;
+	if(AL_FALSE == Is_Nudge_Due(&num_notes, &still_owed))
+	{
+		return still_owed;
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_LockMutex(s_simpleLock);
+#endif
+	if( (AL_TRUE == ALmixer_Initialized) && (AL_FALSE == g_inInterruption) && (NULL != alcGetCurrentContext()) )
+	{
+		still_owed = Nudge_Deleted_Buffers();
+	}
+#ifdef ENABLE_ALMIXER_THREADS
+	SDL_UnlockMutex(s_simpleLock);
+#endif
+	return still_owed;
+}
+#else
+#define Note_Deleted_Buffers(num_buffers, buffers)
+#endif
+
 /* On iOS, usleep() of small numbers (say less than 100, very pronounced from 0-50)
  * seems to be sucking up quite a bit of CPU time and causing performance problems.
  * Instead of increasing the sleep time, I started changing the thread priority.
@@ -485,6 +636,14 @@ static ALboolean Internal_IsUpdateThreadIdle(void)
 	ALboolean is_idle;
 	SDL_LockMutex(s_simpleLock);
 	is_idle = (0 == Is_Playing_global) && (0 == s_numReleasedBufferIds) && (AL_TRUE == g_StreamThreadEnabled);
+#ifdef ALMIXER_MACOS
+	if(AL_TRUE == is_idle)
+	{
+		pthread_mutex_lock(&s_refusedBufferIdsLock);
+		is_idle = (0 == s_numRefusedBufferIds);
+		pthread_mutex_unlock(&s_refusedBufferIdsLock);
+	}
+#endif
 	SDL_UnlockMutex(s_simpleLock);
 	return is_idle;
 }
@@ -1106,6 +1265,7 @@ static void Release_Buffer_Id(ALuint buffer_id)
 		if(NULL == ids)
 		{
 			_alDeleteBuffers(1, &buffer_id);
+			Note_Deleted_Buffers(1, &buffer_id);
 			return;
 		}
 		s_releasedBufferIds = ids;
@@ -1139,6 +1299,7 @@ static void Delete_Aged_Buffer_Ids(void)
 	for(i=0; i<s_numAgedBufferIds; i++)
 	{
 		_alDeleteBuffers(1, &s_releasedBufferIds[i]);
+		Note_Deleted_Buffers(1, &s_releasedBufferIds[i]);
 	}
 	alGetError();
 	s_numReleasedBufferIds -= s_numAgedBufferIds;
@@ -3745,6 +3906,38 @@ static ALint Claim_Pending_Play(ALint channel)
 	return channel;
 }
 
+static ALenum Bind_Buffer_To_Source(ALuint source, ALuint buffer)
+{
+	ALenum error = AL_NO_ERROR;
+	ALenum bind_error;
+#ifdef ALMIXER_MACOS
+	/* macOS OpenAL keeps a deleted buffer's data when its source is rebound with AL_BUFFER right after a stop; queueing avoids it */
+	ALint queued = 0;
+	ALboolean detached = AL_TRUE;
+	error = alGetError();
+	if(AL_NO_ERROR == error)
+	{
+		alGetSourcei(source, AL_BUFFERS_QUEUED, &queued);
+		if((AL_NO_ERROR != alGetError()) || (queued > 0))
+		{
+			alSourcei(source, AL_BUFFER, AL_NONE);
+			detached = (AL_NO_ERROR == alGetError());
+		}
+		if(AL_TRUE == detached)
+		{
+			alSourceQueueBuffers(source, 1, &buffer);
+			if(AL_NO_ERROR == alGetError())
+			{
+				return AL_NO_ERROR;
+			}
+		}
+	}
+#endif
+	alSourcei(source, AL_BUFFER, buffer);
+	bind_error = alGetError();
+	return (AL_NO_ERROR != error) ? error : bind_error;
+}
+
 static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint loops, ALint ticks)
 {
 	ALenum error;
@@ -3931,11 +4124,7 @@ static ALint Internal_PlayChannelTimed(ALint channel, ALmixer_Data* data, ALint 
 	if(data->decoded_all)
 	{
 		/* Bind the data to the source */
-		alSourcei(
-			ALmixer_Channel_List[channel].alsource, 
-			AL_BUFFER, 
-			data->buffer[0]);
-		if((error = alGetError()) != AL_NO_ERROR)
+		if((error = Bind_Buffer_To_Source(ALmixer_Channel_List[channel].alsource, data->buffer[0])) != AL_NO_ERROR)
 		{
 			ALmixer_SetError("Could not bind data to source: %s",
 				alGetString(error) );
@@ -6228,6 +6417,7 @@ static void Internal_FreeData(ALmixer_Data* data)
 		if(data->buffer != NULL)
 		{
 			_alDeleteBuffers(1, data->buffer);
+			Note_Deleted_Buffers(1, data->buffer);
 		}
 	}
 	else
@@ -6259,6 +6449,7 @@ static void Internal_FreeData(ALmixer_Data* data)
 		if(data->buffer != NULL)
 		{
 			_alDeleteBuffers(data->max_queue_buffers, data->buffer);
+			Note_Deleted_Buffers(data->max_queue_buffers, data->buffer);
 		}
 	}
 	
@@ -7852,6 +8043,9 @@ static int Stream_Data_Thread_Callback(void* data)
 		}
 #endif
 		retval = Update_ALmixer(data);
+#ifdef ALMIXER_MACOS
+		Release_Deleted_Buffers();
+#endif
 		/* 0 means that nothing needed updating and 
 		 * the function returned quickly
 		 */
@@ -9321,6 +9515,10 @@ void ALmixer_Quit()
 	}
 	LinkedList_Free(s_listOfALmixerData);
 	s_listOfALmixerData = NULL;
+#ifdef ALMIXER_MACOS
+	Free_Refused_Buffer_Ids();
+	__atomic_store_n(&s_numNudgedBufferNotes, __atomic_load_n(&s_numDeletedBufferNotes, __ATOMIC_ACQUIRE), __ATOMIC_RELAXED);
+#endif
 	
 	
 	/* Need to get the device before I close the context */
@@ -9771,6 +9969,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 				ALmixer_SetError("alBufferData failed: %s", alGetString(error));
 				Sound_FreeSample(sample);
 				_alDeleteBuffers(1, ret_data->buffer);
+				Note_Deleted_Buffers(1, ret_data->buffer);
 				_free(ret_data->buffer);
 				_free(ret_data);
 				return NULL;
@@ -9888,6 +10087,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 				ALmixer_SetError("Cannot use sample for streamed data because it must be rewindable: %s", Sound_GetError() );
 				Sound_FreeSample(sample);
 				_alDeleteBuffers(max_queue_buffers, ret_data->buffer);
+				Note_Deleted_Buffers(max_queue_buffers, ret_data->buffer);
 				_free(ret_data->buffer);
 				_free(ret_data);
 				return NULL;
@@ -10072,6 +10272,7 @@ static ALmixer_Data* DoLoad(Sound_Sample* sample, ALuint buffersize, ALboolean d
 			ALmixer_SetError("alBufferData failed: %s\n", alGetString(error));
 			Sound_FreeSample(sample);
 			_alDeleteBuffers(1, ret_data->buffer);
+			Note_Deleted_Buffers(1, ret_data->buffer);
 			_free(ret_data->buffer);
 			_free(ret_data);
 			return NULL;
@@ -10509,8 +10710,7 @@ static ALboolean Start_Child_Source(ALint channel, Sound_Sample* sample, ALuint 
 		_alGenBuffers(1, &child->buffer_id);
 	}
 	alBufferData(child->buffer_id, TranslateFormat(&sample->desired), sample->buffer, bytes_decoded, sample->desired.rate);
-	alSourcei(entry->alsource, AL_BUFFER, child->buffer_id);
-	if((error = alGetError()) != AL_NO_ERROR)
+	if((error = Bind_Buffer_To_Source(entry->alsource, child->buffer_id)) != AL_NO_ERROR)
 	{
 		ALmixer_SetError("Could not bind data to source: %s", alGetString(error));
 		return AL_FALSE;
@@ -10741,6 +10941,17 @@ ALboolean ALmixer_GetPendingFreeToken(ALuint* drain_token)
 #endif
 	return AL_TRUE;
 }
+
+#ifdef ALMIXER_MACOS
+ALboolean ALmixer_ReleaseDeletedBuffers(void)
+{
+	if(AL_FALSE == ALmixer_Initialized)
+	{
+		return AL_FALSE;
+	}
+	return Release_Deleted_Buffers();
+}
+#endif
 
 ALint ALmixer_GetTotalTime(ALmixer_Data* data)
 {

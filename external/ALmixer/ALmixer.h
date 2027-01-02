@@ -170,6 +170,13 @@
 /* Needed for OpenAL types since altypes.h was removed in 1.1 */
 #include "al.h"
 
+#ifdef __APPLE__
+	#include <TargetConditionals.h>
+	#if !((TARGET_OS_IPHONE == 1) || (TARGET_IPHONE_SIMULATOR == 1))
+		#define ALMIXER_MACOS
+	#endif
+#endif
+
 /* Set up for C function definitions, even when using C++ */
 #ifdef __cplusplus
 extern "C" {
@@ -866,6 +873,11 @@ typedef enum ALmixer_DisposeStatus
 extern ALMIXER_DECLSPEC ALmixer_DisposeStatus ALMIXER_CALL ALmixer_StopAndFreeData(ALmixer_Data* almixer_data, ALint* halted_channels, ALint* number_of_halted_channels, ALuint* drain_token);
 extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_FreePendingData(ALuint drain_token, ALboolean force, ALuint* next_drain_token);
 extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_GetPendingFreeToken(ALuint* drain_token);
+#ifdef ALMIXER_MACOS
+extern ALMIXER_DECLSPEC ALboolean ALMIXER_CALL ALmixer_ReleaseDeletedBuffers(void);
+#else
+#define ALmixer_ReleaseDeletedBuffers() AL_FALSE
+#endif
 
 
 /**
