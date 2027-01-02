@@ -85,12 +85,11 @@ GitHub puts asterisks in its log in place of what looks like a password, so a li
 
 ## The Android pack
 
-Before Gradle, the packager unpacks `android-template.zip` with `7za.exe`, copies the libraries of `lib/gradle` into it
-and makes `input.zip`. The check sets the preference `retainBuildTmpDir`, so that the packager leaves its folder, and
-compares it with the SDK folder: every file of the template and every library must be there and in `input.zip`, byte for
-byte. Two files are only looked for in the folder, because Gradle writes the app's own over them: `AndroidManifest.xml`
-and `strings.xml`. In `input.zip`, made before Gradle, they are compared too. The log must show one command that
-unpacks, one that zips, one Gradle and no Ant.
+Before Gradle, the packager unpacks `android-template.zip` with `7za.exe` and copies the libraries of `lib/gradle` into
+it. The check sets the preference `retainBuildTmpDir`, so that the packager leaves its folder, and compares it with the
+SDK folder: every file of the template and every library must be there, byte for byte. Two files are only looked for,
+because Gradle writes the app's own over them: `AndroidManifest.xml` and `strings.xml`. The log must show one command
+that unpacks, one Gradle and no Ant.
 
 The list of the APK (name, size and SHA-256 of each file) is printed between two `windows-check: apk` lines, so that two
 runs can be compared by their logs. `from-log` leaves it alone.
