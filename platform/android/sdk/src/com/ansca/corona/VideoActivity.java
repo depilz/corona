@@ -39,6 +39,9 @@ public class VideoActivity extends android.app.Activity {
 	/** Animated spinner indicating that something is loading. */
 	private android.widget.ProgressBar fLoadingIndicatorView;
 
+	/** Set true once the Lua completion event has been dispatched, so that it is dispatched only once. */
+	private boolean fWasVideoEndedRaised;
+
 
 	/**
 	 * Initializes this activity's UI and member variables.
@@ -126,16 +129,7 @@ public class VideoActivity extends android.app.Activity {
 		fVideoView.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
 			@Override
 			public void onCompletion(android.media.MediaPlayer player) {
-				for (com.ansca.corona.CoronaRuntime runtime : com.ansca.corona.CoronaRuntimeProvider.getAllCoronaRuntimes()) {
-					if (!runtime.wasDisposed()) {
-						runtime.getTaskDispatcher().send(new com.ansca.corona.events.VideoEndedTask(fVideoId));
-					}
-					MediaManager mediaManager = runtime.getController().getMediaManager();
-					if (mediaManager != null) {
-						mediaManager.resumeAll();
-					}
-				}
-				
+				raiseVideoEnded();
 				finish();
 			}
 		});
@@ -149,6 +143,12 @@ public class VideoActivity extends android.app.Activity {
 		fWasActivityPaused = false;
 		fWasVideoSuspended = false;
 		fVideoView.start();
+
+		// Close on back when this activity takes back through OnBackInvokedCallback (API 33+).
+		// The system ignores the callback while the activity is opted out of it; onBackPressed() runs instead.
+		if (android.os.Build.VERSION.SDK_INT >= 33) {
+			ApiLevel33.registerBackCallback(this);
+		}
 	}
 
 	/**
@@ -171,6 +171,18 @@ public class VideoActivity extends android.app.Activity {
 	public void onBackPressed() {
 		// Let the base class finish/close the activity.
 		super.onBackPressed();
+		raiseVideoEnded();
+	}
+
+	/**
+	 * Dispatches the Lua completion event and resumes other media content, for every active Corona runtime.
+	 * Does nothing after the first call, so the completion event is dispatched once per video.
+	 */
+	private void raiseVideoEnded() {
+		if (fWasVideoEndedRaised) {
+			return;
+		}
+		fWasVideoEndedRaised = true;
 
 		// Traverse all active Corona runtimes.
 		for (CoronaRuntime runtime : CoronaRuntimeProvider.getAllCoronaRuntimes()) {
@@ -255,6 +267,31 @@ public class VideoActivity extends android.app.Activity {
 		return keyguardManager.inKeyguardRestrictedInputMode();
 	}
 
+
+	/**
+	 * Provides access to API Level 33 (Android 13) back navigation features.
+	 * Should only be accessed if running on an operating system matching this API Level.
+	 * <p>
+	 * You cannot create instances of this class.
+	 * You are expected to call its static methods instead.
+	 */
+	private static class ApiLevel33 {
+		/** Constructor made private to prevent instances from being made. */
+		private ApiLevel33() {}
+
+		/** Registers a back callback that closes the activity, as onBackPressed() does. */
+		static void registerBackCallback(final VideoActivity activity) {
+			activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+					android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+					new android.window.OnBackInvokedCallback() {
+						@Override
+						public void onBackInvoked() {
+							activity.finish();
+							activity.raiseVideoEnded();
+						}
+					});
+		}
+	}
 
 	/** Private class used to listen for broadcasted screen events. */
 	private static class ScreenEventHandler extends android.content.BroadcastReceiver {
