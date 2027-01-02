@@ -207,21 +207,19 @@ UserdataWrapper::~UserdataWrapper()
 int
 UserdataWrapper::Push() const
 {
-	int result = 0; // Number of args pushed on stack
-
 	lua_State *L = fHandle.Dereference();
-	if ( L )
-	{
-		PushUserdataWrapperTable( L );
-		lua_pushlightuserdata( L, const_cast< Self * >( this ) );
-		lua_gettable( L, -2 );
+	return L ? Push( L ) : 0;
+}
 
-		result = 1; // doesn't matter if it's nil or non-nil
+int
+UserdataWrapper::Push( lua_State *L ) const
+{
+	PushUserdataWrapperTable( L );
+	lua_pushlightuserdata( L, const_cast< Self * >( this ) );
+	lua_gettable( L, -2 );
+	lua_remove( L, -2 ); // remove userdataWrapper table
 
-		lua_remove( L, -2 ); // remove userdataWrapper table
-	}
-
-	return result;
+	return 1; // doesn't matter if it's nil or non-nil
 }
 
 // ----------------------------------------------------------------------------

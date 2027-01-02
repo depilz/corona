@@ -100,6 +100,7 @@ class UserdataWrapper
 
 	public:
 		int Push() const;
+		int Push( lua_State *L ) const; // L can be a coroutine; Push() uses the main state
 		void Invalidate() { fData = NULL; }
 		void* Dereference() const { return fData; }
 

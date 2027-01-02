@@ -59,6 +59,10 @@ class CPUResource
 		// Invalidate(). Typically, this involves subloading to the GPU.
 		virtual void Invalidate();
 
+		// Drop the updates that Invalidate() left pending. Call this before
+		// deleting the data of a CPUResource that is not deleted with it.
+		void CancelUpdate();
+
 		// Called implicitly upon construction of most CPUResources, this 
 		// function is only ever expected to be called when an application has
 		// previously called Deallocate() but now needs to update the contents

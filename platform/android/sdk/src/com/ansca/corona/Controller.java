@@ -1338,6 +1338,7 @@ public class Controller {
 				builder.setMessage(settings.getRationaleDescription());
 				builder.setPositiveButton(myResourceServices.getResources().getString(android.R.string.ok), okClickListener);
 				builder.setNegativeButton(myResourceServices.getResources().getString(android.R.string.cancel), cancelClickListener);
+				builder.setOnCancelListener((DialogInterface dialog) -> cancelClickListener.onClick(dialog, DialogInterface.BUTTON_NEGATIVE));
 				AlertDialog permissionRationaleDialog = builder.create();
 				permissionRationaleDialog.setCanceledOnTouchOutside(false);
 				permissionRationaleDialog.show();
@@ -1421,6 +1422,7 @@ public class Controller {
 				builder.setMessage(settings.getSettingsRedirectDescription());
 				builder.setPositiveButton("Settings", settingsClickListener);
 				builder.setNegativeButton(myResourceServices.getResources().getString(android.R.string.cancel), cancelClickListener);
+				builder.setOnCancelListener((DialogInterface dialog) -> cancelClickListener.onClick(dialog, DialogInterface.BUTTON_NEGATIVE));
 				AlertDialog settingsRedirectDialog = builder.create();
 				settingsRedirectDialog.setCanceledOnTouchOutside(false);
 				settingsRedirectDialog.show();
