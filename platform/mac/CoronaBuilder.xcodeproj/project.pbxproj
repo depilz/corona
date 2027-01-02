@@ -456,7 +456,6 @@
 		A4BABBFC14CF44D500696484 /* Rtt_PlatformObjectWrapper.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_PlatformObjectWrapper.h; path = ../../platform/shared/Rtt_PlatformObjectWrapper.h; sourceTree = "<group>"; };
 		A4BABC0114CF44E600696484 /* Rtt_AndroidSupportTools.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = Rtt_AndroidSupportTools.c; path = ../../platform/shared/Rtt_AndroidSupportTools.c; sourceTree = "<group>"; };
 		A4BABC0214CF44E600696484 /* Rtt_AndroidSupportTools.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Rtt_AndroidSupportTools.h; path = ../../platform/shared/Rtt_AndroidSupportTools.h; sourceTree = "<group>"; };
-		A4BABC0C14CF44F100696484 /* jniUtils.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = jniUtils.h; path = ../../platform/shared/jniUtils.h; sourceTree = "<group>"; };
 		A4BABC0D14CF44F100696484 /* ListKeyStore.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = ListKeyStore.cpp; path = ../../platform/shared/ListKeyStore.cpp; sourceTree = "<group>"; };
 		A4BABC0E14CF44F100696484 /* ListKeyStore.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = ListKeyStore.h; path = ../../platform/shared/ListKeyStore.h; sourceTree = "<group>"; };
 		A4BABC1114CF44FF00696484 /* Rtt_AndroidAppPackager.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Rtt_AndroidAppPackager.cpp; path = ../../platform/android/Rtt_AndroidAppPackager.cpp; sourceTree = "<group>"; };
@@ -806,7 +805,6 @@
 			isa = PBXGroup;
 			children = (
 				C2AD19CD1C40391300217E3E /* CoronaLog.c */,
-				A4BABC0C14CF44F100696484 /* jniUtils.h */,
 				A4BABC0D14CF44F100696484 /* ListKeyStore.cpp */,
 				A4BABC0E14CF44F100696484 /* ListKeyStore.h */,
 				A4BABC0114CF44E600696484 /* Rtt_AndroidSupportTools.c */,

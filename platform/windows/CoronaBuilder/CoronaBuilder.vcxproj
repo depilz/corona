@@ -177,7 +177,6 @@
     <ClCompile Include="..\..\android\Rtt_AndroidAppPackager.cpp" />
     <ClCompile Include="..\..\shared\Rtt_LinuxAppPackager.cpp" />
     <ClCompile Include="..\..\shared\Rtt_WebAppPackager.cpp" />
-    <ClCompile Include="..\..\shared\AntHost.cpp" />
     <ClCompile Include="..\..\shared\ListKeyStore.cpp" />
     <ClCompile Include="..\..\shared\Rtt_AndroidSupportTools.c" />
     <ClCompile Include="..\..\shared\Rtt_DeviceBuildData.cpp" />
@@ -268,8 +267,6 @@
     <ClInclude Include="..\..\android\Rtt_AndroidAppPackager.h" />
     <ClInclude Include="..\..\shared\Rtt_LinuxAppPackager.h" />
     <ClInclude Include="..\..\shared\Rtt_WebAppPackager.h" />
-    <ClInclude Include="..\..\shared\AntHost.h" />
-    <ClInclude Include="..\..\shared\jniUtils.h" />
     <ClInclude Include="..\..\shared\ListKeyStore.h" />
     <ClInclude Include="..\..\shared\Rtt_AndroidSupportTools.h" />
     <ClInclude Include="..\..\shared\Rtt_DeviceBuildData.h" />

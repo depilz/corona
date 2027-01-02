@@ -18,9 +18,6 @@
 #endif
 
 #include "resource.h"       // main symbols
-#if USE_JNI
-#include "Rtt_JavaHost.h"
-#endif
 #include "afxcmn.h"
 #include "Interop\Ipc\Process.h"
 #include <memory>
@@ -142,7 +139,6 @@ public:
 	static bool CheckPathExists(LPCTSTR path);
 	static bool CheckDirExists(LPCTSTR dirName);
 	static bool InitJavaPaths();
-	static bool CheckJarPath( CString jarPath );
 	std::shared_ptr<Interop::Ipc::Process> GetOutputViewerProcessPointer() { return m_outputViewerProcessPointer; }
 
 protected:
@@ -161,9 +157,6 @@ protected:
     CString m_sResourceDir;
     CString m_sSampleDir;
 	CString m_sHomeScreenFilePath;
-#if USE_JNI
-	Rtt::JavaHostTerminator m_javaHostTerminator;  // auto-terminate Java
-#endif
 	std::shared_ptr<Interop::Ipc::Process> m_outputViewerProcessPointer;
 	BOOL m_isStopBuildRequested;
 };

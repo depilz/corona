@@ -20,10 +20,6 @@
 #include "Interop/Ipc/CommandLine.h"
 #endif
 
-#if USE_JNI
-#include "jniUtils.h"
-#endif
-
 #ifndef Rtt_LINUX_ENV
 const char *ReplaceString(const char *c_subject, const char * c_search, const char * c_replace)
 {
@@ -49,11 +45,6 @@ void ReplaceString(std::string& subject, const std::string& search, const std::s
 
 ListKeyStore::ListKeyStore() : myAliases( NULL ), myCount( 0 )
 {
-#if USE_JNI
-#if !defined(Rtt_MAC_ENV) && !defined(Rtt_LINUX_ENV)
-	Rtt::JavaHost::Initialize();
-#endif
-#endif
 }
 
 ListKeyStore::~ListKeyStore()
@@ -129,43 +120,6 @@ ListKeyStore::IsValidKeyStore( const char * keyStore, const char * password )
 	return result.GetExitCode();
 
 #endif
-
-#if USE_JNI
-	Rtt_ASSERT( Rtt::JavaHost::GetEnv() );
-
-	if ( !Rtt::JavaHost::GetEnv() )
-		return KeyStoreStatusBad5;
-
-	if ( Rtt::JavaHost::GetEnv() != NULL )
-	{
-		static const char *		kListKeyStore = "com/ansca/util/ListKeyStore";
-
-		jclass clazz = Rtt::JavaHost::GetEnv()->FindClass( kListKeyStore );
-
-		if ( clazz != NULL )
-		{
-			jmethodID mid = Rtt::JavaHost::GetEnv()->GetStaticMethodID( clazz,
-			                "isKeyStoreValid",
-			                "(Ljava/lang/String;Ljava/lang/String;)I" );
-
-			if ( mid != NULL )
-			{
-				jstringParam keyStoreJ( Rtt::JavaHost::GetEnv(), keyStore );
-				jstringParam passwordJ( Rtt::JavaHost::GetEnv(), password );
-
-				if ( keyStoreJ.isValid() && passwordJ.isValid() )
-				{
-					jint jresult;
-
-					jresult = Rtt::JavaHost::GetEnv()->CallStaticIntMethod( clazz, mid, keyStoreJ.getValue(), passwordJ.getValue() );
-
-					return jresult;
-				}
-			}
-		}
-	}
-	return KeyStoreStatusBad5;
-#endif // USE_JNI
 }
 
 bool
@@ -253,76 +207,6 @@ ListKeyStore::GetAliasList( const char * keyStore, const char * password )
 #endif // Rtt_MAC_ENV
 
 	return (results.size() > 0);
-
-#if USE_JNI
-	Rtt_ASSERT( Rtt::JavaHost::GetEnv() );
-
-	bool result = false;
-	const char * msg;
-
-	if ( !Rtt::JavaHost::GetEnv() )
-		return result;
-
-	if ( Rtt::JavaHost::GetEnv() != NULL )
-	{
-
-		static const char *		kListKeyStore = "com/ansca/util/ListKeyStore";
-
-		jclass clazz = Rtt::JavaHost::GetEnv()->FindClass( kListKeyStore );
-
-		if ( clazz != NULL )
-		{
-			jmethodID mid = Rtt::JavaHost::GetEnv()->GetStaticMethodID( clazz,
-			                "listAliases",
-			                "(Ljava/lang/String;Ljava/lang/String;)[Ljava/lang/String;" );
-
-			if ( mid != NULL )
-			{
-				jstringParam keyStoreJ( Rtt::JavaHost::GetEnv(), keyStore );
-				jstringParam passwordJ( Rtt::JavaHost::GetEnv(), password );
-
-				if ( keyStoreJ.isValid() && passwordJ.isValid() )
-				{
-					jobject resultArray;
-
-					resultArray = Rtt::JavaHost::GetEnv()->CallStaticObjectMethod( clazz, mid, keyStoreJ.getValue(), passwordJ.getValue() );
-
-					if ( resultArray != NULL )
-					{
-						jsize arraySize = Rtt::JavaHost::GetEnv()->GetArrayLength((jobjectArray) resultArray);
-
-						InitAliasList( arraySize );
-
-						for ( int i = 0; i < arraySize; i++ )
-						{
-							jstring stringElement = (jstring) Rtt::JavaHost::GetEnv()->GetObjectArrayElement( (jobjectArray) resultArray, i );
-
-							const char * utf = Rtt::JavaHost::GetEnv()->GetStringUTFChars( stringElement, NULL );
-							SetAlias( i, utf );
-							Rtt::JavaHost::GetEnv()->ReleaseStringUTFChars( stringElement, utf );
-						}
-
-						Rtt::JavaHost::GetEnv()->DeleteLocalRef(resultArray);
-
-						result = true;
-					}
-				}
-			}
-		}
-		else
-		{
-			JniException e( Rtt::JavaHost::GetEnv() );
-
-			if ( e.CheckException() )
-			{
-				msg = e.getUTF8();
-			}
-		}
-
-	}
-
-	return result;
-#endif // USE_JNI
 }
 
 //

@@ -26,6 +26,7 @@ Modes:
     assemble --engine <tree> --release <sdk dir> --sdk <dir>
                     an SDK folder as the installer lays it out: the release's files under the ones built here. Its
                     android-template.zip gets android/verification-metadata.xml and the sum of Gradle's distribution.
+                    The release's files of Apache Ant are left out; the build must not bring them back.
     pack --sdk <dir> --out <dir> --label <word> [--android-sdk <dir>] [--ant-launches <n>] [--record] <target>...
                     package .github/smoke-build/project with that SDK's CoronaBuilder: win32, html5, android.
                     android: Gradle refuses every download that is not in the list or differs from it. What it fetched
@@ -33,7 +34,12 @@ Modes:
                         windows-check: pins: pins-needed.txt: <n> lines, sha256 <hex>
                         |<group>:<module>:<version> <file> <bytes> <sha256>|
                         windows-check: pins end: pins-needed.txt
-                    Then two refusals are planted: one wrong sum in the list, and the wrapper given a wrong sum.
+                    The folder the packager leaves is compared with the template and the libraries of the SDK, and the
+                    APK's list is printed between two such lines with the word "apk":
+                        |<file> <bytes> <sha256>|
+                    Then these are planted, and each must stop: a damaged template, no template, no libraries, one
+                    wrong sum in the list, and the wrapper given a wrong sum. Last, a pack reaches the SDK through a
+                    linked folder with a difficult name: only the folder it leaves is judged, not how Gradle ends.
                     --record    PINS NEEDED does not fail the run.
     simulator --sdk <dir> --mesa <x86 dir> --out <dir>
                     a try, not a check: start the Simulator on software OpenGL and see whether a project runs.
@@ -82,9 +88,12 @@ DIGESTS = ("md4", "md5", "sha1", "sha224", "sha256", "sha384", "sha512")
 WINDOWS = os.name == "nt"
 CASE_SECONDS = 90
 HOST_SECONDS = 90
-PACK_SECONDS = {"win32": 150, "html5": 150, "android": 780}
+# The limits of an Android run, java's 60 included, add up to 1125 s; the workflow's step has 1200.
+PACK_SECONDS = {"win32": 150, "html5": 150, "android": 540}
+PLANTED_STEP_SECONDS = 45  # three times
 PLANTED_PACK_SECONDS = 150
 PLANTED_WRAPPER_SECONDS = 60
+LINKED_PACK_SECONDS = 180
 SIMULATOR_SECONDS = 60
 OUTPUT_TAIL_LINES = 40
 CASE_RUNS = itertools.count(1)
@@ -103,6 +112,17 @@ PINS_XML = "{https://schema.gradle.org/dependency-verification}"
 GRADLE_ZIP = "gradle-8.10.2-all.zip"
 GRADLE_SHA256 = "2ab88d6de2c23e6adae7363ae6e29cbdd2a709e992929b48b6530fd0c7133bd6"
 WRAPPER = "gradle/wrapper/gradle-wrapper.properties"
+# What release 3740 carried to run Apache Ant.
+ANT_FILES = ("Resources/ant.jar", "Resources/ant-launcher.jar", "Resources/AntInvoke.jar",
+             "Resources/AntLiveManifest.jar", "Resources/build.xml", "APACHE LICENSE", "APACHE NOTICE")
+TEST_JAR = "Resources/_coronatest.jar"
+# The packager's two commands before Gradle.
+UNPACKS = re.compile(r'7za\.exe" x -y ".*" -o"([^"]+)"$')
+ZIPS = re.compile(r'7za\.exe" a -tzip "')
+# Gradle writes the app's own over these two of the template's, in its manifest step.
+GRADLE_WRITES = ("template/app/src/main/AndroidManifest.xml", "template/app/src/main/res/values/strings.xml")
+# A space, a character of cmd, an accent, and a letter outside the Western code page.
+LINK_NAME = "s & \u00e9 \u03bb"
 # The settings script's own classpath: the first file Gradle checks.
 PLANTED_PIN = ("com.beust", "klaxon", "5.5", "klaxon-5.5.jar")
 REFUSED = re.compile(r"verification failed|failed verification|verification of gradle distribution failed", re.I)
@@ -122,6 +142,8 @@ CASES = {
     "lfs-changed": (os.path.join(OWN, "lfs-changed.lua"), {"lfs"}),
     "socket-same": (os.path.join(OWN, "socket-same.lua"), {"socket"}),
     "socket-changed": (os.path.join(OWN, "socket-changed.lua"), {"socket"}),
+    # It needs only lfs. Both are asked for because only check-lua.exe has both: the release has another LuaFileSystem.
+    "live-manifest": (os.path.join(OWN, "live-manifest.lua"), {"lfs", "socket"}),
     "suite-socket": (os.path.join(SUITE, "cases", "socket", "main.lua"), {"socket"}),
     "suite-library-finalizers": (os.path.join(SUITE, "cases", "library-finalizers", "main.lua"), {"socket", "lfs"}),
 }
@@ -947,7 +969,12 @@ def assemble(args):
     built = os.path.join(os.path.abspath(args.engine), "platform", "windows", "Bin")
     if not os.path.isfile(os.path.join(built, "Corona", "Corona Simulator.exe")):
         raise CannotCheck(f"no Corona Simulator.exe in {built}\\Corona")
+    checks = Checks()
     shutil.copytree(release, sdk)
+    # The release's own copies would hide a build that still needs them.
+    removed = files_there(sdk, ANT_FILES)
+    for name in removed:
+        os.remove(os.path.join(sdk, name))
     named = shutil.ignore_patterns("*.exp", "*.ilk", "*.lib", "*.pdb", "lfs.dll", "CoronaBuilder.exe", "Native", "jre")
 
     def skip(folder, names):
@@ -973,7 +1000,17 @@ def assemble(args):
     url = pin_template(android_template(sdk), pins, GRADLE_SHA256)
     print(f"windows-check: info: assemble: android-template.zip pins {len(read_pins(pins))} files and {GRADLE_ZIP}; "
           f"its wrapper names {url}")
-    return 0
+    brought = files_there(sdk, ANT_FILES)
+    checks.record("assemble: no file of Apache Ant", not brought,
+                  f"the build brings {', '.join(brought)}" if brought else f"{len(removed)} of the release removed")
+    own = os.path.join(built, "Corona", TEST_JAR)
+    checks.record(f"assemble: {TEST_JAR}", os.path.isfile(own) and same_file(own, os.path.join(sdk, TEST_JAR)),
+                  "the build's own file")
+    return checks.finish()
+
+
+def files_there(folder, names):
+    return [name for name in names if os.path.isfile(os.path.join(folder, name))]
 
 
 def file_hash(path):
@@ -992,6 +1029,10 @@ def same_file(one, other):
 
 def android_template(sdk):
     return os.path.join(sdk, "Native", "Corona", "android", "resource", "android-template.zip")
+
+
+def android_libraries(sdk):
+    return os.path.join(sdk, "Native", "Corona", "android", "lib", "gradle")
 
 
 def read_pins(data):
@@ -1160,7 +1201,8 @@ PACKS = {
 
 
 def link_folder(link, target):
-    done = subprocess.run(["cmd", "/d", "/c", "mklink", "/J", link, target], capture_output=True, text=True)
+    done = subprocess.run(["cmd", "/d", "/c", "mklink", "/J", link, target], capture_output=True, text=True,
+                          errors="replace")
     if done.returncode != 0:
         raise CannotCheck(f"cannot link {link}: {done.stderr.strip()}")
 
@@ -1253,7 +1295,7 @@ def tool_lines(output):
 def pack(args):
     checks = Checks()
     sdk = find_release(args.sdk)
-    builder = os.path.join(sdk, "Native", "Corona", "win", "bin", "CoronaBuilder.exe")
+    builder = builder_of(sdk)
     out = os.path.abspath(args.out)
     # Not under the user's temporary folder: that path alone can be 40 characters.
     work = tempfile.mkdtemp(prefix="wc", dir=os.environ.get("SystemDrive", "C:") + os.sep)
@@ -1264,15 +1306,24 @@ def pack(args):
         for target in args.targets:
             guarded(f"{target} pack", lambda: pack_one(target, args, sdk, builder, project, work, out, env, checks), checks)
         if "android" in args.targets:
+            for name, place, alter, message in STEP_PLANTS:
+                guarded(f"android planted {name}", lambda: plant_step_failure(
+                    name, place(sdk), alter, message, builder, project, work, out, args.label, env, checks), checks)
             guarded("android planted wrong sum",
                     lambda: plant_wrong_sum(sdk, builder, project, work, out, args.label, env, checks), checks)
             guarded("android planted wrapper", lambda: plant_wrapper(sdk, work, env, checks), checks)
+            guarded("android linked folder",
+                    lambda: pack_linked(sdk, project, work, out, args.label, env, checks), checks)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return checks.finish(args.record)
 
 
-def build_app(target, name, builder, project, work, env, seconds):
+def builder_of(sdk):
+    return os.path.join(sdk, "Native", "Corona", "win", "bin", "CoronaBuilder.exe")
+
+
+def build_app(target, name, builder, project, work, env, seconds, level="2"):
     """CoronaBuilder for one target, with folders of its own; return (exit code, output, what it made, seconds)."""
     destination, temp = os.path.join(work, "out", name), os.path.join(env["TEMP"], name)
     os.makedirs(destination)
@@ -1282,7 +1333,9 @@ def build_app(target, name, builder, project, work, env, seconds):
     params_path = os.path.join(work, f"{name}.lua")
     write_text(params_path, lua_table(params))
     started = time.monotonic()
-    with preference("debugBuildProcess", "2"):
+    # The Android packager's folder stays, to be compared; it goes with the work folder.
+    keep = preference("retainBuildTmpDir", "1") if target == "android" else contextlib.nullcontext()
+    with preference("debugBuildProcess", level), keep:
         code, output = run([builder, "build", "--lua", params_path], seconds, env=dict(env, TEMP=temp, TMP=temp),
                            cwd=work)
     # Built with a window, the packager writes Gradle's output to a file in its temporary folder instead.
@@ -1329,14 +1382,159 @@ def pack_one(target, args, sdk, builder, project, work, out, env, checks):
         java = os.path.join(sdk, "jre", "bin", "java.exe")
         checks.say("info", "the SDK's java", run([java, "-version"], 60)[1].replace("\n", " / ") if os.path.isfile(java)
                    else "no jre folder")
-        ant = sum("org.apache.tools.ant.launch.Launcher" in line for line in lines)
-        checks.record("android ant launches", ant == args.ant_launches, f"{ant}, expected {args.ant_launches}")
-        checks.record("android gradle launches", sum("gradlew.bat" in line for line in lines) == 1)
+        check_commands(lines, args.ant_launches, checks)
+        check_step(sdk, lines, checks, "android step before Gradle")
+        print_apk(f"{args.label}-android.files.txt", made, checks)
+
+
+def check_commands(lines, ant_launches, checks):
+    """What an Android pack ran. No Ant is also what a pack with no step at all shows, so the step's own two count."""
+    for name, pattern, wanted in (("ant launches", r"org\.apache\.tools\.ant\.launch\.Launcher", ant_launches),
+                                  ("template unpacked by 7za.exe", UNPACKS, 1), ("input.zip made by 7za.exe", ZIPS, 1),
+                                  ("gradle launches", r"gradlew\.bat", 1)):
+        count = sum(re.search(pattern, line) is not None for line in lines)
+        checks.record(f"android {name}", count == wanted, f"{count}, expected {wanted}")
+
+
+def check_step(sdk, lines, checks, name):
+    """The folder the packager left, which the line that unpacks the template names, against the SDK."""
+    folders = [found.group(1) for found in map(UNPACKS.search, lines) if found]
+    if not checks.record(f"{name} names its folder", len(folders) == 1, ", ".join(folders) or "no folder in the log"):
+        return
+    wanted = step_files(sdk)
+    problems = step_problems(wanted, folders[0])
+    checks.record(name, not problems, f"{len(problems)} problems" if problems else
+                  f"{len(wanted)} files of the template and the libraries are in the folder and in input.zip")
+    checks.tail("\n".join(problems))
+
+
+def step_files(sdk):
+    """{name: sha256} of what the step must leave: the template's files, and over them the libraries'."""
+    with zipfile.ZipFile(android_template(sdk)) as archive:
+        wanted = {name.replace("\\", "/"): hashlib.sha256(archive.read(name)).hexdigest()
+                  for name in archive.namelist() if not name.endswith(("/", "\\"))}
+    wanted.update((f"template/app/libs/{name}", digest)
+                  for name, digest in listed_files(android_libraries(sdk)).items())
+    return wanted
+
+
+def step_problems(wanted, folder):
+    """What is not as the step must leave it. Gradle ran in the folder since, but input.zip is from before."""
+    problems = [] if "template/app/libs/Corona.aar" in wanted else ["the SDK has no Corona.aar"]
+    for name, digest in sorted(wanted.items()):
+        path = os.path.join(folder, *name.split("/"))
+        if not os.path.isfile(path):
+            problems.append(f"{name}: not in the folder")
+        elif name not in GRADLE_WRITES and file_hash(path) != digest:
+            problems.append(f"{name}: differs in the folder")
+    package = os.path.join(folder, "input.zip")
+    if not os.path.isfile(package):
+        return problems + ["no input.zip"]
+    try:
+        packed = {name.replace("\\", "/"): digest for name, digest in listed_files(package).items()}
+    except zipfile.BadZipFile as error:
+        return problems + [f"input.zip: {error}"]
+    for name, digest in sorted(wanted.items()):
+        if packed.get(name) != digest:
+            problems.append(f"{name}: {'differs in' if name in packed else 'not in'} input.zip")
+    if "resource.car" in packed:
+        problems.append("resource.car: in input.zip")
+    return problems
+
+
+def print_apk(name, apk, checks):
+    """The package's whole list into the log, so that two runs can be compared by their logs alone."""
+    with zipfile.ZipFile(apk) as archive:
+        lines = sorted(f"{entry.filename} {entry.file_size} {hashlib.sha256(archive.read(entry)).hexdigest()}\n"
+                       for entry in archive.infolist())
+    if not checks.quiet:
+        print_file(name, "".join(lines).encode("utf-8"), word="apk")
+
+
+def damage_zip(kept, path):
+    """A copy with one byte changed in the middle of its largest file."""
+    with zipfile.ZipFile(kept) as archive:
+        entry = max(archive.infolist(), key=lambda entry: entry.compress_size)
+    with open(kept, "rb") as f:
+        data = bytearray(f.read())
+    name_size, extra_size = struct.unpack_from("<HH", data, entry.header_offset + 26)
+    data[entry.header_offset + 30 + name_size + extra_size + entry.compress_size // 2] ^= 0xFF
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+# What is taken from the SDK, what comes in its place, and what the packager must say with that path.
+UNPACK_FAILED = "failed to unpack the Android template "
+STEP_PLANTS = (
+    ("damaged template", android_template, damage_zip, UNPACK_FAILED),
+    ("missing template", android_template, None, UNPACK_FAILED),
+    ("missing libraries", android_libraries, None, "failed to copy the Android libraries from "),
+)
+
+
+@contextlib.contextmanager
+def set_aside(path, alter=None):
+    """Take a file or folder away, let alter(kept, path) put another in its place, and put the first one back."""
+    kept = path + ".kept"
+    os.rename(path, kept)
+    try:
+        if alter:
+            alter(kept, path)
+        yield
+    finally:
+        if alter and os.path.exists(path):
+            os.remove(path)
+        os.rename(kept, path)
+
+
+def stopped_by_step(code, output, made, message, path):
+    """Whether a pack ended by itself with an error, before Gradle and with no APK, and named the path."""
+    ending = "/".join(path.replace("\\", "/").split("/")[-5:])
+    said = any(message in line and line.replace("\\", "/").rstrip().endswith("/" + ending)
+               for line in output.splitlines())
+    return (code not in (0, None) and not os.path.exists(made) and said
+            and not any("gradlew.bat" in line for line in tool_lines(output)))
+
+
+def plant_step_failure(name, path, alter, message, builder, project, work, out, label, env, checks):
+    """A pack with a damaged SDK must stop before Gradle and say at which file or folder."""
+    label_name = f"android-{name.replace(' ', '-')}"
+    with set_aside(path, alter):
+        code, output, made, seconds = build_app("android", label_name, builder, project, work, env,
+                                                PLANTED_STEP_SECONDS)
+    write_text(os.path.join(out, f"{label}-{label_name}.log"), output)
+    if not checks.record(f"android stops before Gradle: {name}",
+                         stopped_by_step(code, output, made, message, path), f"{ended(code)}, {seconds} s"):
+        checks.tail(output)
+
+
+def pack_linked(sdk, project, work, out, label, env, checks):
+    """The pack once more with the SDK behind a link of a difficult name. Only the step before Gradle is judged: how
+    Gradle copes with such a path is printed."""
+    link = os.path.join(work, LINK_NAME)
+    link_folder(link, sdk)
+    try:
+        code, output, made, seconds = build_app("android", "android-linked", builder_of(link), project, work,
+                                                dict(env, CORONA_PATH=link + os.sep), LINKED_PACK_SECONDS)
+    finally:
+        os.rmdir(link)  # the link only
+    write_text(os.path.join(out, f"{label}-android-linked.log"), output)
+    lines = tool_lines(output)
+    for line in lines:
+        checks.say("info", "command", line)
+    # The name's first part only: the log may hold its last letters in another encoding.
+    checks.record("android linked folder is used",
+                  any(UNPACKS.search(line) and LINK_NAME[:4] in line for line in lines))
+    check_step(sdk, lines, checks, "android step with a linked folder")
+    checks.say("info", "android pack with a linked folder, not judged",
+               f"{ended(code)}, {seconds} s, {'an' if os.path.exists(made) else 'no'} APK")
+    checks.tail(output)
 
 
 def plant_wrong_sum(sdk, builder, project, work, out, label, env, checks):
     """The pack again, with one sum of the list changed: Gradle must stop and name that file. It reuses what the pack
-    fetched."""
+    fetched. At this level the packager hides the output of 7za.exe, as it does by default, so Gradle only starts if the
+    commands work that way too."""
     template = android_template(sdk)
     kept = template + ".kept"
     shutil.copy2(template, kept)
@@ -1344,7 +1542,7 @@ def plant_wrong_sum(sdk, builder, project, work, out, label, env, checks):
         with open(PINS, "rb") as f:
             pin_template(template, planted_pins(f.read(), PLANTED_PIN), GRADLE_SHA256)
         code, output, _, seconds = build_app("android", "android-planted", builder, project, work, env,
-                                             PLANTED_PACK_SECONDS)
+                                             PLANTED_PACK_SECONDS, level="1")
     finally:
         os.replace(kept, template)
     write_text(os.path.join(out, f"{label}-android-planted.log"), output)
@@ -1746,6 +1944,9 @@ def selftest(args):
     selftest_log(wrong)
     selftest_pins(wrong)
     selftest_pack(wrong)
+    selftest_step(wrong)
+    selftest_android_packs(wrong)
+    selftest_assemble(wrong)
     selftest_simulator(wrong)
     selftest_exchange(wrong)
     selftest_saved(wrong)
@@ -1762,7 +1963,7 @@ def selftest(args):
     cases = read_crypto_cases()
     expect("digest cases", (len(cases), len({name for _, name, _ in cases})), (539, 539), wrong)
     expect("lua table", lua_table({"b": 'x"\\y', "a": True}), 'return { a = true, b = "x\\"\\\\y" }\n', wrong)
-    lines = "x\nPrepackage: running: \"java\" org.apache.tools.ant.launch.Launcher\nBuild: running: gradlew.bat\n"
+    lines = "x\nPrepackage: running: \"C:\\7za.exe\" x\nBuild: running: gradlew.bat\n"
     expect("the commands of a pack", len(tool_lines(lines)), 2, wrong)
     print(f"windows-check: selftest {'failed: ' + ', '.join(wrong) if wrong else 'passed'}")
     return 1 if wrong else 0
@@ -2202,10 +2403,10 @@ def selftest_crypto_library(wrong):
 
 
 def selftest_pack(wrong):
-    """What an Android pack is called when it fails, and that both refusals are planted, with stand-ins for the rest."""
+    """What an Android pack is called when it fails, and that every failure is planted, with stand-ins for the rest."""
     kept = {name: globals()[name] for name in ("android_template", "template_is_pinned", "build_app", "check_downloads",
-                                               "find_release", "pack_environment", "pack_one", "plant_wrong_sum",
-                                               "plant_wrapper")}
+                                               "find_release", "pack_environment", "pack_one", "pack_linked",
+                                               "plant_step_failure", "plant_wrong_sum", "plant_wrapper")}
     drive = os.environ.get("SystemDrive")
     refusal = "Dependency verification failed for configuration ':app:x'\nOne artifact failed verification: a.jar\n"
     with tempfile.TemporaryDirectory() as folder:
@@ -2233,17 +2434,275 @@ def selftest_pack(wrong):
             globals().update(find_release=lambda sdk: folder, pack_environment=lambda *_: {},
                              pack_one=lambda target, *_: ran.append(target),
                              plant_wrong_sum=lambda *_: ran.append("wrong sum"),
-                             plant_wrapper=lambda *_: ran.append("wrapper"))
+                             plant_wrapper=lambda *_: ran.append("wrapper"),
+                             plant_step_failure=lambda name, *_: ran.append(name),
+                             pack_linked=lambda *_: ran.append("linked folder"))
             with contextlib.redirect_stdout(None):
                 pack(argparse.Namespace(sdk="", out=folder, android_sdk=None, label="x", record=False,
                                         targets=["android"]))
-            expect("an android pack plants both refusals", ran, ["android", "wrong sum", "wrapper"], wrong)
+            expect("an android pack plants every failure", ran,
+                   ["android", "damaged template", "missing template", "missing libraries", "wrong sum", "wrapper",
+                    "linked folder"], wrong)
         finally:
             globals().update(kept)
             if drive is None:
                 os.environ.pop("SystemDrive", None)
             else:
                 os.environ["SystemDrive"] = drive
+
+
+def failed_checks(check):
+    """The names a check records as failed."""
+    checks = Checks(quiet=True)
+    check(checks)
+    return checks.names["FAIL"]
+
+
+def selftest_step(wrong):
+    """The Android packager's step before Gradle: its commands, the folder it leaves, and where a damaged SDK stops."""
+    unpack = 'Prepackage: running: "C:\\sdk\\7za.exe" x -y "C:\\sdk\\t.zip" -o"{}"'
+    package = 'Prepackage: running: "C:\\sdk\\7za.exe" a -tzip "C:\\t\\input.zip" "C:\\t\\*" -x!resource.car'
+    gradle = 'Build: running: cmd /c gradlew.bat'
+    ant = 'Prepackage: running: "java.exe" org.apache.tools.ant.launch.Launcher'
+    unpacked, zipped = "android template unpacked by 7za.exe", "android input.zip made by 7za.exe"
+    for what, lines, wanted in (
+            ("as they must be", [unpack, package, gradle], []),
+            ("an Ant launch", [ant, unpack, package, gradle], ["android ant launches"]),
+            ("no step", [gradle], [unpacked, zipped]),
+            ("not unpacked", [package, gradle], [unpacked]),
+            ("not zipped", [unpack, gradle], [zipped]),
+            ("unpacked twice", [unpack, unpack, package, gradle], [unpacked]),
+            ("no Gradle", [unpack, package], ["android gradle launches"])):
+        expect(f"android commands: {what}", failed_checks(lambda checks: check_commands(lines, 0, checks)), wanted,
+               wrong)
+
+    with tempfile.TemporaryDirectory() as folder:
+        sdk, kept = os.path.join(folder, "sdk"), os.path.join(folder, "kept")
+        template, libraries = android_template(sdk), android_libraries(sdk)
+        files = {"template/setup.bat": "setup " * 200, GRADLE_WRITES[0]: "template's", GRADLE_WRITES[1]: "template's",
+                 "template/app/libs/other.jar": "template's", "sdk/licenses/x": "x"}
+        write_text(os.path.join(libraries, "Corona.aar"), "library")
+        write_text(os.path.join(libraries, "other.jar"), "libraries' own")
+        os.makedirs(os.path.dirname(template))
+        with zipfile.ZipFile(template, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("template/", "")
+            for name, text in files.items():
+                archive.writestr(name, text)
+        aar, other, setup = "template/app/libs/Corona.aar", "template/app/libs/other.jar", "template/setup.bat"
+        left = {**files, aar: "library", other: "libraries' own"}
+
+        def problems(in_folder=None, in_zip=None):
+            """Of a folder as the step and Gradle leave it, but for these files: None takes one away."""
+            shutil.rmtree(kept, ignore_errors=True)
+            for name, text in {**left, GRADLE_WRITES[0]: "Gradle's", **(in_folder or {})}.items():
+                if text is not None:
+                    write_text(os.path.join(kept, *name.split("/")), text)
+            with zipfile.ZipFile(os.path.join(kept, "input.zip"), "w") as archive:
+                for name, text in {**left, **(in_zip or {})}.items():
+                    if text is not None:
+                        archive.writestr(name, text)
+            return step_problems(step_files(sdk), kept)
+
+        for what, got, wanted in (
+                ("as it must be", problems(), []),
+                ("one file less", problems({setup: None}), [f"{setup}: not in the folder"]),
+                ("one file changed", problems({setup: "other"}), [f"{setup}: differs in the folder"]),
+                ("no Corona.aar", problems({aar: None}), [f"{aar}: not in the folder"]),
+                ("the template's library, not the SDK's", problems({other: "template's"}),
+                 [f"{other}: differs in the folder"]),
+                ("no manifest", problems({GRADLE_WRITES[0]: None}), [f"{GRADLE_WRITES[0]}: not in the folder"]),
+                ("one file less in input.zip", problems(None, {aar: None}), [f"{aar}: not in input.zip"]),
+                ("one file changed in input.zip", problems(None, {GRADLE_WRITES[0]: "Gradle's"}),
+                 [f"{GRADLE_WRITES[0]}: differs in input.zip"]),
+                ("resource.car in input.zip", problems(None, {"resource.car": "x"}), ["resource.car: in input.zip"])):
+            expect(f"android folder: {what}", got, wanted, wrong)
+        problems()
+        name = "step"
+        expect("android folder: found by the log",
+               failed_checks(lambda checks: check_step(sdk, [unpack.format(kept)], checks, name)), [], wrong)
+        expect("android folder: not in the log", failed_checks(lambda checks: check_step(sdk, [gradle], checks, name)),
+               [f"{name} names its folder"], wrong)
+        os.remove(os.path.join(kept, "input.zip"))
+        expect("android folder: no input.zip", step_problems(step_files(sdk), kept), ["no input.zip"], wrong)
+        write_text(os.path.join(kept, "input.zip"), "PK")
+        expect("android folder: input.zip is cut", len(step_problems(step_files(sdk), kept)), 1, wrong)
+        with set_aside(os.path.join(libraries, "Corona.aar")):
+            expect("android folder: the SDK has no Corona.aar", step_problems(step_files(sdk), kept)[0],
+                   "the SDK has no Corona.aar", wrong)
+
+        before = file_hash(template)
+        with set_aside(template, damage_zip), zipfile.ZipFile(template) as archive:
+            expect("a damaged template", (os.path.getsize(template) == os.path.getsize(template + ".kept"),
+                                          archive.testzip() is not None), (True, True), wrong)
+        expect("the SDK's template is put back", (file_hash(template), os.path.exists(template + ".kept")),
+               (before, False), wrong)
+        with set_aside(libraries):
+            expect("the SDK's libraries are taken away", os.path.exists(libraries), False, wrong)
+        expect("the SDK's libraries are put back", sorted(listed_files(libraries)), ["Corona.aar", "other.jar"], wrong)
+
+        none = os.path.join(folder, "none.apk")
+        said = (f"ERROR: {UNPACK_FAILED}C:\\sdk\\\\Resources\\..\\Native\\Corona\\android\\resource\\"
+                "android-template.zip\n")
+        for what, code, output, made, wanted in (
+                ("stops and names the file", 1, said, none, True),
+                ("names another file", 1, said.replace("resource\\", ""), none, False),
+                ("says nothing", 1, "", none, False),
+                ("ends well", 0, said, none, False),
+                ("stopped at its limit", None, said, none, False),
+                ("an APK all the same", 1, said, template, False),
+                ("Gradle ran", 1, said + gradle, none, False)):
+            expect(f"a planted failure: {what}", stopped_by_step(code, output, made, UNPACK_FAILED, template), wanted,
+                   wrong)
+
+        log = io.StringIO()
+        with contextlib.redirect_stdout(log):
+            print_apk("x-android.files.txt", template, Checks())
+            print_file("a.txt", b"a\n")
+        entry = f"|sdk/licenses/x 1 {hashlib.sha256(b'x').hexdigest()}|"
+        expect("the APK's list is in the log", entry in log.getvalue().splitlines(), True, wrong)
+        expect("from-log leaves the APK's list alone", list(files_in_log(log.getvalue())), ["a.txt"], wrong)
+
+
+def selftest_android_packs(wrong):
+    """The Android pack, the planted failures and the linked folder from start to end, with a made-up packager that
+    does its step on a small SDK, and with stand-ins for what only Windows has."""
+    kept = {name: globals()[name] for name in ("run", "preference", "link_folder", "template_is_pinned",
+                                               "check_downloads", "verify_android", "pack", "pin_template")}
+    arguments, preferences = sys.argv, {}
+
+    @contextlib.contextmanager
+    def set_preference(name, value):
+        preferences[name] = value
+        try:
+            yield
+        finally:
+            del preferences[name]
+
+    with tempfile.TemporaryDirectory() as folder:
+        sdk, aar = os.path.join(folder, "sdk"), os.path.join("template", "app", "libs", "Corona.aar")
+        write_text(os.path.join(android_libraries(sdk), "Corona.aar"), "library")
+        os.makedirs(os.path.dirname(android_template(sdk)))
+        with zipfile.ZipFile(android_template(sdk), "w") as archive:
+            archive.writestr("template/setup.bat", "setup " * 200)
+
+        def result(check, fault=""):
+            """What a check records as failed when the packager has that fault, and the log."""
+            work = tempfile.mkdtemp(dir=folder)
+
+            def packager(command, seconds, env, cwd):
+                root = sdk if fault == "not through the link" else env["CORONA_PATH"]
+                left = os.path.join(env["TEMP"], "left")
+                apk = os.path.join(cwd, "out", os.path.basename(env["TEMP"]), PACKS["android"]["output"])
+                lines = [f'Prepackage: running: "{root}7za.exe" x -y "{root}t.zip" -o"{left}"']
+                failure = "failed to unpack the Android template " + android_template(root)
+                try:
+                    with zipfile.ZipFile(android_template(sdk)) as archive:
+                        archive.extractall(left)
+                    failure = "failed to copy the Android libraries from " + android_libraries(root)
+                    shutil.copytree(android_libraries(sdk), os.path.join(left, os.path.dirname(aar)))
+                    names = listed_files(left)
+                    with zipfile.ZipFile(os.path.join(left, "input.zip"), "w") as archive:
+                        for name in names:
+                            archive.write(os.path.join(left, name), name)
+                    lines.append(f'Prepackage: running: "{root}7za.exe" a -tzip "input.zip"')
+                    failure = ""
+                except (OSError, zipfile.BadZipFile):
+                    lines.append(f"ERROR: {failure}")
+                if fault == "runs Ant":
+                    lines.append("Prepackage: running: java org.apache.tools.ant.launch.Launcher")
+                if fault == "loses a library":
+                    os.remove(os.path.join(left, aar))
+                if not failure or fault == "goes on":
+                    lines.append("Build: running: gradlew.bat")
+                if not failure and fault != "Gradle fails":
+                    with zipfile.ZipFile(apk, "w") as archive:
+                        archive.writestr("classes.dex", "x")
+                if preferences.get("retainBuildTmpDir") != "1":
+                    shutil.rmtree(left, ignore_errors=True)
+                return 0 if os.path.exists(apk) else 1, "\n".join(lines)
+
+            globals()["run"] = packager
+            env = {"GRADLE_USER_HOME": work, "TEMP": os.path.join(work, "t"), "CORONA_PATH": sdk + os.sep}
+            checks, log = Checks(), io.StringIO()
+            with contextlib.redirect_stdout(log):
+                check(work, env, checks)
+            return checks.names["FAIL"], log.getvalue()
+
+        def main_pack(work, env, checks):
+            pack_one("android", argparse.Namespace(label="x", ant_launches=0), sdk, "", "", work, work, env, checks)
+
+        def linked_pack(work, env, checks):
+            pack_linked(sdk, "", work, work, "x", env, checks)
+
+        try:
+            globals().update(preference=set_preference, link_folder=lambda link, target: os.mkdir(link),
+                             template_is_pinned=lambda *_: True, check_downloads=lambda *_, **__: False,
+                             verify_android=lambda *_: None)
+            failed, log = result(main_pack)
+            expect("an android pack: as it must be", failed, [], wrong)
+            expect("an android pack: the APK's list", "windows-check: apk: x-android.files.txt: 1 lines" in log, True,
+                   wrong)
+            for name, place, alter, message in STEP_PLANTS:
+                def plant(work, env, checks):
+                    plant_step_failure(name, place(sdk), alter, message, "", "", work, work, "x", env, checks)
+                expect(f"a planted pack, {name}: stops", result(plant)[0], [], wrong)
+                expect(f"a planted pack, {name}: goes on", result(plant, "goes on")[0],
+                       [f"android stops before Gradle: {name}"], wrong)
+            for what, check, fault, wanted in (
+                    ("an android pack", main_pack, "runs Ant", ["android ant launches"]),
+                    ("an android pack", main_pack, "loses a library", ["android step before Gradle"]),
+                    ("a linked pack", linked_pack, "", []),
+                    ("a linked pack", linked_pack, "Gradle fails", []),
+                    ("a linked pack", linked_pack, "not through the link", ["android linked folder is used"]),
+                    ("a linked pack", linked_pack, "loses a library", ["android step with a linked folder"])):
+                expect(f"{what}: {fault or 'as it must be'}", result(check, fault)[0], wanted, wrong)
+
+            levels = []
+            globals()["run"] = lambda *_, **__: levels.append(preferences["debugBuildProcess"]) or (1, "")
+            globals()["pin_template"] = lambda *_: None
+            work = tempfile.mkdtemp(dir=folder)
+            with contextlib.redirect_stdout(None):
+                plant_wrong_sum(sdk, "", "", work, work, "x", {"TEMP": os.path.join(work, "t")}, Checks())
+            expect("the planted sum packs at the level that hides 7za.exe's output", levels, ["1"], wrong)
+
+            given = []
+            globals()["pack"] = given.append
+            sys.argv = ["windows-check.py", "pack", "--sdk", "x", "--out", "x", "--label", "x", "android"]
+            main()
+            expect("a pack expects no Ant launch", [args.ant_launches for args in given], [0], wrong)
+        finally:
+            globals().update(kept)
+            sys.argv = arguments
+
+
+def selftest_assemble(wrong):
+    """The SDK folder of a made-up release and build: nothing of Apache Ant, and the build's own test library."""
+    def assembled(in_build=(), without=()):
+        with tempfile.TemporaryDirectory() as folder:
+            release, engine = os.path.join(folder, "release"), os.path.join(folder, "engine")
+            built = os.path.join(engine, "platform", "windows", "Bin")
+            for name in ("Corona Simulator.exe", TEST_JAR, *ANT_FILES):
+                write_text(os.path.join(release, name), "release")
+            os.makedirs(os.path.join(release, "Native", "Corona", "win", "bin"))
+            os.makedirs(os.path.dirname(android_template(release)))
+            with zipfile.ZipFile(android_template(release), "w") as archive:
+                archive.writestr("template/" + WRAPPER, "distributionUrl=x\n")
+            for name in {"Corona/Corona Simulator.exe", "Corona/lfs.dll", "Corona/CoronaBuilder.exe", "Lua/lua.exe",
+                         "Lua/lua.dll", "Lua/luac.exe", "Corona/" + TEST_JAR, *in_build}.difference(without):
+                write_text(os.path.join(built, name), "build")
+            log = io.StringIO()
+            with contextlib.redirect_stdout(log):
+                code = assemble(argparse.Namespace(engine=engine, release=release, sdk=os.path.join(folder, "sdk")))
+            return code, re.findall(r"windows-check: FAIL: assemble: ([^:\n]+): ", log.getvalue())
+
+    expect("an assembled folder", assembled(), (0, []), wrong)
+    # Written out, so that a name lost from ANT_FILES is seen.
+    for name in ("Resources/ant.jar", "Resources/ant-launcher.jar", "Resources/AntInvoke.jar",
+                 "Resources/AntLiveManifest.jar", "Resources/build.xml", "APACHE LICENSE", "APACHE NOTICE"):
+        expect(f"an assembled folder with {name}", assembled(in_build=["Corona/" + name]),
+               (1, ["no file of Apache Ant"]), wrong)
+    expect("an assembled folder without the build's test library", assembled(without=["Corona/" + TEST_JAR]),
+           (1, [TEST_JAR]), wrong)
 
 
 def main():
@@ -2265,7 +2724,7 @@ def main():
     mode("assemble", assemble, "--engine", "--release", "--sdk")
     sub = mode("pack", pack, "--sdk", "--out", "--label")
     sub.add_argument("--android-sdk")
-    sub.add_argument("--ant-launches", type=int, default=1)
+    sub.add_argument("--ant-launches", type=int, default=0)
     sub.add_argument("--record", action="store_true")
     sub.add_argument("targets", nargs="+", choices=sorted(PACKS))
     sub = mode("simulator", simulator, "--sdk", "--mesa", "--out")

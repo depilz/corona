@@ -1,0 +1,6 @@
+excludes=**/secret.dat\n**/skip/**\n**/*.config\n**/*.lu\n**/*.bak\n**/*.orig\n**/*.swp\n**/*.DS_Store\n**/*.apk\n**/*.obb\n**/*.obj\n**/*.o\n**/*.lnk\n**/*.class\n**/*.log\n**/.*\n**/.*/**\n**/._*\n**/build.properties\n**/AndroidResources/**\n**/AndroidResources\n
+list=0 / 1700000002 / /Zeta.txt //\n0 / 1700000003 / /alpha.txt //\n0 / 1700000000 / /build.settings //\n0 / 1700000004 / /café 1.txt //\n0 / 1700000001 / /main.lua //\n0 / 1700000006 / /sub/deep/in.txt //\n0 / 1700000005 / /αβ/日.txt //\n
+list.failure=nil
+list.printed=
+properties.failure=nil
+properties.printed=Excluding specified files from build: \n   excluding: secret.dat\n   excluding: skip
