@@ -29,16 +29,58 @@
 
 static unsigned int s_playerFrequency = 0;
 static bool s_idlePauseEnabled = true;
-
-// Not supported yet because I need to change the callback array to be dynamic
-// static unsigned int s_maxSources = kOpenALPlayerMaxNumberOfSources;
+static unsigned int s_maxSources = 0;
 
 #ifdef __APPLE__
 #include <unistd.h>
 #include <TargetConditionals.h>
+#include "alc.h"
 	#if (TARGET_OS_IOS == 1)
 	#include "Rtt_IPhoneAudioSessionManager.h"
 	#endif // #if (TARGET_OS_IOS == 1)
+#endif /* __APPLE__ */
+
+// Largest channel count config.lua maxSources can set, on every platform.
+// On iOS, Apple's OpenAL plays one sound fewer at once than the channel count, at every count
+// including the default 32: the play on the last free channel fails (31 of 32, 255 of 256).
+// tvOS uses the same Apple OpenAL and the same cap; the one-fewer behaviour is expected there
+// too but was measured on iOS only.
+static const unsigned int kMaxSourcesCap = 256;
+
+static void Internal_WarnMaxSourcesOutOfRange(int requested_sources, unsigned int number_of_channels)
+{
+	Rtt_LogException( "WARNING: config.lua maxSources (%d) is out of range; using %u channels.\n", requested_sources, number_of_channels );
+}
+
+static bool Internal_HasSourceForEveryChannel(unsigned int number_of_channels)
+{
+	for ( unsigned int i = 0; i < number_of_channels; i++ )
+	{
+		if ( ! alIsSource( ALmixer_GetSource( (ALint)i ) ) )
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+#ifdef __APPLE__
+static void Internal_RaiseMixerBusses(unsigned int number_of_channels)
+{
+	typedef ALvoid (*MixerMaximumBussesFunc)(const ALint);
+	MixerMaximumBussesFunc set_mixer_busses = (MixerMaximumBussesFunc)alcGetProcAddress( NULL, "alcMacOSXMixerMaxiumumBusses" );
+	if ( NULL == set_mixer_busses )
+	{
+		Rtt_LogException( "WARNING: could not raise the audio mixer bus count; some of the %u audio channels may not play.\n", number_of_channels );
+		return;
+	}
+#if ( TARGET_OS_IPHONE == 1 )
+	set_mixer_busses( (ALint)number_of_channels );
+#else
+	const unsigned int default_mixer_busses = 64;
+	set_mixer_busses( (ALint)std::max( number_of_channels, default_mixer_busses ) );
+#endif
+}
 #endif /* __APPLE__ */
 
 // Warning: ALmixer callbacks may occur on a background thread.
@@ -184,7 +226,8 @@ PlatformALmixerPlaybackFinishedCallback::~PlatformALmixerPlaybackFinishedCallbac
 // ----------------------------------------------------------------------------
 
 PlatformOpenALPlayer::PlatformOpenALPlayer()
-:	isInitialized( false ),
+:	numberOfChannels( kOpenALPlayerDefaultNumberOfSources ),
+	isInitialized( false ),
 	isSuspended( false ),
 	mapOfLoadedFileNamesToData(NULL),
 	mapOfLoadedDataToFileNames(NULL),
@@ -195,6 +238,17 @@ PlatformOpenALPlayer::PlatformOpenALPlayer()
 	useAudioSessionInitializationFailureToAbortEndInterruption(true), // iOS 4/5 need this on
 	notifier( NULL )
 {
+	if ( 0 != s_maxSources )
+	{
+		numberOfChannels = s_maxSources;
+		s_maxSources = 0;
+	}
+	const unsigned int default_array_length = kOpenALPlayerDefaultNumberOfSources;
+	const unsigned int array_length = std::max( numberOfChannels, default_array_length );
+	arrayOfChannelToLuaCallbacks.reset( new int[array_length] );
+	arrayOfChannelStatesForInterruption.reset( new int[array_length]() );
+	channelBusy.reset( new std::atomic_flag[array_length] );
+
 	// It's possible that InitializeOpenALPlayer() is never called 
 	// by the time RuntimeWillTerminate() is called in which case we have
 	// uninitialized variables being accessed, so we make sure to init them
@@ -219,7 +273,7 @@ PlatformOpenALPlayer::RuntimeWillTerminate( const Runtime& sender )
 //	lua_State *L = sender.VMContext().L();
 
 	// Find all channels used by this Runtime instance
-	for ( unsigned int i = 0; i < kOpenALPlayerMaxNumberOfSources; i++ )
+	for ( unsigned int i = 0; i < numberOfChannels; i++ )
 	{
 		//PlatformALmixerPlaybackFinishedCallback *callback = arrayOfChannelToLuaCallbacks[i];
 		int callback = SwapChannelCallback( (int)i, LUA_NOREF );
@@ -252,7 +306,7 @@ PlatformOpenALPlayer::IsInitialized() const
 void
 PlatformOpenALPlayer::InitializeCallbacks()
 {
-	for(unsigned int i=0; i<kOpenALPlayerMaxNumberOfSources; i++)
+	for(unsigned int i=0; i<numberOfChannels; i++)
 	{
 		arrayOfChannelToLuaCallbacks[i] = LUA_NOREF;//NULL;
 
@@ -283,7 +337,26 @@ PlatformOpenALPlayer::InitializeOpenALPlayer()
 #endif
 	audioSessionMananger->SetAudioSessionActive(true);
 	
-	ALboolean did_init = ALmixer_Init(s_playerFrequency, kOpenALPlayerMaxNumberOfSources, 0);
+#ifdef __APPLE__
+	if( numberOfChannels > kOpenALPlayerDefaultNumberOfSources )
+	{
+		Internal_RaiseMixerBusses( numberOfChannels );
+	}
+#endif
+	ALboolean did_init = ALmixer_Init(s_playerFrequency, numberOfChannels, 0);
+	if( did_init && kOpenALPlayerDefaultNumberOfSources != numberOfChannels && ! Internal_HasSourceForEveryChannel( numberOfChannels ) )
+	{
+		ALmixer_Quit();
+		did_init = AL_FALSE;
+	}
+	if( ! did_init && kOpenALPlayerDefaultNumberOfSources != numberOfChannels )
+	{
+		const unsigned int requested_channels = numberOfChannels;
+		numberOfChannels = kOpenALPlayerDefaultNumberOfSources;
+		InitializeCallbacks();
+		Rtt_LogException( "WARNING: could not create %u audio channels; using %u.\n", requested_channels, numberOfChannels );
+		did_init = ALmixer_Init(s_playerFrequency, numberOfChannels, 0);
+	}
 	// Windows users may not have sound cards	
 //	Rtt_ASSERT( AL_TRUE == did_init );
 
@@ -302,7 +375,7 @@ PlatformOpenALPlayer::InitializeOpenALPlayer()
 	mapOfLoadedDataToReferenceCountNumber = LuaHashMap_CreateShare(mapOfLoadedFileNamesToData);
 
 	// Initialize the interruption array just for good measure.
-	for( unsigned int i=0; i<kOpenALPlayerMaxNumberOfSources; i++ )
+	for( unsigned int i=0; i<numberOfChannels; i++ )
 	{
 		arrayOfChannelStatesForInterruption[i] = 0;
 	}
@@ -340,7 +413,7 @@ PlatformOpenALPlayer::QuitOpenALPlayer()
 	// race condition that will allow a sound to finish playing and trigger a callback while the similator is in
 	// relaunching transition.
 /*
-	for(unsigned int i=0; i<kOpenALPlayerMaxNumberOfSources; i++)
+	for(unsigned int i=0; i<numberOfChannels; i++)
 	{
 		Rtt_DELETE( arrayOfChannelToLuaCallbacks[i] );
 		arrayOfChannelToLuaCallbacks[i] = NULL; // Set to NULL to try to avoid asynchronus issues on bad pointers.
@@ -422,14 +495,21 @@ PlatformOpenALPlayer::SetIdlePauseEnabled( bool enabled )
 void 
 PlatformOpenALPlayer::SetMaxSources( unsigned int max_sources )
 {
-	// Not supported yet because I need to change the callback array to be dynamic
-	// static unsigned int s_maxSources = kOpenALPlayerMaxNumberOfSources;
-	
-	
-	// Note: For performance reasons, I do not re-init ALmixer.
-	// Instead, the assumption is ALmixer is not already init because the user specifies it in a config file.
-	// That means setting will have no effect until the next time ALmixer is reinitialized.
-//	s_maxSources = max_sources;
+	const int requested_sources = (int)max_sources;
+	if ( requested_sources < 0 )
+	{
+		Internal_WarnMaxSourcesOutOfRange( requested_sources, kOpenALPlayerDefaultNumberOfSources );
+		s_maxSources = 0;
+	}
+	else if ( max_sources > kMaxSourcesCap )
+	{
+		Internal_WarnMaxSourcesOutOfRange( requested_sources, kMaxSourcesCap );
+		s_maxSources = kMaxSourcesCap;
+	}
+	else
+	{
+		s_maxSources = max_sources;
+	}
 }
 
 void
@@ -1160,7 +1240,7 @@ PlatformOpenALPlayer::IsPlayerSuspended() const
 void
 PlatformOpenALPlayer::PauseChannelsForInterruption()
 {
-	for( unsigned int i=0; i<kOpenALPlayerMaxNumberOfSources; i++ )
+	for( unsigned int i=0; i<numberOfChannels; i++ )
 	{
 		// This will return 1 for playing, or 0 for other.
 		// We currently don't need to distinguish between paused or stopped/inactive because we only need to resume playing channels later.
@@ -1176,7 +1256,7 @@ PlatformOpenALPlayer::ResumeChannelsForInterruption()
 {
 	// Assertion: PauseChannelsForInterruption was called and we are now resuming from it.
 	
-	for( unsigned int i=0; i<kOpenALPlayerMaxNumberOfSources; i++ )
+	for( unsigned int i=0; i<numberOfChannels; i++ )
 	{
 		// Resume only those channels we marked as playing; while focus is lost the gain resumes them instead.
 		if( 1 != arrayOfChannelStatesForInterruption[i] )
@@ -1197,7 +1277,7 @@ PlatformOpenALPlayer::ResumeChannelsForInterruption()
 unsigned int
 PlatformOpenALPlayer::CountFocusChannels() const
 {
-	return kOpenALPlayerMaxNumberOfSources;
+	return numberOfChannels;
 }
 
 void

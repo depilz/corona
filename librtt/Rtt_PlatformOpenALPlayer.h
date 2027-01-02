@@ -21,6 +21,7 @@
 #include "Rtt_Event.h"
 
 #include <atomic>
+#include <memory>
 #include <vector>
 
 // ----------------------------------------------------------------------------
@@ -105,7 +106,6 @@ class PlatformOpenALPlayer
 		static PlatformOpenALPlayer* SharedInstance();
 		static void SetFrequency( unsigned int play_frequency );
 		static void SetIdlePauseEnabled( bool enabled );
-		// Currently not implemented or supported. Reserved for future use.
 		static void SetMaxSources( unsigned int max_sources );
 
 		bool IsInitialized() const;
@@ -221,10 +221,12 @@ class PlatformOpenALPlayer
 	protected:
 		friend class PlatformOpenALPlayerCallListenerTask;
 		
-		static const unsigned int kOpenALPlayerMaxNumberOfSources = 32;
+		static const unsigned int kOpenALPlayerDefaultNumberOfSources = 32;
 		static const unsigned int kIdlePauseSilenceMilliseconds = 10000;
 		static const float kFocusDuckFactor;
-		int/*PlatformALmixerPlaybackFinishedCallback* */arrayOfChannelToLuaCallbacks[kOpenALPlayerMaxNumberOfSources];
+		// Channels given to ALmixer; every per-channel array is sized from it, never below the default count a failed init falls back to.
+		unsigned int numberOfChannels;
+		std::unique_ptr<int[]> arrayOfChannelToLuaCallbacks;
 		//const ResourceHandle<lua_State>& resourceHandle;
 		bool isInitialized;
 		bool isSuspended;
@@ -232,7 +234,7 @@ class PlatformOpenALPlayer
 		LuaHashMap* mapOfLoadedDataToFileNames;
 		LuaHashMap* mapOfLoadedDataToReferenceCountNumber;
 		// Currently using true/false to denote was playing, but might want to change to hold all OpenAL states
-		int arrayOfChannelStatesForInterruption[kOpenALPlayerMaxNumberOfSources];
+		std::unique_ptr<int[]> arrayOfChannelStatesForInterruption;
 
 		bool isPausedForFocus;
 		std::vector<int> channelsPausedForFocus;
@@ -268,7 +270,7 @@ class PlatformOpenALPlayer
 		bool useAudioSessionInitializationFailureToAbortEndInterruption;
 
 		PlatformNotifier* notifier;
-		std::atomic_flag channelBusy[kOpenALPlayerMaxNumberOfSources];
+		std::unique_ptr<std::atomic_flag[]> channelBusy;
 
 };
 
