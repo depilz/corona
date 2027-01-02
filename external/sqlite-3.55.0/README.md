@@ -72,9 +72,9 @@ In everyday queries and saved databases. The check asks for an example of each: 
   column is not added, when a saved row breaks the new `CHECK` or one the table already had:
   `ADD COLUMN level INTEGER DEFAULT 0 CHECK (level > 0)` in a table with rows. 3.19.0 added it, with rows that broke
   their own `CHECK`; in such a table every later column with a `CHECK` is refused until those rows are corrected. In a
-  table with a `CHECK` on `date('now')` it fails with "SQL logic error". An app that changes its tables this way stops
-  there, or finds no such column later: give a `DEFAULT` that the new `CHECK` accepts, and first correct the rows that
-  break an older `CHECK`, or a new one that looks at other columns.
+  table with rows and a `CHECK` on `date('now')` it fails with "SQL logic error". An app that changes its tables this
+  way stops there, or finds no such column later: give a `DEFAULT` that the new `CHECK` accepts, and first correct the
+  rows that break an older `CHECK`, or a new one that looks at other columns.
 - `PRAGMA table_info` gives the types `ANY`, `BLOB`, `INT`, `INTEGER`, `REAL` and `TEXT` in capitals, also when the
   table was made with `integer`. Other types, `varchar(10)` for one, stay as they were written. Turn the text into
   capitals before comparing it.
