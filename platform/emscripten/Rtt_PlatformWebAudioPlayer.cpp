@@ -38,9 +38,9 @@ namespace Rtt
 extern "C"
 {
 	// Java ==> C callback
-	void EMSCRIPTEN_KEEPALIVE jsOnSoundEnded(int channel, PlatformSDLmixerPlaybackFinishedCallback *notifier, bool finished_naturally)
+	int EMSCRIPTEN_KEEPALIVE jsOnSoundEnded(int channel, PlatformSDLmixerPlaybackFinishedCallback *notifier, bool finished_naturally, int sound_id)
 	{
-		sdlAudio.NotificationCallback(channel, notifier, finished_naturally);
+		return sdlAudio.NotificationCallback(channel, notifier, finished_naturally, sound_id) ? 1 : 0;
 	}
 
 	// JS ==> C: deletes a play's notifier, releasing its onComplete listener without calling it
@@ -78,6 +78,7 @@ extern "C"
 	extern int jsAudioCountReservedChannels();
 	extern int jsAudioReserveChannels(int number_of_reserve_channels);
 	extern int jsFreeData(int soundID);
+	extern void jsAudioSoundEventDone(int soundID);
 	extern int jsAudioFadeChannel(int which_channel, int fade_ticks, float to_volume);
 	extern int jsAudioFindFreeChannel(int start_channel);
 	extern bool jsAudioSetMaxVolumeChannel(int which_channel, float new_volume);
@@ -121,6 +122,7 @@ extern "C"
 	int jsAudioCountReservedChannels() { return 0; };
 	int jsAudioReserveChannels(int number_of_reserve_channels) { return 0; };
 	int jsFreeData(int soundID) { return 0; };
+	void jsAudioSoundEventDone(int soundID) {}
 	int jsAudioFadeChannel(int which_channel, int fade_ticks, float to_volume) { return 0; };
 	int jsAudioFindFreeChannel(int start_channel) { return 0; };
 	bool jsAudioSetMaxVolumeChannel(int which_channel, float new_volume) { return 0; };
@@ -141,7 +143,7 @@ extern "C"
 	SDLmixerSoundCompletionEvent::SDLmixerSoundCompletionEvent() :
 		whichChannel(-1), // add 1 to convert from ALmixer starts arrays at 0 to Lua starts arrays at 1
 		alSource(0),
-		almixerData(NULL),
+		almixerData(-1),
 		finishedNaturally(false),
 		platformALmixerPlaybackFinishedCallback(NULL)
 	{
@@ -151,6 +153,10 @@ extern "C"
 	SDLmixerSoundCompletionEvent::~SDLmixerSoundCompletionEvent()
 	{
 		Rtt_DELETE(platformALmixerPlaybackFinishedCallback);
+		if (almixerData >= 0)
+		{
+			jsAudioSoundEventDone(almixerData);
+		}
 	}
 
 	SDLmixerSoundCompletionEvent::SDLmixerSoundCompletionEvent(int which_channel, unsigned int al_source, int almixer_data, bool finished_naturally, PlatformSDLmixerPlaybackFinishedCallback* callback_notifier) :
@@ -186,7 +192,7 @@ extern "C"
 			lua_pushinteger(L, alSource);
 			lua_setfield(L, -2, "source");
 
-			lua_pushinteger(L, almixerData);
+			lua_pushinteger(L, almixerData >= 0 ? almixerData : 0);
 			lua_setfield(L, -2, "handle");
 
 			lua_pushboolean(L, finishedNaturally);
@@ -505,7 +511,7 @@ extern "C"
 		return jsAudioGetMasterVolume();
 	}
 
-	void PlatformWebAudioPlayer::NotificationCallback(int which_channel, PlatformSDLmixerPlaybackFinishedCallback *notifier, bool finished_naturally)
+	bool PlatformWebAudioPlayer::NotificationCallback(int which_channel, PlatformSDLmixerPlaybackFinishedCallback *notifier, bool finished_naturally, int sound_id)
 	{
 		if (notifier)
 		{
@@ -519,14 +525,16 @@ extern "C"
 				// TODO: ensure that ScheduleDispatch() is thread-safe.
 				SDLmixerSoundCompletionEvent *e = Rtt_NEW(LuaContext::GetRuntime(L)->GetAllocator(), SDLmixerSoundCompletionEvent);
 
-				e->SetProperties(which_channel, 0, 0, finished_naturally ? 1 : 0, notifier);
+				e->SetProperties(which_channel, 0, sound_id, finished_naturally ? 1 : 0, notifier);
 				notifier->ScheduleDispatch(e);
+				return true;
 			}
 			else
 			{
 				Rtt_DELETE(notifier);
 			}
 		}
+		return false;
 	}
 
 	void PlatformWebAudioPlayer::SuspendPlayer()
