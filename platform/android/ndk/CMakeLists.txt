@@ -18,7 +18,6 @@ include_directories (
 	${CORONA_ROOT}
 	${CORONA_ROOT}/external/sqlite3
 	${LuaIncludePath}
-	${CORONA_ROOT}/external/rsa
 	${CORONA_ROOT}/external/LuaHashMap
 	${CORONA_ROOT}/external/openal-soft/include/AL
 	${CORONA_ROOT}/external/ALmixer

@@ -136,14 +136,7 @@
             <copy file="../../../external/JNLua/bin/JNLua.jar" todir="libs"/>
             <copy file="./libs/JNLua.jar" todir="../template/coreJars/"/>
 
-            <!-- Legacy Apache HTTP libs -->
-            <!-- TODO: Remove deprecated Apache HTTP libraries from code base so this jar can be stripped out -->
-            <copy file="../../../external/apache-http-legacy/org.apache.http.legacy.jar" todir="libs"/>
-            <copy file="./libs/org.apache.http.legacy.jar" todir="../template/coreJars/"/>
 
-            <!-- Multi-dex support library -->
-            <copy file="../../../external/android-support-libs/multidex/android-support-multidex.jar" todir="libs"/>
-            <copy file="./libs/android-support-multidex.jar" todir="../template/coreJars/"/>
 
             <!-- Google Licensing -->
             <!-- TODO: Exclude from Amazon builds since there's no Google Play store to connect to. -->
