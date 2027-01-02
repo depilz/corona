@@ -86,6 +86,8 @@ class JavaToNativeBridge
 		void ResizeEvent();
 		// state/orientation are Rtt::FoldEvent values (same numbering as Java's FoldStateMonitor); bounds in window pixels.
 		void FoldEvent(int state, int orientation, bool hasBounds, float x, float y, float width, float height);
+		// action is a Java AudioFocusTask ACTION_* value: 1 pause, 2 duck, 3 resume (undoes both).
+		void AudioFocusChanged(int action);
 		void AlertCallback(int which, bool cancelled);
 		void SoundEndCallback( long id );
 		void VideoEndCallback( long id );

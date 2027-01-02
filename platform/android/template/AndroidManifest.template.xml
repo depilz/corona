@@ -28,7 +28,7 @@
         @USER_USES_GOOGLE_PLAY_GAMES@
 
         @USER_USES_FACEBOOK@
-
+@USER_AUDIO_FOCUS@
         <!-- The main Corona activity that runs the Corona project. -->
         <activity android:name="com.ansca.corona.CoronaActivity"
                   @USER_DEFAULT_ORIENTATION@

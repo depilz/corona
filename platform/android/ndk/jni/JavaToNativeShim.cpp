@@ -415,6 +415,12 @@ Java_com_ansca_corona_JavaToNativeShim_nativeFoldEvent(
 }
 
 JNIEXPORT void JNICALL
+Java_com_ansca_corona_JavaToNativeShim_nativeAudioFocusChanged(JNIEnv * env, jclass c, jlong bridgeAddress, jint action)
+{
+	JavaToNativeBridgeFromMemoryAddress(bridgeAddress)->AudioFocusChanged( (int)action );
+}
+
+JNIEXPORT void JNICALL
 Java_com_ansca_corona_JavaToNativeShim_nativeAlertCallback(JNIEnv * env, jclass c, jlong bridgeAddress, jint which, jboolean cancelled)
 {
 #ifdef DEBUG
