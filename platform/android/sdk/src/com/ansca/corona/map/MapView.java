@@ -965,7 +965,7 @@ public class MapView extends android.widget.FrameLayout {
 
 		@android.webkit.JavascriptInterface
 		public void onMarkerTouch(final int markerId) {
-			if (fCoronaRuntime != null && fCoronaRuntime.isRunning()) {
+			if (fCoronaRuntime != null && fCoronaRuntime.canQueueAnswers()) {
 				MapMarker marker = fMarkerTable.get(markerId);
 				if (marker != null) {
 					fCoronaRuntime.getTaskDispatcher().send(new MapMarkerTask(marker));
@@ -975,7 +975,7 @@ public class MapView extends android.widget.FrameLayout {
 
 		@android.webkit.JavascriptInterface
 		public void onMapTapped(double latitude, double longitude) {
-			if (fCoronaRuntime != null && fCoronaRuntime.isRunning()) {
+			if (fCoronaRuntime != null && fCoronaRuntime.canQueueAnswers()) {
 				fCoronaRuntime.getTaskDispatcher().send(new MapTappedTask(MapView.this.getId(), latitude, longitude));
 			}
 		}

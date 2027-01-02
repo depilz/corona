@@ -277,7 +277,7 @@ public class CoronaWebView extends WebView  implements NativePropertyResponder {
 			else {
 				// Do not close this view.
 				// Instead, notify the owner that there is no more history by setting the URL to an empty string.
-				if (fCoronaRuntime != null && fCoronaRuntime.isRunning()) {
+				if (fCoronaRuntime != null && fCoronaRuntime.canQueueAnswers()) {
 					fCoronaRuntime.getTaskDispatcher().send(new com.ansca.corona.events.ShouldLoadUrlTask(getId(), "", UrlRequestSourceType.HISTORY));
 				}
 			}
@@ -467,7 +467,7 @@ public class CoronaWebView extends WebView  implements NativePropertyResponder {
 			// Note: Do not raise an event if the web view is loading an error page for this URL.
 			//       This is because the failed URL's request event has already been raised and should not be repeated.
 			if (fReceivedErrorEvents.containsKey(url) == false) {
-				if (fCoronaRuntime != null && fCoronaRuntime.isRunning()) {
+				if (fCoronaRuntime != null && fCoronaRuntime.canQueueAnswers()) {
 					fCoronaRuntime.getTaskDispatcher().send(new com.ansca.corona.events.ShouldLoadUrlTask(getId(), url, sourceType));
 				}
 			}
@@ -485,7 +485,7 @@ public class CoronaWebView extends WebView  implements NativePropertyResponder {
 
 			super.onPageFinished(view, url);
 			
-			if (fCoronaRuntime == null || !fCoronaRuntime.isRunning()) {
+			if (fCoronaRuntime == null || !fCoronaRuntime.canQueueAnswers()) {
 				return;
 			}
 

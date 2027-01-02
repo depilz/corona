@@ -67,7 +67,7 @@ public class CoronaEditText extends EditText {
 		setOnFocusChangeListener(new OnFocusChangeListener() {
 			
 			public void onFocusChange(View view, boolean hasFocus) {
-				if (myCoronaRuntime != null && myCoronaRuntime.isRunning() && getId() != 0) {
+				if (myCoronaRuntime != null && myCoronaRuntime.canQueueAnswers() && getId() != 0) {
 					isEditing = hasFocus;
 					myCoronaRuntime.getTaskDispatcher().send(new com.ansca.corona.events.TextTask(getId(), hasFocus, false));
 				}
@@ -87,7 +87,7 @@ public class CoronaEditText extends EditText {
 
 				// Raise a "submitted" event.
 				if (isSingleLine && (getId() != 0)) {
-					if (myCoronaRuntime != null && myCoronaRuntime.isRunning()) {
+					if (myCoronaRuntime != null && myCoronaRuntime.canQueueAnswers()) {
 						myCoronaRuntime.getTaskDispatcher().send(new com.ansca.corona.events.TextTask(getId(), false, true));
 					}
 				}
@@ -142,7 +142,7 @@ public class CoronaEditText extends EditText {
 						newchars = text.subSequence(editingStart, editingStart+editingAfter).toString();
 					}
 
-					if (myCoronaRuntime != null && myCoronaRuntime.isRunning()) {
+					if (myCoronaRuntime != null && myCoronaRuntime.canQueueAnswers()) {
 						myCoronaRuntime.getTaskDispatcher().send(new com.ansca.corona.events.TextEditingTask(
 							getId(), editingStart, editingNumDeleted, newchars, myPreviousText, newstring));
 					}

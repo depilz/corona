@@ -399,7 +399,7 @@ public final class NotificationServices extends com.ansca.corona.ApplicationCont
 				StatusBarNotificationSettings statusBarSettings = (StatusBarNotificationSettings)settings;
 
 				for (com.ansca.corona.CoronaRuntime runtime : com.ansca.corona.CoronaRuntimeProvider.getAllCoronaRuntimes()) {
-					if (runtime.isRunning()) {
+					if (runtime.canQueueAnswers()) {
 						runtime.getTaskDispatcher().send(new com.ansca.corona.events.NotificationReceivedTask("active", statusBarSettings));
 					}
 				}

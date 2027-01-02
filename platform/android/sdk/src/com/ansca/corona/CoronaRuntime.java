@@ -64,7 +64,15 @@ public class CoronaRuntime {
 	}
 	
 	void reset(android.content.Context context) {
+		final com.ansca.corona.graphics.opengl.CoronaGLSurfaceView lastView = fGLView;
 		fGLView = new com.ansca.corona.graphics.opengl.CoronaGLSurfaceView(context, this, true, false, false);
+		// Only one OpenGL thread at a time may use the runtime.
+		fGLView.queueEvent(new Runnable() {
+			@Override
+			public void run() {
+				lastView.requestExitAndWait();
+			}
+		});
 		fController.setGLView(fGLView);
 		fViewManager.setGLView(fGLView);
 	}
@@ -122,45 +130,7 @@ public class CoronaRuntime {
 	void onResume() {
 		fController.start();
 		fGLView.onResumeCoronaRuntime();
-		updateViews();
 		fViewManager.resume();
-	}
-
-	/** Shows or hides the views according to the current state of the activity. */
-	void updateViews() {
-		// Fetch this activity's root content view.
-		android.view.ViewGroup contentView = null;
-		com.ansca.corona.ViewManager viewManager = fViewManager;
-		if (viewManager != null) {
-			contentView = viewManager.getContentView();
-		}
-		if (contentView == null) {
-			return;
-		}
-
-		// Temporarily remove the OpenGL view from the activity if the screen has been powered off.
-		// This works-around a bug on Galaxy SII where last rendered frame is displayed on screen lock window.
-		if (fController.getSystemMonitor() != null && fController.getSystemMonitor().isScreenOff()) {
-			if (fGLView.getParent() != null) {
-				contentView.removeView(fGLView);
-			}
-		}
-		else {
-			if (fGLView.getParent() == null) {
-				contentView.addView(fGLView, 0);
-				fGLView.getHolder().setSizeFromLayout();
-			}
-		}
-
-		// Hide this activity's views while the screen lock is shown.
-		// Note: Works-around bug on Saumsung Galaxy SII where the screen lock partially displays this activity's
-		//       view in portrait orientation, even if this activity does not support that orientation.
-		if (fController.getSystemMonitor() != null && fController.getSystemMonitor().isScreenLocked()) {
-			contentView.setVisibility(android.view.View.INVISIBLE);
-		}
-		else {
-			contentView.setVisibility(android.view.View.VISIBLE);
-		}
 	}
 
 	Controller getController() {
@@ -217,6 +187,16 @@ public class CoronaRuntime {
 			return false;
 		}
 		return fController.isRunning();
+	}
+
+	/**
+	 * Also true from a return until the resume, when isRunning() is still false. What is sent then waits in the queue and reaches Lua
+	 * before a pause that has not begun, or after the resume. For single answers, not for a stream of samples: they would all arrive at once.
+	 * <p>
+	 * This is an internal method that can only be called by Corona.
+	 */
+	public boolean canQueueAnswers() {
+		return !fWasDisposed && fController.canQueueAnswers();
 	}
 	
 	/**

@@ -481,9 +481,11 @@ public class ViewManager {
 		} );
 	}
 
+	private static final int TEXT_SELECTION_LIMIT = 1000;
+
 	public int[] getTextSelection(final int id) {
 	    final int[] result = new int[2];
-	    final Object lock = new Object();
+	    final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
 
 	    Runnable runnable = new Runnable() {
 	        @Override
@@ -496,22 +498,21 @@ public class ViewManager {
 	                result[0] = -1;
 	                result[1] = -1;
 	            }
-	            synchronized (lock) {
-	                lock.notify();
-	            }
+	            done.countDown();
 	        }
 	    };
 
 	    if (Thread.currentThread() == Looper.getMainLooper().getThread()) {
 	        runnable.run();
 	    } else {
-	        synchronized (lock) {
-	            postOnUiThread(runnable);
-	            try {
-	                lock.wait();
-	            } catch (InterruptedException e) {
-	                e.printStackTrace();
+	        postOnUiThread(runnable);
+	        try {
+	            // The UI thread may itself be waiting for this one.
+	            if (!done.await(TEXT_SELECTION_LIMIT, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+	                return new int[] { -1, -1 };
 	            }
+	        } catch (InterruptedException e) {
+	            return new int[] { -1, -1 };
 	        }
 	    }
 

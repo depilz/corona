@@ -1930,11 +1930,6 @@ public class CoronaActivity extends Activity {
 		// Start or resume the Corona runtime.
 		myIsActivityResumed = true;
 		requestResumeCoronaRuntime();
-
-		// Resume this activity's views if they were suspended.
-		if (fCoronaRuntime != null) {
-			fCoronaRuntime.updateViews();
-		}
 	}
 
 	/**
@@ -2075,13 +2070,10 @@ public class CoronaActivity extends Activity {
 	 *                       Set false if user can interact with screen.
 	 */
 	void onScreenLockStateChanged(boolean isScreenLocked) {
-		// Show/hide this activity's views.
-		if (myIsActivityResumed) {
-			fCoronaRuntime.updateViews();
-		}
-
 		// Resume the Corona runtime if the screen lock is no longer shown on top of this activity.
-		requestResumeCoronaRuntime();
+		if (!isScreenLocked) {
+			requestResumeCoronaRuntime();
+		}
 	}
 
 	/**
@@ -2855,7 +2847,7 @@ public class CoronaActivity extends Activity {
 			java.io.File imageFile = builder.build();
 			if (imageFile == null) {
 				Log.v("Corona", "Failed to generate a unique file name for the camera shot.");
-				if (fCoronaRuntime != null && fCoronaRuntime.isRunning()) {
+				if (fCoronaRuntime != null && fCoronaRuntime.canQueueAnswers()) {
 					fCoronaRuntime.getTaskDispatcher().send(eventGenerator.generateEvent(""));
 				}
 				return;
@@ -2976,7 +2968,7 @@ public class CoronaActivity extends Activity {
 		// Do not continue if this device does not have a camera or the permission is not set.
 		// If this is the case, then send the Lua listener an empty string, which indicates that an error occurred.
 		if (!hasCamera || cameraPermissionState != PermissionState.GRANTED) {
-			if (fCoronaRuntime != null && fCoronaRuntime.isRunning()) {
+			if (fCoronaRuntime != null && fCoronaRuntime.canQueueAnswers()) {
 				fCoronaRuntime.getTaskDispatcher().send(eventGenerator.generateEvent(""));
 			}
 			return;

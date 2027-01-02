@@ -73,6 +73,8 @@ public class CoronaView extends FrameLayout {
 
 	private boolean fSavedInstanceState;
 
+	private boolean fResumedAfterSave;
+
 	private final static String INSTANCE_STATE = "instanceState";
 	private final static String ADDRESS = "address";
 
@@ -161,6 +163,7 @@ public class CoronaView extends FrameLayout {
 	@Override
 	protected Parcelable onSaveInstanceState() {
 		fSavedInstanceState = true;
+		fResumedAfterSave = false;
 		Bundle bundle = new Bundle();
 		bundle.putParcelable(INSTANCE_STATE, super.onSaveInstanceState());
 		// Only store the address if it exists.
@@ -231,6 +234,7 @@ public class CoronaView extends FrameLayout {
 	 * Starts rendering the {@link com.ansca.corona.CoronaView CoronaView}.
 	 */
 	public void resume() {
+		fResumedAfterSave = true;
 		fCoronaRuntime.onResume();
 	}
 
@@ -266,6 +270,10 @@ public class CoronaView extends FrameLayout {
 	 */
 	public void destroy() {
 		fInputHandler.setView(null);
+		// A game that went on after its state was saved may still be saving: wait for it too.
+		if (!fSavedInstanceState || fResumedAfterSave) {
+			fCoronaRuntime.getGLView().requestExitAndWait();
+		}
 		if (fSavedInstanceState) {
 			return;
 		}
