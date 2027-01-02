@@ -23,6 +23,7 @@
 #include "LuaHashMap.h"
 #include "Rtt_PlatformAudioSessionManager.h"
 #include <algorithm>
+#include <cstdlib>
 #include <string>
 #ifdef Rtt_ANDROID_ENV
 	#include "NativeToJavaBridge.h"
@@ -316,6 +317,16 @@ PlatformOpenALPlayer::InitializeCallbacks()
 	}
 }
 
+#ifdef USE_STATIC_MIXER
+static bool sQuitAtExitRegistered = false;
+
+static void
+QuitAudioAtExit()
+{
+	ALmixer_Quit();
+}
+#endif
+
 bool
 PlatformOpenALPlayer::InitializeOpenALPlayer()
 {
@@ -368,6 +379,15 @@ PlatformOpenALPlayer::InitializeOpenALPlayer()
 	{
 		return isInitialized;
 	}
+
+#ifdef USE_STATIC_MIXER
+	// Audio must quit before exit() destroys OpenAL's static locks.
+	if( ! sQuitAtExitRegistered )
+	{
+		atexit( QuitAudioAtExit );
+		sQuitAtExitRegistered = true;
+	}
+#endif
 	
 	ALmixer_SetPlaybackFinishedCallback(Internal_SoundFinishedCallback, this);
 	InitializeCallbacks();
