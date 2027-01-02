@@ -106,6 +106,7 @@ public class CoronaView extends FrameLayout {
 			CoronaEnvironment.onNewInstall(getContext());
 		}
 		CoronaEnvironment.deleteTempDirectory(getContext());
+		CoronaEnvironment.deleteOldCoronaResourcesDirectory(getContext());
 	}
 
 	/**

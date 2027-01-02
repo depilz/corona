@@ -21,6 +21,7 @@ local pluginSettingsFilePath = arg[5]
 local stringsTemplateFilePath = arg[6]
 local newStringsFilePath = arg[7]
 local newApkFilesFilePath = arg[8]
+local backupRulesDirectoryPath = arg[9]
 
 -- Do not continue if missing required arguments.
 if not manifestTemplateFilePath or not buildPropertiesFilePath or not newManifestFilePath then
@@ -101,6 +102,7 @@ local edgeToEdge = false
 local allowAppsReadOnlyAccessToFiles = true
 local strings = {}
 local apkFiles = { "...NONE..." } -- necessary due to the way ant treats empty filelists
+local backupRules = nil
 
 
 ----------------------------------------------------------------------------------------------------
@@ -341,6 +343,99 @@ local function fetchApkFilesFrom(source)
 	end
 end
 
+-- Android's backup domains, in the order the generated rule files list them.
+local backupDomains =
+{
+	"root", "file", "database", "sharedpref", "external",
+	"device_root", "device_file", "device_database", "device_sharedpref",
+}
+local isBackupDomain = {}
+for _, domain in ipairs(backupDomains) do
+	isBackupDomain[domain] = true
+end
+
+-- Stops the build with a message naming the part of "android.backupRules" at fault.
+local function failBackupRules(name, problem)
+	printError( "ERROR: build.settings android.backupRules" .. name .. ": " .. problem )
+	os.exit( -1 )
+end
+
+-- Fails the build if table "source" has a key not listed in "allowedKeys".
+local function checkBackupRulesKeys(source, allowedKeys, name)
+	for key in pairs(source) do
+		if not allowedKeys[key] then
+			failBackupRules(name, "unknown key '" .. tostring(key) .. "'")
+		end
+	end
+end
+
+-- Fails the build unless "entries" is a list of { domain = <a backup domain>, path = "<path without ..>" }.
+local function checkBackupRuleEntries(entries, name)
+	if "table" ~= type(entries) then
+		failBackupRules(name, "expected a list of { domain = ..., path = ... }")
+	end
+	local count = 0
+	for key in pairs(entries) do
+		count = count + 1
+		if "number" ~= type(key) then
+			failBackupRules(name, "unknown key '" .. tostring(key) .. "'")
+		end
+	end
+	if count ~= #entries then
+		failBackupRules(name, "expected a list of { domain = ..., path = ... }")
+	end
+	for index, entry in ipairs(entries) do
+		local entryName = name .. "[" .. index .. "]"
+		if "table" ~= type(entry) then
+			failBackupRules(entryName, "expected { domain = ..., path = ... }")
+		end
+		checkBackupRulesKeys(entry, { domain = true, path = true }, entryName)
+		if not isBackupDomain[entry.domain] then
+			failBackupRules(entryName .. ".domain", "unknown domain '" .. tostring(entry.domain) .. "'")
+		end
+		if "string" ~= type(entry.path) then
+			failBackupRules(entryName .. ".path", "expected a string")
+		end
+		if string.find(entry.path, "..", 1, true) then
+			failBackupRules(entryName .. ".path", "'..' is not allowed")
+		end
+	end
+end
+
+-- Fails the build unless "rule" is nil, false or { include = {...}, exclude = {...} }. Returns the rule.
+local function checkBackupRule(rule, name)
+	if (nil == rule) or (false == rule) then
+		return rule
+	end
+	if "table" ~= type(rule) then
+		failBackupRules(name, "expected false or { include = {...}, exclude = {...} }")
+	end
+	checkBackupRulesKeys(rule, { include = true, exclude = true }, name)
+	if nil ~= rule.include then
+		checkBackupRuleEntries(rule.include, name .. ".include")
+	end
+	if nil ~= rule.exclude then
+		checkBackupRuleEntries(rule.exclude, name .. ".exclude")
+	end
+	return rule
+end
+
+-- Fetches the "backupRules" table and copies it to variable "backupRules". Fails the build if it is not valid.
+local function fetchBackupRulesFrom(source)
+	if nil == source then
+		return
+	end
+	if "table" ~= type(source) then
+		failBackupRules("", "expected { cloudBackup = ..., deviceTransfer = ... }")
+	end
+	checkBackupRulesKeys(source, { cloudBackup = true, deviceTransfer = true }, "")
+	backupRules =
+	{
+		cloudBackup = checkBackupRule(source.cloudBackup, ".cloudBackup"),
+		deviceTransfer = checkBackupRule(source.deviceTransfer, ".deviceTransfer"),
+	}
+end
+
 -- Creates an intent filter "data" XML tag from the given argument.
 -- Argument "source" is expected to be a table of the data tag's attributes.
 -- Returns the XML tag as a string. Returns nil if given an invalid argument.
@@ -551,6 +646,9 @@ if "table" == type(buildSettings) then
 			allowAppsReadOnlyAccessToFiles = buildSettings.android.allowAppsReadOnlyAccessToFiles
 		end
 
+		-- Fetch the app's backup and device-transfer rules, only used when set.
+		fetchBackupRulesFrom(buildSettings.android.backupRules)
+
 		-- Fetch permissions to be added as <permission> tags to the AndroidManifest.xml file.
 		-- These are used to create new permissions, not to use/request permissions.
 		fetchPermissionsFrom(buildSettings.android.permissions)
@@ -752,6 +850,16 @@ if isGame == true then
 	stringBuffer = 'android:isGame="true"'
 end
 manifestKeys.USER_IS_GAME = stringBuffer
+
+-- Point the application at the generated backup rule files, only when "backupRules" is set.
+-- The rules then replace any that a library's manifest declares.
+manifestKeys.USER_BACKUP_RULES_ATTRIBUTES = ""
+manifestKeys.USER_BACKUP_RULES_REPLACE = ""
+if backupRules then
+	manifestKeys.USER_BACKUP_RULES_ATTRIBUTES = ' android:fullBackupContent="@xml/corona_backup_rules"'
+		.. ' android:dataExtractionRules="@xml/corona_data_extraction_rules"'
+	manifestKeys.USER_BACKUP_RULES_REPLACE = ",android:fullBackupContent,android:dataExtractionRules"
+end
 
 -- Only create a "screenOrientation" attribute if the app does NOT support orientation changes.
 -- This allows the OS to handle the orientation and respects system preferences lke auto-rotate.
@@ -1057,3 +1165,154 @@ print("Opening: ", newApkFilesFilePath)
 local newApkFilesFileHandle = io.open( newApkFilesFilePath, "w" )
 newApkFilesFileHandle:write( table.concat(apkFiles, "\n"), "\n" )
 newApkFilesFileHandle:close()
+
+
+----------------------------------------------------------------------------------------------------
+-- Create the backup rule files when "backupRules" is set, and remove those of an earlier build otherwise.
+----------------------------------------------------------------------------------------------------
+
+local backupRulesFileName = "corona_backup_rules.xml"
+local dataExtractionRulesFileName = "corona_data_extraction_rules.xml"
+
+local function escapeXmlAttribute(value)
+	local replacements = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;",
+		["\n"] = "&#10;", ["\r"] = "&#13;", ["\t"] = "&#9;" }
+	return (string.gsub(value, '[&<>"\n\r\t]', replacements))
+end
+
+local function backupEntryKey(entry)
+	return entry.domain .. "/" .. entry.path
+end
+
+-- Returns the rule's include list, or nil when it has none: Android then includes everything.
+local function backupRuleIncludes(rule)
+	if rule.include and #rule.include > 0 then
+		return rule.include
+	end
+	return nil
+end
+
+-- Returns the entries of "entries" whose domain and path are also in "otherEntries".
+local function sharedBackupEntries(entries, otherEntries)
+	local isInOther = {}
+	for _, entry in ipairs(otherEntries) do
+		isInOther[backupEntryKey(entry)] = true
+	end
+	local shared = {}
+	for _, entry in ipairs(entries) do
+		if isInOther[backupEntryKey(entry)] then
+			table.insert(shared, entry)
+		end
+	end
+	return shared
+end
+
+-- Returns the entries of both lists, each domain and path once.
+local function allBackupEntries(entries, otherEntries)
+	local all = {}
+	local isListed = {}
+	for _, list in ipairs({ entries or {}, otherEntries or {} }) do
+		for _, entry in ipairs(list) do
+			if not isListed[backupEntryKey(entry)] then
+				isListed[backupEntryKey(entry)] = true
+				table.insert(all, entry)
+			end
+		end
+	end
+	return all
+end
+
+-- Returns the one rule Android 11 and older apply to both backups and transfers, since they cannot tell them apart.
+-- With both rules set it is the stricter: false if either is false; otherwise the includes listed in both (a rule
+-- without includes counts as everything, and nothing shared means nothing is backed up) and the excludes of both.
+local function combinedBackupRule(rule, otherRule)
+	if nil == rule then
+		return otherRule
+	end
+	if nil == otherRule then
+		return rule
+	end
+	if (false == rule) or (false == otherRule) then
+		return false
+	end
+	local includes = backupRuleIncludes(rule)
+	local otherIncludes = backupRuleIncludes(otherRule)
+	local combined =
+	{
+		include = includes or otherIncludes,
+		exclude = allBackupEntries(rule.exclude, otherRule.exclude),
+	}
+	if includes and otherIncludes then
+		combined.include = sharedBackupEntries(includes, otherIncludes)
+		if #combined.include == 0 then
+			return false
+		end
+	end
+	return combined
+end
+
+-- Returns the XML lines of one rule: an exclude of every domain for false, else its includes and excludes.
+local function backupRuleLines(rule, indent)
+	local lines = {}
+	if false == rule then
+		for _, domain in ipairs(backupDomains) do
+			table.insert(lines, indent .. '<exclude domain="' .. domain .. '" path="." />')
+		end
+		return lines
+	end
+	for _, tagName in ipairs({ "include", "exclude" }) do
+		for _, entry in ipairs(rule[tagName] or {}) do
+			table.insert(lines, indent .. '<' .. tagName .. ' domain="' .. entry.domain
+				.. '" path="' .. escapeXmlAttribute(entry.path) .. '" />')
+		end
+	end
+	return lines
+end
+
+local function writeBackupRulesFile(fileName, lines)
+	local filePath = backupRulesDirectoryPath .. "/" .. fileName
+	local fileHandle = io.open( filePath, "w" )
+	if not fileHandle then
+		printError( "ERROR: Failed to create the backup rules file: ", filePath )
+		os.exit( -1 )
+	end
+	fileHandle:write( '<?xml version="1.0" encoding="utf-8"?>\n', table.concat(lines, "\n"), "\n" )
+	fileHandle:close()
+end
+
+if backupRules then
+	if not backupRulesDirectoryPath then
+		printError( "ERROR: android.backupRules is set but no folder was given for the backup rule files" )
+		os.exit( -1 )
+	end
+
+	-- Android 12 and newer: one section per mode; a mode without a rule keeps Android's default.
+	local lines = { "<data-extraction-rules>" }
+	local sections = { { "cloud-backup", backupRules.cloudBackup }, { "device-transfer", backupRules.deviceTransfer } }
+	for _, section in ipairs(sections) do
+		local tagName, rule = section[1], section[2]
+		if nil ~= rule then
+			table.insert(lines, "\t<" .. tagName .. ">")
+			for _, line in ipairs(backupRuleLines(rule, "\t\t")) do
+				table.insert(lines, line)
+			end
+			table.insert(lines, "\t</" .. tagName .. ">")
+		end
+	end
+	table.insert(lines, "</data-extraction-rules>")
+	writeBackupRulesFile(dataExtractionRulesFileName, lines)
+
+	-- Android 11 and older: one rule for both modes.
+	lines = { "<full-backup-content>" }
+	local rule = combinedBackupRule(backupRules.cloudBackup, backupRules.deviceTransfer)
+	if nil ~= rule then
+		for _, line in ipairs(backupRuleLines(rule, "\t")) do
+			table.insert(lines, line)
+		end
+	end
+	table.insert(lines, "</full-backup-content>")
+	writeBackupRulesFile(backupRulesFileName, lines)
+elseif backupRulesDirectoryPath then
+	os.remove(backupRulesDirectoryPath .. "/" .. dataExtractionRulesFileName)
+	os.remove(backupRulesDirectoryPath .. "/" .. backupRulesFileName)
+end

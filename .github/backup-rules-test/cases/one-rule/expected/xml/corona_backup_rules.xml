@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+	<exclude domain="file" path="cache &amp; &quot;logs&quot;&#10;&lt;2&gt;" />
+	<exclude domain="device_root" path="tmp" />
+</full-backup-content>

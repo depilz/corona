@@ -263,6 +263,7 @@ public class CoronaActivity extends Activity {
 			CoronaEnvironment.onNewInstall(this);
 		}
 		CoronaEnvironment.deleteTempDirectory(this);
+		CoronaEnvironment.deleteOldCoronaResourcesDirectory(this);
 
 		// Make this activity available to the rest of the application.
 		CoronaEnvironment.setCoronaActivity(this);

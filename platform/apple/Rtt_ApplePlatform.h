@@ -96,6 +96,13 @@ class ApplePlatform : public MPlatform
 		virtual OperationResult SetPreferences( const char* categoryName, const PreferenceCollection& collection ) const;
 		virtual OperationResult DeletePreferences( const char* categoryName, const char** keyNameArray, U32 keyNameCount ) const;
 
+#ifdef Rtt_IPHONE_ENV
+		// Only iOS has a secure store here: tvOS and macOS keep MPlatform's "unsupported" answers.
+		virtual OperationResult SetSecureItem( const char* name, const std::string& value, bool movesToNewDevice ) const;
+		virtual OperationResult GetSecureItem( const char* name, std::string& outValue, bool& outFound ) const;
+		virtual OperationResult DeleteSecureItem( const char* name ) const;
+#endif
+
 		virtual PlatformEventSound * CreateEventSound( const ResourceHandle<lua_State> &handle, const char* filePath ) const;
 		virtual void ReleaseEventSound( PlatformEventSound * soundID ) const;
 		virtual void PlayEventSound( PlatformEventSound * soundID ) const;

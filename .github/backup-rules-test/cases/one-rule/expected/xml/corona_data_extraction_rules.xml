@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+	<cloud-backup>
+		<exclude domain="file" path="cache &amp; &quot;logs&quot;&#10;&lt;2&gt;" />
+		<exclude domain="device_root" path="tmp" />
+	</cloud-backup>
+</data-extraction-rules>

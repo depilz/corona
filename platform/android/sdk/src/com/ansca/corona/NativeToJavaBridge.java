@@ -583,7 +583,7 @@ public class NativeToJavaBridge {
 		android.content.Context context = CoronaEnvironment.getApplicationContext();
 		if (context != null) {
 			java.io.File destinationFile = 
-				new java.io.File(context.getFileStreamPath("coronaResources"), runtime.getPath() + assetName);
+				new java.io.File(com.ansca.corona.storage.FileServices.getCoronaResourcesDirectory(context), runtime.getPath() + assetName);
 			exists = destinationFile.exists();
 		}
 		
@@ -2374,6 +2374,37 @@ public class NativeToJavaBridge {
 		// Returning null means we've succeeded.
 		// Note: Strings returned by this function are assumed to be error messages.
 		return null;
+	}
+
+	// Secure items: the engine checks names and value sizes before calling these. Below API Level 23 there is no
+	// store, and every call answers exactly "unsupported".
+	private static final String SECURE_ITEM_UNSUPPORTED = "unsupported";
+
+	/** Returns null on success, or an error message. */
+	protected static String callSetSecureItem(String name, byte[] value)
+	{
+		if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+			return SECURE_ITEM_UNSUPPORTED;
+		}
+		return com.ansca.corona.storage.SecureStore.set(CoronaEnvironment.getApplicationContext(), name, value);
+	}
+
+	/** Returns the item's bytes, null when there is no such item, or a String holding an error message. */
+	protected static Object callGetSecureItem(String name)
+	{
+		if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+			return SECURE_ITEM_UNSUPPORTED;
+		}
+		return com.ansca.corona.storage.SecureStore.get(CoronaEnvironment.getApplicationContext(), name);
+	}
+
+	/** Returns null on success, also when there was no such item, or an error message. */
+	protected static String callDeleteSecureItem(String name)
+	{
+		if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+			return SECURE_ITEM_UNSUPPORTED;
+		}
+		return com.ansca.corona.storage.SecureStore.delete(CoronaEnvironment.getApplicationContext(), name);
 	}
 
 	protected static void callVibrate(CoronaRuntime runtime, String hapticType, String hapticStyle)

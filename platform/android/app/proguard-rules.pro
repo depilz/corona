@@ -23,3 +23,8 @@
 -keep class com.coronalabs.** { *; }
 -keep class com.naef.** { *; }
 -keep class **.LuaLoader.** { *; }
+
+# Native code calls these bridge methods by name.
+-keepclassmembers class com.ansca.corona.NativeToJavaBridge {
+    static *** call*SecureItem(...);
+}

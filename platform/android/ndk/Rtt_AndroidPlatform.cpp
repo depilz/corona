@@ -755,6 +755,25 @@ AndroidPlatform::DeletePreferences( const char* categoryName, const char** keyNa
 	return fNativeToJavaBridge->DeletePreferences(keyNameArray, (size_t)keyNameCount);
 }
 
+OperationResult
+AndroidPlatform::SetSecureItem( const char* name, const std::string& value, bool movesToNewDevice ) const
+{
+	// Items never leave this device, so movesToNewDevice has no effect here.
+	return fNativeToJavaBridge->SetSecureItem( name, value );
+}
+
+OperationResult
+AndroidPlatform::GetSecureItem( const char* name, std::string& outValue, bool& outFound ) const
+{
+	return fNativeToJavaBridge->GetSecureItem( name, outValue, outFound );
+}
+
+OperationResult
+AndroidPlatform::DeleteSecureItem( const char* name ) const
+{
+	return fNativeToJavaBridge->DeleteSecureItem( name );
+}
+
 void 
 AndroidPlatform::SetActivityIndicator( bool visible ) const
 {

@@ -168,6 +168,9 @@ class NativeToJavaBridge
 		Rtt::Preference::ReadValueResult GetPreference( const char* keyName );
 		Rtt::OperationResult SetPreferences( const Rtt::PreferenceCollection& collection );
 		Rtt::OperationResult DeletePreferences( const char** keyNameArray, size_t keyNameCount );
+		Rtt::OperationResult SetSecureItem( const char* name, const std::string& value );
+		Rtt::OperationResult GetSecureItem( const char* name, std::string& outValue, bool& outFound );
+		Rtt::OperationResult DeleteSecureItem( const char* name );
 		void GetSystemProperty( const char *name, Rtt::String *outValue );
 		long GetUptimeInMilliseconds();
 		void MakeLowerCase( Rtt::String *stringToConvert );

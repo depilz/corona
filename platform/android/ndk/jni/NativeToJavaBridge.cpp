@@ -2003,6 +2003,113 @@ NativeToJavaBridge::DeletePreferences( const char** keyNameArray, size_t keyName
 	return Rtt::OperationResult::kSucceeded;
 }
 
+// Secure items: the Java methods return null on success and a String holding an error message on failure.
+// Values cross as byte arrays, so every byte survives, NUL included. Nothing here logs a value.
+static Rtt::OperationResult
+SecureItemResultFrom( JNIEnv *env, jobject javaObjectResult )
+{
+	if (!javaObjectResult)
+	{
+		return Rtt::OperationResult::kSucceeded;
+	}
+	jstringResult javaStringValue(env);
+	javaStringValue.setString((jstring)javaObjectResult);
+	if (javaStringValue.isValidString())
+	{
+		return Rtt::OperationResult::FailedWith(javaStringValue.getUTF8());
+	}
+	return Rtt::OperationResult::FailedWith("Unknown error occurred.");
+}
+
+Rtt::OperationResult
+NativeToJavaBridge::SetSecureItem( const char* name, const std::string& value )
+{
+	jmethodID methodId = NULL;
+	jclassInstance bridge(GetJNIEnv(), kNativeToJavaBridge);
+	if (bridge.isValid())
+	{
+		methodId = bridge.getEnv()->GetStaticMethodID(
+				bridge.getClass(), "callSetSecureItem", "(Ljava/lang/String;[B)Ljava/lang/String;" );
+	}
+	if (!methodId)
+	{
+		return Rtt::OperationResult::FailedWith("JNI bridge failure.");
+	}
+
+	jstringParam javaName(bridge.getEnv(), name);
+	jbyteArrayParam javaValue(bridge.getEnv(), value.size());
+	if (!value.empty())
+	{
+		javaValue.setArray(value.data(), 0, (int)value.size());
+	}
+	jobject javaObjectResult = bridge.getEnv()->CallStaticObjectMethod(
+				bridge.getClass(), methodId, javaName.getValue(), javaValue.getValue());
+	HandleJavaException();
+	return SecureItemResultFrom(bridge.getEnv(), javaObjectResult);
+}
+
+Rtt::OperationResult
+NativeToJavaBridge::GetSecureItem( const char* name, std::string& outValue, bool& outFound )
+{
+	outFound = false;
+	jmethodID methodId = NULL;
+	jclassInstance bridge(GetJNIEnv(), kNativeToJavaBridge);
+	if (bridge.isValid())
+	{
+		methodId = bridge.getEnv()->GetStaticMethodID(
+				bridge.getClass(), "callGetSecureItem", "(Ljava/lang/String;)Ljava/lang/Object;" );
+	}
+	if (!methodId)
+	{
+		return Rtt::OperationResult::FailedWith("JNI bridge failure.");
+	}
+
+	jstringParam javaName(bridge.getEnv(), name);
+	jobject javaObjectResult = bridge.getEnv()->CallStaticObjectMethod(
+				bridge.getClass(), methodId, javaName.getValue());
+	HandleJavaException();
+
+	// Null means there is no such item. A String is an error message. Anything else holds the item's bytes.
+	if (!javaObjectResult)
+	{
+		return Rtt::OperationResult::kSucceeded;
+	}
+	jclassInstance javaStringType(bridge.getEnv(), "java/lang/String");
+	if (bridge.getEnv()->IsInstanceOf(javaObjectResult, javaStringType.getClass()))
+	{
+		return SecureItemResultFrom(bridge.getEnv(), javaObjectResult);
+	}
+	jbyteArrayResult javaValue(bridge.getEnv(), (jbyteArray)javaObjectResult);
+	size_t length = javaValue.getLength();
+	outValue.assign(length > 0 ? (const char*)javaValue.getValues() : "", length);
+	javaValue.release();
+	bridge.getEnv()->DeleteLocalRef(javaObjectResult);
+	outFound = true;
+	return Rtt::OperationResult::kSucceeded;
+}
+
+Rtt::OperationResult
+NativeToJavaBridge::DeleteSecureItem( const char* name )
+{
+	jmethodID methodId = NULL;
+	jclassInstance bridge(GetJNIEnv(), kNativeToJavaBridge);
+	if (bridge.isValid())
+	{
+		methodId = bridge.getEnv()->GetStaticMethodID(
+				bridge.getClass(), "callDeleteSecureItem", "(Ljava/lang/String;)Ljava/lang/String;" );
+	}
+	if (!methodId)
+	{
+		return Rtt::OperationResult::FailedWith("JNI bridge failure.");
+	}
+
+	jstringParam javaName(bridge.getEnv(), name);
+	jobject javaObjectResult = bridge.getEnv()->CallStaticObjectMethod(
+				bridge.getClass(), methodId, javaName.getValue());
+	HandleJavaException();
+	return SecureItemResultFrom(bridge.getEnv(), javaObjectResult);
+}
+
 void
 NativeToJavaBridge::GetSystemProperty( const char *name, Rtt::String *outValue )
 {

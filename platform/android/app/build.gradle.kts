@@ -90,6 +90,7 @@ val generatedPluginNativeLibsDir = "$generatedPluginsOutput/native"
 val generatedBuildIdPath = "$generatedPluginsOutput/build"
 val generatedPluginMegaJar = "$generatedPluginsOutput/plugins.jar"
 val generatedMainIconsAndBannersDir = "$buildDirectory/generated/corona_icons"
+val generatedBackupRulesDir = "$buildDirectory/generated/corona_backup_rules"
 
 val parsedBuildProperties: JsonObject = run {
     coronaTmpDir?.let { srcDir ->
@@ -246,6 +247,7 @@ android {
     mainSourceSet.jniLibs.srcDirs(pluginJniLibs)
     mainSourceSet.jniLibs.srcDir(generatedPluginNativeLibsDir)
     mainSourceSet.res.srcDir(generatedMainIconsAndBannersDir)
+    mainSourceSet.res.srcDir(generatedBackupRulesDir)
     mainSourceSet.assets.srcDir(generatedPluginAssetsDir)
     file("$generatedPluginsOutput/resourceDirectories.json").takeIf { it.exists() }?.let {
         val resourceDirs: List<String>? = Klaxon().parseArray(it)
@@ -703,6 +705,9 @@ fun downloadAndProcessCoronaPlugins(reDownloadPlugins: Boolean = true) {
 
         val manifestGenDir = "$buildDirectory/intermediates/corona_manifest_gen"
         file(manifestGenDir).mkdirs()
+        // update_manifest.lua writes the backup rule files here when build.settings sets them,
+        // and removes them otherwise
+        file("$generatedBackupRulesDir/xml").mkdirs()
         exec {
             commandLine(luaCmd
                     , "-e"
@@ -717,6 +722,7 @@ fun downloadAndProcessCoronaPlugins(reDownloadPlugins: Boolean = true) {
                     , /*6*/ "$buildToolsDir/strings.xml"
                     , /*7*/ "$manifestGenDir/strings.xml"
                     , /*8*/ "$manifestGenDir/CopyToApk.txt"
+                    , /*9*/ "$generatedBackupRulesDir/xml"
             )
         }
         copy {
