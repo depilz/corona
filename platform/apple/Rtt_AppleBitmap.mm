@@ -1073,15 +1073,13 @@ AppleTextBitmap::UpdateBleed() const
 		memset( data + ( y + h ) * width, 0, y * width );
 	}
 
-	#ifdef Rtt_MAC_ENV
-		// How NSImage scales its pixels depends on its size, so those of the box come from an image of its size
-		U8 *box = Draw( NULL, 0, 0 );
-		for ( size_t j = 0; box && j < h; j++ )
-		{
-			memcpy( data + ( y + j ) * width + x, box + j * w, w );
-		}
-		Rtt_FREE( box );
-	#endif
+	// The margin can change the pixels of the box: iOS can put a glyph a fraction of a pixel aside, and NSImage scales by its size
+	U8 *box = Draw( NULL, 0, 0 );
+	for ( size_t j = 0; box && j < h; j++ )
+	{
+		memcpy( data + ( y + j ) * width + x, box + j * w, w );
+	}
+	Rtt_FREE( box );
 
 	fData = data;
 	fBleedX = (U32)x;
