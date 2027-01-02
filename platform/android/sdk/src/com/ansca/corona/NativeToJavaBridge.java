@@ -70,14 +70,6 @@ import com.ansca.corona.permissions.PermissionsSettings;
 import com.ansca.corona.permissions.PermissionsServices;
 import com.ansca.corona.permissions.PermissionState;
 
-import org.apache.http.HttpEntity;
-import org.apache.http.HttpResponse;
-import org.apache.http.StatusLine;
-import org.apache.http.client.HttpResponseException;
-import org.apache.http.entity.BufferedHttpEntity;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
 import com.naef.jnlua.JavaFunction;
 import com.naef.jnlua.LuaState;
 
@@ -1639,23 +1631,65 @@ public class NativeToJavaBridge {
 		return height;
 	}
 
+	private static boolean fillSafeAreaFromWindowInsets(float[] result)
+	{
+		CoronaActivity activity = CoronaEnvironment.getCoronaActivity();
+		if ((android.os.Build.VERSION.SDK_INT < 30) || (activity == null)) {
+			return false;
+		}
+		View decor = activity.getWindow().getDecorView();
+		WindowInsets insets = decor.getRootWindowInsets();
+		View view = activity.getGLView();
+		if ((insets == null) || (view == null) || (view.getWidth() == 0) || (view.getHeight() == 0)) {
+			return false;
+		}
+
+		Insets bars = Insets.max(insets.getInsets(WindowInsets.Type.systemBars()), insets.getInsets(WindowInsets.Type.displayCutout()));
+		// getLocationInWindow() is for the UI thread and moves while the window pans for the on-screen keyboard.
+		int left = 0;
+		int top = 0;
+		View ancestor = view;
+		while (ancestor != decor) {
+			left += ancestor.getLeft();
+			top += ancestor.getTop();
+			Object parent = ancestor.getParent();
+			if (!(parent instanceof View)) {
+				return false;
+			}
+			ancestor = (View)parent;
+		}
+		// A bar is only counted where it overlaps the game view, which may already end at it.
+		result[0] = Math.max(0, bars.top - top);
+		result[1] = Math.max(0, bars.left - left);
+		result[2] = Math.max(0, bars.right - (decor.getWidth() - left - view.getWidth()));
+		result[3] = Math.max(0, bars.bottom - (decor.getHeight() - top - view.getHeight()));
+		return true;
+	}
+
 	protected static float[] callGetSafeAreaInsetPixels(CoronaRuntime runtime)
 	{
 		float[] result = new float[4];
 		synchronized (runtime.getController()) {
 			CoronaStatusBarApiListener listener = runtime.getController().getCoronaStatusBarApiListener();
-			CoronaStatusBarSettings statusBarMode = listener.getStatusBarMode();
-			boolean hasNavigationBar = listener.HasSoftwareKeys();
-
 			if (listener != null) {
+				CoronaStatusBarSettings statusBarMode = listener.getStatusBarMode();
+				boolean hasNavigationBar = listener.HasSoftwareKeys();
+
 				if (listener.IsAndroidTV()) {
 					int contentHeight = JavaToNativeShim.getContentHeightInPixels(runtime);
 					int contentWidth = JavaToNativeShim.getContentWidthInPixels(runtime);
 					result[ 0 ] = result[ 3 ] = (float)Math.floor(contentHeight * 0.05f);
 					result[ 1 ] = result[ 2 ] = (float)Math.floor(contentWidth * 0.05f);
 				}
+				else if (fillSafeAreaFromWindowInsets(result)) {
+				}
 				else {
-					DisplayCutout cutout = CoronaEnvironment.getCoronaActivity().getDisplayCutout();
+					CoronaActivity activity = CoronaEnvironment.getCoronaActivity();
+					if (activity == null) {
+						return result;
+					}
+
+					DisplayCutout cutout = activity.getDisplayCutout();
 					if ((android.os.Build.VERSION.SDK_INT >= 26) && (cutout != null)){
 
 						result[0] = cutout.getSafeInsetTop();
@@ -3071,41 +3105,20 @@ public class NativeToJavaBridge {
 	 */
 	private static Location getLocationFromName(String locationName) {
 		Location locationObject = null;
-		if ((locationName != null) && (locationName.length() > 0)) {
-			android.net.http.AndroidHttpClient httpClient = null;
-			org.apache.http.HttpResponse httpResponse;
+		if ((locationName != null) && (locationName.length() > 0) && android.location.Geocoder.isPresent()) {
 			try {
-				//The sensor parameter is required but its not clear what effect it has on the request
-				String url = "http://maps.googleapis.com/maps/api/geocode/json?address=" +
-						java.net.URLEncoder.encode(locationName) + "&sensor=true";
-				httpClient = android.net.http.AndroidHttpClient.newInstance("Android");
-				httpResponse = httpClient.execute(new org.apache.http.client.methods.HttpGet(url));
-				if (httpResponse.getStatusLine().getStatusCode() == org.apache.http.HttpStatus.SC_OK) {
-					if (httpResponse.getEntity() != null) {
-						String responseMessage = org.apache.http.util.EntityUtils.toString(httpResponse.getEntity());
-
-						//main meat of parsing the json object returned from google
-						if ((responseMessage != null) && (responseMessage.length() > 0)) {
-							JSONObject response = new JSONObject(responseMessage);
-							JSONArray result = response.getJSONArray("results");
-							JSONObject result1 = result.getJSONObject(0);
-							JSONObject geo = result1.getJSONObject("geometry");
-							JSONObject location = geo.getJSONObject("location");
-							locationObject = new Location("Google");
-							locationObject.setLatitude(location.getDouble("lat"));
-							locationObject.setLongitude(location.getDouble("lng"));
-						}
-					}
+				android.location.Geocoder geocoder;
+				geocoder = new android.location.Geocoder(CoronaEnvironment.getApplicationContext());
+				java.util.List<android.location.Address> addresses = geocoder.getFromLocationName(locationName, 1);
+				if ((addresses != null) && (addresses.size() > 0)) {
+					android.location.Address address = addresses.get(0);
+					locationObject = new Location("Geocoder");
+					locationObject.setLatitude(address.getLatitude());
+					locationObject.setLongitude(address.getLongitude());
 				}
 			}
 			catch (Exception ex) {
 				ex.printStackTrace();
-			}
-			finally {
-				if (httpClient != null) {
-					try { httpClient.close(); }
-					catch (Exception ex) { }
-				}
 			}
 		}
 		return locationObject;

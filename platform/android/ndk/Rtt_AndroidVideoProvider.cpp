@@ -88,7 +88,7 @@ AndroidVideoProvider::CloseWithResult( const char *selectedVideoFileName, const 
 	
 	// Invoke the Lua listener to indicate that the window was closed.
 	VideoProviderResult result;
-	result.SelectedVideoFileName = selectedVideoFileName;
+	result.SelectedVideoFileName = (selectedVideoFileName && *selectedVideoFileName) ? selectedVideoFileName : NULL;
 	result.Duration = duration;
 	result.Size = size;
 	DidDismiss(AddProperties, (void*)&result);

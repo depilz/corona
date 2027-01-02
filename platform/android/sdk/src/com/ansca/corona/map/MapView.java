@@ -151,6 +151,8 @@ public class MapView extends android.widget.FrameLayout {
 		settings.setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
 		// we have to use reflection to access it
 		settings.setAllowFileAccess(true);
+		// Marker images load as content:// addresses.
+		settings.setAllowContentAccess(true);
 		if (android.os.Build.VERSION.SDK_INT >= 11) {
 			try {
 				java.lang.reflect.Method setEnableSmoothTransitionMethod;

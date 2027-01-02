@@ -23,7 +23,6 @@ android {
             path = file("../sdk/CMakeLists.txt")
         }
     }
-    useLibrary("org.apache.http.legacy")
 
 }
 

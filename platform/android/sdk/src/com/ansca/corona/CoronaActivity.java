@@ -2351,14 +2351,15 @@ public class CoronaActivity extends Activity {
 		// Verify we can read from external storage if needed, requesting permission if we don't have it!
 		// This check only applies to Android 4.1 and above.
 		// Android 4.0.4 and lower are granted permission to read external storage by default.
-		if (android.os.Build.VERSION.SDK_INT >= 16) {
+		// Android 13 and later give no storage access to an app that targets them, and the picker needs none.
+		boolean isStorageAccessObsolete =
+				android.os.Build.VERSION.SDK_INT >= 33 && getApplicationInfo().targetSdkVersion >= 33;
+		if (android.os.Build.VERSION.SDK_INT >= 16 && !isStorageAccessObsolete) {
 			PermissionsServices permissionsServices = new PermissionsServices(CoronaEnvironment.getApplicationContext());
 			switch(permissionsServices.getPermissionStateFor(PermissionsServices.Permission.READ_EXTERNAL_STORAGE)) {
 				case MISSING:
-					showPermissionMissingFromManifestAlert(
-							PermissionsServices.Permission.READ_EXTERNAL_STORAGE,
-							"media.selectVideo() needs Storage access to handle all possible file paths a 3rd party Gallery app might provide!");
-					return;
+					// Without the permission declared, the picker still answers with a content address.
+					break;
 				case DENIED:
 					if (!permissionsServices.shouldNeverAskAgain(PermissionsServices.Permission.READ_EXTERNAL_STORAGE)) {
 
@@ -2765,15 +2766,6 @@ public class CoronaActivity extends Activity {
 		}
 	}
 
-	private boolean canWriteToExternalStorage() {
-		String permissionName = android.Manifest.permission.WRITE_EXTERNAL_STORAGE;
-		if (checkCallingOrSelfPermission(permissionName) == android.content.pm.PackageManager.PERMISSION_GRANTED
-				&& android.os.Environment.MEDIA_MOUNTED.equals(android.os.Environment.getExternalStorageState())) {
-			return true;
-		}
-		return false;
-	}
-
 	// Used to create immutable event objects
 	private interface MediaEventGenerator {
 		abstract com.ansca.corona.events.MediaPickerTask generateEvent(String fileName);
@@ -2841,6 +2833,9 @@ public class CoronaActivity extends Activity {
 		imageUri = com.ansca.corona.camera.FileProvider.createContentUriForFile(this.getApplicationContext(), outputFile);
 
 		intent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, imageUri);
+		// Grant the camera app access to the output file through ClipData, instead of relying on the system to do it.
+		intent.setClipData(android.content.ClipData.newRawUri("", imageUri));
+		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
 		showCameraWindowUsing(destinationFile, intent, eventGenerator, imageUri);
 	}
 
@@ -2859,6 +2854,9 @@ public class CoronaActivity extends Activity {
 		MediaEventGenerator eventGenerator = new VideoPickerEventGenerator();
 
 		intent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, videoUri);
+		// Grant the camera app access to the output file through ClipData, instead of relying on the system to do it.
+		intent.setClipData(android.content.ClipData.newRawUri("", videoUri));
+		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
 
 		if (maxTime > 0) {
 			intent.putExtra(android.provider.MediaStore.EXTRA_DURATION_LIMIT, maxTime);
@@ -2967,8 +2965,15 @@ public class CoronaActivity extends Activity {
 		// will cause a crash unless we check to make sure theres something to handle it
 		if (intent.resolveActivity(getPackageManager()) != null) {
 			startActivityForResult(intent, requestCode);
-		} else {
+			return;
+		}
+
+		// Only photos have our own camera screen; otherwise answer empty so the listener is not left waiting.
+		unregisterActivityResultHandler(handler);
+		if ((eventGenerator instanceof ImagePickerEventGenerator) && (CameraServices.getCameraCount() > 0)) {
 			launchCoronaCameraActivity(destinationFilePath);
+		} else if (fCoronaRuntime != null) {
+			fCoronaRuntime.getTaskDispatcher().send(eventGenerator.generateEvent(""));
 		}
 	}
 
@@ -3129,9 +3134,6 @@ public class CoronaActivity extends Activity {
 					cursor.close();
 					selectedFile = filePath;
 				}
-			}else{
-				selectedFile =fSourceUri.toString();
-
 			}
 
 			// Send the camera result to the Lua listener.

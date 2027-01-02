@@ -39,6 +39,9 @@ public class CoronaGLSurfaceView extends GLSurfaceView {
 	/** The previous orientation the application's window was displayed in. */
 	private com.ansca.corona.WindowOrientation fPreviousWindowOrientation;
 
+	/** Set when the window's orientation is not supported by the activity but matches the surface's shape. */
+	private boolean fIsWindowOrientationIgnored;
+
 	/** Stores the activity's information */
 	private com.ansca.corona.CoronaActivityInfo fActivityInfo;
 
@@ -235,6 +238,11 @@ public class CoronaGLSurfaceView extends GLSurfaceView {
 		// Determine if the current orientation is supported by this application.
 		boolean isCurrentOrientationSupported = fActivity == null ? true : currentOrientation.isSupportedBy(fActivity);
 
+		// Android can ignore the activity's orientation lock, such as on large screens.
+		fIsWindowOrientationIgnored = !isCurrentOrientationSupported &&
+			((currentOrientation.isPortrait() && (width < height)) ||
+			 (currentOrientation.isLandscape() && (width > height)));
+
 		// Determine if the window's orientation has changed.
 		// This won't match device orientation if the activity was assigned a fixed orientation.
 		// Note: Only store the current orientation if the application supports it.
@@ -396,8 +404,10 @@ public class CoronaGLSurfaceView extends GLSurfaceView {
 			if (!fIsCoronaKit && (isOrientationChanging || isSizeRotated) &&
 				((currentWindowOrientation.isPortrait() && (width > height)) ||
 				 (currentWindowOrientation.isLandscape() && (width < height)))) {
-				fCanRender = false;
-				return;
+				if (!fView.fIsWindowOrientationIgnored) {
+					fCanRender = false;
+					return;
+				}
 			}
 			
 			if (fIsCoronaKit) {
