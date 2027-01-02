@@ -160,8 +160,12 @@ class AppleTextBitmap : public AppleBitmap
 		virtual U32 Width() const;
 		virtual U32 Height() const;
 		virtual PlatformBitmap::Format GetFormat() const;
+		virtual U32 GetBleedX() const { return fBleedX; }
+		virtual U32 GetBleedY() const { return fBleedY; }
 
 	protected:
+		void UpdateBleed() const;
+		U8* Draw( Rtt_Allocator* context, U32 bleedX, U32 bleedY ) const;
 #ifdef Rtt_DEBUG
 		void PrintChannel( const U8 *bytes ) const;
 #endif
@@ -170,8 +174,11 @@ class AppleTextBitmap : public AppleBitmap
 		NSString* fText;
 		NSAttributedString* fAlignedText; // nil unless each paragraph has a side of its own
 		AppleFont* fFont;
-		AppleSize fDimensions;
+		AppleSize fDimensions; // Without the bleed
+		mutable U32 fBleedX;
+		mutable U32 fBleedY;
 		bool fIsMultiline;
+		bool fIsCutAtHeight; // Taller than the height it was given
 		NSTextAlignment fTextAlignment;
 };
 

@@ -48,6 +48,12 @@ python3 .github/scripts/text-set.py compare old new
 `compare` lists each row whose picture, width, height or `baselineOffset` differs, and exits with 1 if there is one.
 `--expect '<pattern>'` names rows that may differ, such as `'*.end*'`; it prints how many rows each pattern took.
 
+Each picture has a frame around the text's box, as wide as one font size, so that ink outside the box is seen too.
+`compare` counts the pixels that differ inside the box and outside it. A change that stops cutting glyphs at the box
+shows as new ink outside; `--new-ink-outside` accepts that and nothing else, and never ink below a fixed height that
+the text does not fit. In the rows with `xScale` 2, the outermost row or column of the box then blends with the pixels
+outside; such rows are accepted if the same text gains ink outside at `xScale` 1 too, and listed one by one.
+
 `check <run> --sides physical` needs no second run. It looks at the texts with a width and says whether each line touches
 the side that its alignment names. With `--sides reading`, `left` and `right` are the start and the end of each
 paragraph, which is what Android does unless `physicalTextAlign` is `true` in `config.lua`.

@@ -64,6 +64,7 @@ class ShapeObject : public DisplayObject
 
 	protected:
 		virtual void DidSetMask( BitmapMask *mask, Uniform *uniform );
+		void Draw( Renderer& renderer, const RenderData& fillData ) const;
 		const RenderData& GetFillData() const { return fFillData; }
 		const Shader* GetFillShader() const { return fFillShader; }
 

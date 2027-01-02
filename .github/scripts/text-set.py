@@ -6,8 +6,9 @@
     android --serial <s> --package <p> <out>
                                         the same for an installed app; it empties that app's documents folder, and
                                         needs an emulator that allows `adb root`
-    compare <old> <new> [--expect <pattern> ...]
-                                        list the texts that differ, and exit 1 if one of them matches no pattern
+    compare <old> <new> [--expect <pattern> ...] [--new-ink-outside]
+                                        list the texts that differ, and exit 1 if one of them matches no pattern;
+                                        --new-ink-outside lets a text gain ink outside its box
     check <out> --sides physical|reading
                                         check the side that each line touches, with no second engine
 
@@ -15,6 +16,7 @@ project and mac take --scale <pixels per unit>, --physical (sets physicalTextAli
 """
 
 import argparse
+import collections
 import fnmatch
 import multiprocessing
 import os
@@ -124,17 +126,21 @@ def run_android(args):
 
 
 def read_rows(folder):
-    """{id: (width, height, baselineOffset, picture path)}, and it fails on a run that is not whole."""
+    """{id: (width, height, baselineOffset, picture path, frame)}, and it fails on a run that is not whole.
+
+    The frame is the number of pixels that the picture has around the text's box."""
     rows = {}
     with open(os.path.join(folder, "rows.tsv"), encoding="utf-8") as f:
         lines = [line.rstrip("\n").split("\t") for line in f]
     if not lines or lines[-1][0] != "done" or int(lines[-1][1]) != len(lines) - 1:
         fail(f"{folder} holds an unfinished run")
-    for number, name, *numbers in lines[:-1]:
+    if any(len(line) != 6 for line in lines[:-1]):
+        fail(f"{folder} was drawn with another version of the text set")
+    for number, name, *numbers, frame in lines[:-1]:
         path = os.path.join(folder, number + ".png")
         if name in rows or not os.path.exists(path):
             fail(f"{folder}: {name} is repeated or has no picture")
-        rows[name] = (*map(float, numbers), path)
+        rows[name] = (*map(float, numbers), path, int(frame))
     return rows, tuple(map(float, lines[-1][2:]))
 
 
@@ -181,12 +187,12 @@ def read_png(path):
     return width, height, channels, rows
 
 
-def lit_lines(path, size):
-    """[(first, last lit column)] of each line, and the text's width: the picture has a frame of one pixel."""
+def lit_lines(path, size, frame):
+    """[(first, last lit column)] of each line, counted from the left of the text's box, and the box's width."""
     width, _, channels, rows = read_png(path)
     blocks, current = [], None
     for row in rows:
-        ink = [x - 1 for x, value in enumerate(row[channels - 1::channels]) if value]
+        ink = [x - frame for x, value in enumerate(row[channels - 1::channels]) if value]
         if ink:
             first, last, height = current or (ink[0], ink[-1], 0)
             current = (min(ink[0], first), max(ink[-1], last), height + 1)
@@ -194,46 +200,78 @@ def lit_lines(path, size):
             blocks.append(current)
             current = None
     # A low block is not a line: it is a comma or an accent with an empty row between it and its letter.
-    return [b[:2] for b in blocks if b[2] > size * 0.4], width - 2
+    return [b[:2] for b in blocks if b[2] > size * 0.4], width - 2 * frame
 
 
 # ---------------------------------------------------------------- compare
 
-def difference(pair):
-    old, new = pair
+NEW_INK = "of new ink outside the box"
+EDGE = "in the outermost row or column of the box"
+
+
+def difference(job):
+    """{where: how many pixels differ there}"""
+    old, new, frame, is_enlarged, is_cut_below = job
     with open(old, "rb") as a, open(new, "rb") as b:
         if a.read() == b.read():
-            return 0
-    a, b = read_png(old), read_png(new)
-    if a[:3] != b[:3]:
-        return -1
-    n = a[2]
-    return sum(p[i:i + n] != q[i:i + n] for p, q in zip(a[3], b[3]) if p != q for i in range(0, len(p), n))
+            return {}
+    width, height, n, before = read_png(old)
+    *size, after = read_png(new)
+    if size != [width, height, n]:
+        return {"in a picture of another size": size[0] * size[1]}
+
+    def place(x, y):
+        if is_cut_below and y >= height - frame:
+            return "below the box, where its height cuts the text"
+        depth = min(x - frame, width - frame - 1 - x, y - frame, height - frame - 1 - y)
+        if depth < 0:
+            alpha = x * n + n - 1
+            return NEW_INK if after[y][alpha] > before[y][alpha] else "outside the box, not new ink"
+        # An enlarged text that is drawn past its box blends the pixels at its edge with the next ones outside
+        return EDGE if is_enlarged and depth == 0 else "inside the box"
+
+    return collections.Counter(place(x, y) for y, (p, q) in enumerate(zip(before, after)) if p != q
+                               for x in range(width) if p[x * n:x * n + n] != q[x * n:x * n + n])
 
 
 def compare(args):
     (old, old_scale), (new, new_scale) = read_rows(args.old), read_rows(args.new)
-    if old.keys() != new.keys() or old_scale != new_scale:
-        fail("the two runs did not draw the same texts at the same scale")
+    if old.keys() != new.keys() or old_scale != new_scale or any(old[n][4] != new[n][4] for n in old):
+        fail("the two runs did not draw the same texts at the same scale and with the same frame")
+    jobs = []
+    for name, (_, height, _, path, frame) in old.items():
+        whole = old.get(re.sub(r"h\d+(?=\.)", "", name), old[name])
+        jobs.append((path, new[name][3], frame, name.endswith(".x2"), whole[1] > height))
     with multiprocessing.Pool() as pool:
-        pixels = pool.map(difference, [(old[n][3], new[n][3]) for n in old], chunksize=32)
-    differ = unexpected = 0
+        pixels = dict(zip(old, pool.map(difference, jobs, chunksize=32)))
+    differ = unexpected = new_ink = edges = 0
     matches = dict.fromkeys(args.expect, 0)
-    for name, count in zip(old, pixels):
+    for name, places in pixels.items():
         a, b = old[name][:3], new[name][:3]
-        if not count and a == b:
+        if not places and a == b:
             continue
         differ += 1
+        what = ", ".join(f"{count} pixels {where}" for where, count in places.items())
+        # The blended edge of an enlarged text looks like new ink too: the same text must gain some at its own size
+        accepted = {NEW_INK, EDGE} if NEW_INK in pixels.get(name.replace(".x2", ""), ()) else {NEW_INK}
+        if args.new_ink_outside and a == b and NEW_INK in places and places.keys() <= accepted:
+            new_ink += 1
+            edges += EDGE in places
+            if EDGE in places or args.verbose:
+                print(f"new ink  {name}: {what}")
+            continue
         expected = [pattern for pattern in args.expect if fnmatch.fnmatchcase(name, pattern)]
         unexpected += not expected
         for pattern in expected:
             matches[pattern] += 1
         if not expected or args.verbose:
-            what = "another picture size" if count < 0 else f"{count} pixels"
             numbers = "" if a == b else f", width height baseline {a} -> {b}"
-            print(f"{'expected' if expected else 'DIFFERS '} {name}: {what}{numbers}")
+            print(f"{'expected' if expected else 'DIFFERS '} {name}: {what or 'the same picture'}{numbers}")
     for pattern, count in matches.items():
         print(f"text-set: {count} of those that differ match {pattern}")
+    if args.new_ink_outside:
+        print(f"text-set: {new_ink} of those that differ gain ink outside the box and are the same inside, "
+              f"but for the outermost row or column of {edges} enlarged ones")
     print(f"text-set: {len(old)} texts, {differ} differ, {unexpected} of them not expected")
     return 1 if unexpected or not old else 0
 
@@ -250,8 +288,8 @@ def is_right_to_left(paragraph):
 
 def check_row(job):
     """What is wrong with the side of the text's lines, or None."""
-    name, path, size, direction, align, paragraphs, physical = job
-    lines, width = lit_lines(path, size)
+    name, path, frame, size, direction, align, paragraphs, physical = job
+    lines, width = lit_lines(path, size, frame)
     if not lines:
         return f"{name}: nothing drawn"
     if direction == "mix":
@@ -264,7 +302,7 @@ def check_row(job):
         right = align in ("right", "end")
         if rtl and (align in ("start", "end") or not physical):
             right = not right
-        gap = width - 1 - last if right else first
+        gap = abs(width - 1 - last if right else first)
         # A full-width mark at the end of a line leaves half of its square empty.
         if gap > size * 0.7:
             return f"{name}: line {index + 1} is {gap} pixels from its side"
@@ -277,7 +315,7 @@ def check(args):
         for name, text in re.findall(r'^\t\{ "([a-z-]+)", "(.*)" \},$', f.read(), re.M):
             text = re.sub(r"(?:\\\d{3})+", lambda m: bytes(map(int, m.group()[1:].split("\\"))).decode(), text)
             texts[name] = text.replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t")
-    for name, (_, _, _, path) in rows.items():
+    for name, (_, _, _, path, frame) in rows.items():
         key, _, size, width, align = name.split(".")[:5]
         # A line that ends in spaces, or is wrapped after one, may leave their width free on either side.
         if width not in ("w180", "w420") or align == "center" or name.endswith(".x2") or key in SKIPPED:
@@ -285,7 +323,7 @@ def check(args):
         paragraphs = [p for p in re.split("\r\n|[\r\n\u2029]", texts[key]) if p.strip()]
         if key.startswith("mix") and (width != "w420" or size == "48"):
             continue
-        jobs.append((name, path, int(size) / scale[0], key[:3], align, paragraphs, args.sides == "physical"))
+        jobs.append((name, path, frame, int(size) / scale[0], key[:3], align, paragraphs, args.sides == "physical"))
     with multiprocessing.Pool() as pool:
         wrong = [w for w in pool.map(check_row, jobs, chunksize=16) if w]
     for line in wrong:
@@ -318,6 +356,8 @@ def main():
     pair.add_argument("old")
     pair.add_argument("new")
     pair.add_argument("--expect", action="append", default=[], help="a pattern of texts that may differ, such as '*.start'")
+    pair.add_argument("--new-ink-outside", action="store_true",
+                      help="a text may gain ink outside its box, if nothing else differs")
     pair.add_argument("--verbose", action="store_true", help="list the expected ones too")
     one = modes.add_parser("check")
     one.add_argument("out")

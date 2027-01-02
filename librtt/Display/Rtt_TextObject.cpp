@@ -201,6 +201,10 @@ TextObject::TextObject( Display& display, const char text[], PlatformFont *font,
 	fAlignment( display.GetRuntime().GetAllocator() ),
 	fGeometry( NULL ),
 	fBaselineOffset( Rtt_REAL_0 ),
+	fBoxWidth( Rtt_REAL_0 ),
+	fBoxHeight( Rtt_REAL_0 ),
+	fBleedX( Rtt_REAL_0 ),
+	fBleedY( Rtt_REAL_0 ),
 	fMaskUniform( Rtt_NEW( display.GetAllocator(), Uniform( display.GetAllocator(), Uniform::kMat3 ) ) )
 {
 	if ( ! fOriginalFont )
@@ -289,14 +293,18 @@ TextObject::Initialize()
 	BitmapPaint *paint = BitmapPaint::NewBitmap( fDisplay.GetRuntime(), text, *font, pixelW, pixelH, alignment, fBaselineOffset );
 	PlatformBitmap *bitmap = paint->GetBitmap(); Rtt_ASSERT( bitmap );
 
-	Real contentW = Rtt_IntToReal( bitmap->Width() );
-	Real contentH = Rtt_IntToReal( bitmap->Height() );
+	Real contentW = Rtt_IntToReal( bitmap->Width() - 2 * bitmap->GetBleedX() );
+	Real contentH = Rtt_IntToReal( bitmap->Height() - 2 * bitmap->GetBleedY() );
+	fBleedX = Rtt_IntToReal( bitmap->GetBleedX() );
+	fBleedY = Rtt_IntToReal( bitmap->GetBleedY() );
 
 	// bitmap returns dimensions in pixels, so convert to content coords
 	if ( shouldScale )
 	{
 		contentW = Rtt_RealMul( contentW, sx );
 		contentH = Rtt_RealMul( contentH, sy );
+		fBleedX = Rtt_RealMul( fBleedX, sx );
+		fBleedY = Rtt_RealMul( fBleedY, sy );
 		fBaselineOffset = Rtt_RealMul( fBaselineOffset , sy );
 	}
 
@@ -308,9 +316,11 @@ TextObject::Initialize()
 	}
 
 	BitmapMask *mask =
-		Rtt_NEW( fDisplay.GetRuntime().GetAllocator(), BitmapMask( paint, contentW, contentH ) );
+		Rtt_NEW( fDisplay.GetRuntime().GetAllocator(), BitmapMask( paint, contentW + Rtt_RealMul2( fBleedX ), contentH + Rtt_RealMul2( fBleedY ) ) );
 	SetMask( fDisplay.GetRuntime().GetAllocator(), mask );
 	SetSelfBounds( contentW, contentH );
+	fBoxWidth = contentW;
+	fBoxHeight = contentH;
 
 	return ( NULL != mask );
 }
@@ -413,6 +423,20 @@ TextObject::GetSelfBounds( Rect& rect ) const
 	}
 }
 
+#ifndef Rtt_RENDER_TEXT_TO_NEAREST_PIXEL
+// Moves two vertices away from each other by a part of their distance; the fill goes on at the same scale
+static void
+Extend( Geometry::Vertex& a, Geometry::Vertex& b, Real part )
+{
+	const Real dx = ( b.x - a.x ) * part;
+	const Real dy = ( b.y - a.y ) * part;
+	const Real du = ( b.u - a.u ) * part;
+	const Real dv = ( b.v - a.v ) * part;
+	a.x -= dx; a.y -= dy; a.u -= du; a.v -= dv;
+	b.x += dx; b.y += dy; b.u += du; b.v += dv;
+}
+#endif
+
 void
 TextObject::Prepare( const Display& display )
 {
@@ -481,8 +505,59 @@ TextObject::Prepare( const Display& display )
 		}
 	}
 #else
+	const bool shouldUpdate = ShouldPrepare();
 	Super::Prepare( display );
+
+	if ( shouldUpdate )
+	{
+		UpdateTextGeometry();
+	}
 #endif
+}
+
+#ifndef Rtt_RENDER_TEXT_TO_NEAREST_PIXEL
+void
+TextObject::UpdateTextGeometry()
+{
+	QueueRelease( fGeometry );
+	fGeometry = NULL;
+
+	// A size that the app sets crops the text to it
+	Rect bounds;
+	Super::GetSelfBoundsForAnchor( bounds );
+	const Real partX = Rtt_RealEqualEps( bounds.Width(), fBoxWidth, .01f ) ? Rtt_RealDivNonZeroAB( fBleedX, fBoxWidth ) : Rtt_REAL_0;
+	const Real partY = Rtt_RealEqualEps( bounds.Height(), fBoxHeight, .01f ) ? Rtt_RealDivNonZeroAB( fBleedY, fBoxHeight ) : Rtt_REAL_0;
+
+	// A frame of an image sheet, corner offsets and data for each vertex end at the box
+	const Geometry *geometry = GetFillData().fGeometry;
+	const Paint *fill = GetPath().GetFill();
+	if ( ( partX > Rtt_REAL_0 || partY > Rtt_REAL_0 )
+		 && geometry && ! geometry->GetExtensionBlock() && ! geometry->GetPerVertexColorData()
+		 && fill && ! fill->IsCompatibleType( Paint::kImageSheet )
+		 && ShaderResource::kDefault == GetProgramMod() )
+	{
+		fGeometry = Rtt_NEW( fDisplay.GetAllocator(), Geometry( *geometry ) );
+
+		// The quad is in strip order: top left, bottom left, top right, bottom right
+		Geometry::Vertex *v = fGeometry->GetVertexData();
+		Extend( v[0], v[1], partY );
+		Extend( v[2], v[3], partY );
+		Extend( v[0], v[2], partX );
+		Extend( v[1], v[3], partX );
+	}
+}
+#endif
+
+Geometry*
+TextObject::GetTextGeometry() const
+{
+#ifndef Rtt_RENDER_TEXT_TO_NEAREST_PIXEL
+	if ( fGeometry )
+	{
+		return fGeometry;
+	}
+#endif
+	return GetFillData().fGeometry;
 }
 
 void
@@ -499,7 +574,9 @@ TextObject::Draw( Renderer& renderer ) const
 		GetFillShader()->Draw( renderer, fillData );
 	}
 #else
-	Super::Draw( renderer );
+	RenderData fillData = GetFillData();
+	fillData.fGeometry = GetTextGeometry();
+	Super::Draw( renderer, fillData );
 #endif
 }
 

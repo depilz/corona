@@ -101,7 +101,7 @@ class NativeToJavaBridge
 	
 		bool RenderText(
 				const char *text, const char *fontName, float fontSize, bool isBold,
-				int wrapWidth, int clipWidth, int clipHeight, const char *alignment, AndroidImageData &result, Rtt::Real &baselineOffset);
+				int wrapWidth, int clipWidth, int clipHeight, const char *alignment, AndroidImageData &result, Rtt::Real &baselineOffset, int &bleedX, int &bleedY);
 		bool GetFonts( Rtt::StringArray & outFonts );
 
 		Rtt::FontMetricsMap GetFontMetrics( const char *fontName, float fontSize, bool isBold );

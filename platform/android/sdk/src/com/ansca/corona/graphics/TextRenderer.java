@@ -38,6 +38,12 @@ public class TextRenderer {
 
 	private float fBaselineOffset;
 
+	/** Number of pixels added to the left and to the right of the bitmap for glyphs that reach over its sides. */
+	private int fBleedX;
+
+	/** Number of pixels added above and below the bitmap for glyphs that reach over its top or bottom. */
+	private int fBleedY;
+
 	/** Static collection of reusable TextPaint objects to be used by all instances of this text renderer. */
 	private static java.util.HashMap<android.graphics.Typeface, android.text.TextPaint> sTextPaintCollection =
 						new java.util.HashMap<android.graphics.Typeface, android.text.TextPaint>();
@@ -190,7 +196,7 @@ public class TextRenderer {
 	/**
 	 * Gets the number of pixels until the render clips text.
 	 * <p>
-	 * Note that the bitmap returned by createBitmap() will never be larger than this height.
+	 * Note that the bitmap returned by createBitmap() will never be larger than this height, not counting getBleedY().
 	 * @return Returns the number of pixels high until this renderer clips text.
 	 *         <p>
 	 *         Returns 0 if clipping is not enabled, meaning that this renderer will draw
@@ -203,7 +209,7 @@ public class TextRenderer {
 	/**
 	 * Sets the number of pixels until this renderer clips text.
 	 * <p>
-	 * Note that the bitmap returned by createBitmap() will never be larger than this height.
+	 * Note that the bitmap returned by createBitmap() will never be larger than this height, not counting getBleedY().
 	 * @param value The number of pixels high until this renderer clips text.
 	 *              <p>
 	 *              Set to 0 disable clipping. This means that this renderer will draw text
@@ -240,6 +246,54 @@ public class TextRenderer {
 
 	public float getBaselineOffset(){
 		return fBaselineOffset;
+	}
+
+	public int getBleedX() {
+		return fBleedX;
+	}
+
+	public int getBleedY() {
+		return fBleedY;
+	}
+
+	/** Finds how far the glyphs reach over a bitmap of the given size, which has the text's top-left corner at its own. */
+	private void updateBleed(
+		android.text.Layout layout, android.text.TextPaint textPaint, int width, int height, boolean isCutAtHeight)
+	{
+		float overX = 0;
+		int overY = 0;
+		android.graphics.Rect bounds = new android.graphics.Rect();
+		for (int line = 0; (line < layout.getLineCount()) && (layout.getLineTop(line) < height); line++) {
+			int start = layout.getLineStart(line);
+			int end = layout.getLineVisibleEnd(line);
+			String text = fText.substring(start, end);
+			if (java.text.Bidi.requiresBidi(text.toCharArray(), 0, text.length())) {
+				// On its own, a line would take its direction from its first letter
+				text = ((layout.getParagraphDirection(line) == android.text.Layout.DIR_LEFT_TO_RIGHT) ? '\u200E' : '\u200F') + text;
+			}
+			textPaint.getTextBounds(text, 0, text.length(), bounds);
+			if (bounds.isEmpty()) {
+				continue;
+			}
+			// The bounds can be a pixel short at the sides, and leave out the room a tab takes
+			float left = layout.getLineLeft(line);
+			float right = left + bounds.right + Math.max(0, layout.getLineMax(line) - textPaint.measureText(text));
+			overX = Math.max(overX, 1 + Math.max(-(left + bounds.left), right - width));
+			int baseline = layout.getLineBaseline(line);
+			overY = Math.max(overY, -(baseline + bounds.top));
+			if (!isCutAtHeight) {
+				overY = Math.max(overY, baseline + bounds.bottom - height);
+			}
+		}
+
+		// Even numbers keep the width a multiple of 4
+		int limit = (int)Math.ceil(textPaint.getTextSize());
+		fBleedX = (Math.min((int)Math.ceil(overX), limit) + 1) & ~1;
+		fBleedY = Math.min(overY, limit);
+		if (fClipWidth > 0) {
+			fBleedX = Math.min(fBleedX, ((fClipWidth - width) / 2) & ~1);
+			fBleedY = Math.min(fBleedY, Math.max(0, (fClipWidth - height) / 2));
+		}
 	}
 
 	/**
@@ -279,6 +333,9 @@ public class TextRenderer {
 	 *         Returns null if setText() was given a null or empty string.
 	 */
 	public android.graphics.Bitmap createBitmap() {
+		fBleedX = 0;
+		fBleedY = 0;
+
 		// Do not continue if this renderer has no text to render or invalid configuration.
 		if ((fText == null) || (fText.length() <= 0) || (fFontSettings.getPointSize() <= 0)) {
 			return null;
@@ -361,15 +418,23 @@ public class TextRenderer {
 			}
 		}
 		
+		// A text that does not fit the height that it was given stays cut there.
+		boolean isCutAtHeight = (fClipHeight > 0) && (layout.getHeight() > height);
+		updateBleed(layout, textPaint, width, height, isCutAtHeight);
+
 		// Draw the text to a bitmap.
 		android.graphics.Bitmap bitmap = null;
 		try {
 			if(!isHighContrastTextEnabled()) {
-				bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ALPHA_8);
+				bitmap = android.graphics.Bitmap.createBitmap(width + 2 * fBleedX, height + 2 * fBleedY, android.graphics.Bitmap.Config.ALPHA_8);
 			} else {
-				bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
+				bitmap = android.graphics.Bitmap.createBitmap(width + 2 * fBleedX, height + 2 * fBleedY, android.graphics.Bitmap.Config.ARGB_8888);
 			}
 			android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+			canvas.translate(fBleedX, fBleedY);
+			if (isCutAtHeight) {
+				canvas.clipRect(-fBleedX, -fBleedY, width + fBleedX, height);
+			}
 			layout.draw(canvas);
 			fBaselineOffset = height*0.5f + textPaint.getFontMetrics().top;
 		}

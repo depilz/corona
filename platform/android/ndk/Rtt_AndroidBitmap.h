@@ -94,6 +94,8 @@ class AndroidTextBitmap : public AndroidBitmap
 
 		virtual const void * GetBits( Rtt_Allocator * context ) const;
 		virtual PlatformBitmap::Format GetFormat() const;
+		virtual U32 GetBleedX() const { return Width() > 0 ? fBleedX : 0; }
+		virtual U32 GetBleedY() const { return Height() > 0 ? fBleedY : 0; }
 		
 	private:
 		AndroidFont fFont;
@@ -102,6 +104,8 @@ class AndroidTextBitmap : public AndroidBitmap
 		int fClipWidth;
 		int fClipHeight;
 		mutable Real fBaselineOffset;
+		mutable int fBleedX;
+		mutable int fBleedY;
 		String fAlignment;
 		NativeToJavaBridge *fNativeToJavaBridge;
 };
