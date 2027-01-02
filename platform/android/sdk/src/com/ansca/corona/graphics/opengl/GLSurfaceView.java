@@ -1627,6 +1627,9 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
                                 int swapError = mEglHelper.swap();
                                 switch (swapError) {
                                     case EGL10.EGL_SUCCESS:
+                                        if (view.mStampSwapEnd) {
+                                            view.mLastSwapEndNanos = System.nanoTime();
+                                        }
                                         break;
                                     case EGL11.EGL_CONTEXT_LOST:
                                         if (LOG_SURFACE) {
@@ -2038,6 +2041,8 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
     private int mEGLContextClientVersion;
     private boolean mPreserveEGLContextOnPause;
     private boolean mNeedsSwap = true;
+    private volatile boolean mStampSwapEnd;
+    private volatile long mLastSwapEndNanos;
     
     public void setNeedsSwap() {
         mNeedsSwap = true;
@@ -2045,6 +2050,14 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
 
     public void clearNeedsSwap() {
         mNeedsSwap = false;
+    }
+
+    public void setSwapEndTimestamps(boolean enabled) {
+        mStampSwapEnd = enabled;
+    }
+
+    public long getLastSwapEndNanos() {
+        return mLastSwapEndNanos;
     }
 
     public boolean canRender() {
