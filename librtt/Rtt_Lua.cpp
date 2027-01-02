@@ -789,6 +789,38 @@ Lua::Warning( lua_State *L, const char *fmt, ... )
 	lua_pop(L, 1);
 }
 	
+struct CollectorStep
+{
+	int data;
+	int result;
+};
+
+static int
+RunCollectorStep( lua_State *L )
+{
+	CollectorStep *step = (CollectorStep*)lua_touserdata( L, 1 );
+	step->result = lua_gc( L, LUA_GCSTEP, step->data );
+	return 0;
+}
+
+int
+Lua::StepProtected( lua_State *L, int data )
+{
+	Rtt_LUA_STACK_GUARD( L );
+
+	CollectorStep step = { data, 0 };
+	if ( 0 != lua_cpcall( L, & RunCollectorStep, & step ) )
+	{
+		// Only a string is read: lua_tostring() on a number allocates, which could raise outside the protected call.
+		const char *message = ( LUA_TSTRING == lua_type( L, -1 ) ) ? lua_tostring( L, -1 ) : "(error object is not a string)";
+		Rtt_LogException( "ERROR: Lua garbage collection: %s\n", message );
+		lua_pop( L, 1 );
+		return -1;
+	}
+
+	return step.result;
+}
+
 int
 Lua::DoCall( lua_State* L, int narg, int nresults )
 {

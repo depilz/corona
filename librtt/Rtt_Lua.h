@@ -115,6 +115,9 @@ class Lua
 	
 	public:
 		static int DoCall( lua_State* L, int narg, int nresults );
+
+		// One LUA_GCSTEP in protected mode. Returns 1 if it ended a cycle, 0 if not, -1 if it raised (the error is logged).
+		static int StepProtected( lua_State *L, int data );
 		static int DoBuffer( lua_State *L, lua_CFunction loader, lua_CFunction pushargs );
 		static int DoFile( lua_State *L, const char* file, int narg, bool clear, String *errorMesg = NULL );
 

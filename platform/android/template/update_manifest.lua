@@ -87,6 +87,7 @@ local mainIntentFilterCategories =
 local intentFilters = {}
 local usesExpansionFile = false
 local largeHeap = false
+local handleConfigChanges = false
 local isGame = false
 local supportsFoldables = false
 local installLocation = "auto"
@@ -472,6 +473,10 @@ if "table" == type(buildSettings) then
 			largeHeap = buildSettings.android.largeHeap
 		end
 
+		if type(buildSettings.android.handleConfigChanges) == "boolean" then
+			handleConfigChanges = buildSettings.android.handleConfigChanges
+		end
+
 		-- Fetch the "isGame" flag.
 		if type(buildSettings.android.isGame) == "boolean" then
 			isGame = buildSettings.android.isGame
@@ -745,6 +750,19 @@ if largeHeap == true then
 	stringBuffer = 'android:largeHeap="true"'
 end
 manifestKeys.USER_LARGE_HEAP = stringBuffer
+
+-- Create the "configChanges" activity tag attribute. Android restarts the activity on any change that is not listed.
+stringBuffer = "keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|density|orientation"
+if handleConfigChanges == true then
+	stringBuffer = stringBuffer .. "|uiMode|locale|layoutDirection|fontScale|fontWeightAdjustment|touchscreen|colorMode"
+	stringBuffer = stringBuffer .. "|grammaticalGender|mcc|mnc|assetsPaths"
+end
+stringBuffer = 'android:configChanges="' .. stringBuffer .. '"'
+if handleConfigChanges == true then
+	-- The manifest merge fails without this, because the Corona library's manifest declares the shorter list.
+	stringBuffer = stringBuffer .. ' tools:replace="android:configChanges"'
+end
+manifestKeys.USER_CONFIG_CHANGES = stringBuffer
 
 -- Create an "isGame" application tag attribute if set.
 stringBuffer = ""

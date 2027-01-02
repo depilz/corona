@@ -58,6 +58,14 @@ public class CoronaActivity extends Activity {
 	private FoldStateMonitor fFoldStateMonitor = null;
 	private Integer fNavigationBarColor = null;
 
+	/** The theme, language and font size that Lua last knew of. Lua is told when one of them changes. */
+	private boolean fIsDarkMode = false;
+	private String fLocaleId = "";
+	private float fFontScale = 1.0f;
+
+	/** Listens to the application's configuration. Null unless this activity handles theme, language and font size changes. */
+	private android.content.ComponentCallbacks fConfigurationCallbacks = null;
+
 	private Controller fController;
 	private CoronaRuntime fCoronaRuntime;
 	private LinearLayout fSplashView;
@@ -266,6 +274,11 @@ public class CoronaActivity extends Activity {
 
 		// Make this activity available to the rest of the application.
 		CoronaEnvironment.setCoronaActivity(this);
+
+		if (handlesUserSettingsChanges()) {
+			updateUserSettings();
+			registerConfigurationCallbacks();
+		}
 
 		// Create our CoronaRuntime, which also initializes the native side of the CoronaRuntime.
 		fCoronaRuntime = new CoronaRuntime(this, false, wantsDepthBuffer, wantsStencilBuffer);
@@ -1827,6 +1840,10 @@ public class CoronaActivity extends Activity {
 
 		// Unsubscribe from events.
 		fEventHandler.dispose();
+		if (fConfigurationCallbacks != null) {
+			getApplicationContext().unregisterComponentCallbacks(fConfigurationCallbacks);
+			fConfigurationCallbacks = null;
+		}
 
 		// wait renderer thread completing
 		myGLView.requestExitAndWait();
@@ -1904,6 +1921,8 @@ public class CoronaActivity extends Activity {
 		if (fCoronaRuntime != null) {
 			fCoronaRuntime.updateViews();
 		}
+
+		reportUserSettingsChange();
 	}
 
 	/**
@@ -2067,6 +2086,83 @@ public class CoronaActivity extends Activity {
 		if (isSplashScreenShown()) {
 			showSplashScreen();
 		}
+
+		reportUserSettingsChange();
+	}
+
+	/** Determines if the manifest keeps this activity running when the theme, language or font size changes. */
+	private boolean handlesUserSettingsChanges() {
+		final int userSettingsChanges = android.content.pm.ActivityInfo.CONFIG_UI_MODE |
+				android.content.pm.ActivityInfo.CONFIG_LOCALE | android.content.pm.ActivityInfo.CONFIG_FONT_SCALE;
+		try {
+			int handledChanges = getPackageManager().getActivityInfo(getComponentName(), 0).configChanges;
+			return (handledChanges & userSettingsChanges) == userSettingsChanges;
+		}
+		catch (Exception ex) {
+			ex.printStackTrace();
+		}
+		return false;
+	}
+
+	/** Android 14 and above can update the application's configuration after this activity has resumed. */
+	private void registerConfigurationCallbacks() {
+		fConfigurationCallbacks = new android.content.ComponentCallbacks() {
+			@Override
+			public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+				reportUserSettingsChange();
+			}
+
+			@Override
+			public void onLowMemory() {}
+		};
+		getApplicationContext().registerComponentCallbacks(fConfigurationCallbacks);
+	}
+
+	/** Tells Lua about the theme, language and font size if one of them has changed. */
+	private void reportUserSettingsChange() {
+		// The application hears every change in the background, but Lua only gets the last values, from onResume().
+		if (myIsActivityResumed && fConfigurationCallbacks != null && updateUserSettings()) {
+			sendConfigurationChangedEvent();
+		}
+	}
+
+	/**
+	 * Stores the current theme, language and font size.
+	 * @return Returns true if at least one of them has changed since the last call.
+	 */
+	private boolean updateUserSettings() {
+		// These are the sources that system.getInfo("darkMode") and system.getPreference("locale", "identifier") read.
+		android.content.res.Configuration configuration =
+				CoronaEnvironment.getApplicationContext().getResources().getConfiguration();
+		int nightMode = configuration.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+		boolean isDarkMode = (nightMode == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+		String localeId = java.util.Locale.getDefault().toString();
+		float fontScale = configuration.fontScale;
+
+		boolean hasChanged =
+				(isDarkMode != fIsDarkMode) || !localeId.equals(fLocaleId) || (fontScale != fFontScale);
+		fIsDarkMode = isDarkMode;
+		fLocaleId = localeId;
+		fFontScale = fontScale;
+		return hasChanged;
+	}
+
+	/** Sends the stored theme, language and font size to Lua as a "configurationChanged" system event. */
+	private void sendConfigurationChangedEvent() {
+		if (fCoronaRuntime == null) {
+			return;
+		}
+
+		final boolean isDarkMode = fIsDarkMode;
+		final String localeId = fLocaleId;
+		// Goes through text because a cast would turn 1.3f into 1.2999999523163.
+		final double fontScale = Double.parseDouble(Float.toString(fFontScale));
+		fCoronaRuntime.getTaskDispatcher().send(new CoronaRuntimeTask() {
+			@Override
+			public void executeUsing(CoronaRuntime runtime) {
+				JavaToNativeShim.configurationChangedEvent(runtime, isDarkMode, localeId, fontScale);
+			}
+		});
 	}
 
 	/** Starts/resumes the Corona runtime, but only if this activity's window is visible to the user. */

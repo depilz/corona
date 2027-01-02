@@ -87,6 +87,7 @@ JavaToNativeBridge::JavaToNativeBridge()
 	fInstantAccel[0] = fInstantAccel[1] = fInstantAccel[2] = 0.0f;
 	fPreviousShakeTime = 0.0f;
 	fMultitouchEventCount = 0;
+	fCollectorCyclesLeft = 0;
 	fMultitouchEventBuffer = new Rtt::TouchEvent[kMaxMultitouchPointerEvents];
 }
 
@@ -792,6 +793,35 @@ JavaToNativeBridge::Render()
 
 	// Render to the display.
 	fView->Render();
+
+	if ( fRuntime && fCollectorCyclesLeft > 0 )
+	{
+		StepCollector();
+	}
+}
+
+void
+JavaToNativeBridge::StepCollector()
+{
+	const int kStepSize = 100;
+	const uint64_t kFrameBudgetInMicroseconds = 4000;
+
+	Rtt::RuntimeGuard guard( * fRuntime );
+	lua_State *L = fRuntime->VMContext().L();
+	const Rtt_AbsoluteTime startTime = Rtt_GetAbsoluteTime();
+
+	int result;
+	do
+	{
+		// A step also restarts a collector that a script stopped, as a full collect does.
+		result = Rtt::Lua::StepProtected( L, kStepSize );
+		if ( result > 0 )
+		{
+			--fCollectorCyclesLeft;
+		}
+	}
+	while ( result >= 0 && fCollectorCyclesLeft > 0
+		&& Rtt_AbsoluteToMicroseconds( Rtt_GetAbsoluteTime() - startTime ) < kFrameBudgetInMicroseconds );
 }
 
 void
@@ -1150,6 +1180,73 @@ JavaToNativeBridge::FoldEvent(int state, int orientation, bool hasBounds, float 
 		event.SetBounds( x, y, width, height );
 	}
 	fRuntime->DispatchEvent( event );
+}
+
+namespace
+{
+
+/// The "system" event that tells Lua about a new theme, language or font size.
+class ConfigurationChangedSystemEvent : public Rtt::VirtualEvent
+{
+	public:
+		ConfigurationChangedSystemEvent( bool isDarkMode, const char *localeId, double fontScale )
+		:	fIsDarkMode( isDarkMode ),
+			fLocaleId( localeId ),
+			fFontScale( fontScale )
+		{
+		}
+
+	public:
+		virtual const char* Name() const
+		{
+			return "system";
+		}
+
+		virtual int Push( lua_State *L ) const
+		{
+			if ( Rtt_VERIFY( Rtt::VirtualEvent::Push( L ) ) )
+			{
+				lua_pushstring( L, "configurationChanged" );
+				lua_setfield( L, -2, kTypeKey );
+
+				lua_pushboolean( L, fIsDarkMode );
+				lua_setfield( L, -2, "darkMode" );
+
+				lua_pushstring( L, fLocaleId );
+				lua_setfield( L, -2, "locale" );
+
+				lua_pushnumber( L, fFontScale );
+				lua_setfield( L, -2, "fontScale" );
+			}
+			return 1;
+		}
+
+	private:
+		bool fIsDarkMode;
+		const char *fLocaleId;
+		double fFontScale;
+};
+
+} // namespace
+
+void
+JavaToNativeBridge::ConfigurationChangedEvent( JNIEnv *env, jboolean isDarkMode, jstring localeId, jdouble fontScale )
+{
+	if (!fRuntime)
+	{
+		return;
+	}
+
+	jstringResult localeIdJavaString(env, localeId);
+	if (!localeIdJavaString.isValidString())
+	{
+		// Failing to read a Java string leaves an exception pending.
+		env->ExceptionClear();
+		return;
+	}
+
+	ConfigurationChangedSystemEvent event(isDarkMode, localeIdJavaString.getUTF8(), fontScale);
+	fRuntime->DispatchEvent(event);
 }
 
 void
@@ -1514,7 +1611,9 @@ JavaToNativeBridge::MemoryWarningEvent()
 	{
 		Rtt::MemoryWarningEvent event;
 		fRuntime->DispatchEvent(event);
-		fRuntime->Collect();
+
+		// Two, because a cycle already under way does not free what was released after it began.
+		fCollectorCyclesLeft = 2;
 	}
 }
 

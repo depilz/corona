@@ -14,6 +14,12 @@ package com.ansca.corona;
  * Monitors the current state of the Android device and listens for broadcasted system events such as screen off/on.
  */
 public class SystemMonitor {
+	/** Time between two checks for low memory, in milliseconds. */
+	private static final long LOW_MEMORY_POLL_INTERVAL = 1000;
+
+	/** Shortest time between two "memoryWarning" events, in milliseconds. */
+	private static final long MIN_MEMORY_WARNING_INTERVAL = 5000;
+
 	/** The context that owns this object. Needed to register for broadcast events. */
 	private android.content.Context fContext;
 	
@@ -23,8 +29,20 @@ public class SystemMonitor {
 	/** Set true if the screen is on. Set false if the screen is off. */
 	private boolean fIsScreenOn;
 	
+	/** Guards the low memory fields below. Never held while asking the system, because stopping the poll must not wait. */
+	private final Object fLowMemoryLock = new Object();
+
 	/** Set true if the system is low on memory. Set false if not. */
 	private boolean fIsLowOnMemory;
+
+	/** Set true if a "memoryWarning" was sent for the low memory state that the poll is seeing. */
+	private boolean fWasMemoryWarningSent;
+
+	/** The earliest time the next "memoryWarning" can be sent, in SystemClock.elapsedRealtime() milliseconds. */
+	private long fNextMemoryWarningTime;
+
+	/** Checks for low memory in the background. Set null if not polling. */
+	private java.util.concurrent.ScheduledExecutorService fLowMemoryPoll;
 
 	/** Set true if the ringer's silent mode is currently enabled. */
 	private boolean fIsSilentModeEnabled;
@@ -51,6 +69,9 @@ public class SystemMonitor {
 		fSystemEventHandler = null;
 		fIsScreenOn = true;
 		fIsLowOnMemory = false;
+		fWasMemoryWarningSent = false;
+		fNextMemoryWarningTime = 0;
+		fLowMemoryPoll = null;
 		fIsSilentModeEnabled = false;
 		fCoronaRuntime = runtime;
 		fListener = null;
@@ -79,6 +100,9 @@ public class SystemMonitor {
 	
 	/** Stops monitoring for system events. */
 	public void stop() {
+		// The poll can be running even if this monitor was never started, such as in CoronaCards.
+		stopLowMemoryPoll();
+
 		// Do not continue if already stopped.
 		if (fSystemEventHandler == null) {
 			return;
@@ -102,6 +126,100 @@ public class SystemMonitor {
 	 */
 	public void update() {
 //		isLowOnMemory();
+	}
+
+	/** Starts checking for low memory in the background. Only Android 14 and above need it: older versions tell a running app. */
+	void startLowMemoryPoll() {
+		if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+			return;
+		}
+
+		synchronized (fLowMemoryLock) {
+			if (fLowMemoryPoll != null) {
+				return;
+			}
+
+			final java.util.concurrent.ScheduledExecutorService poll =
+					java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
+							(java.lang.Runnable runnable) -> new Thread(runnable, "CoronaLowMemory"));
+			fLowMemoryPoll = poll;
+			fWasMemoryWarningSent = false;
+			poll.scheduleWithFixedDelay(new java.lang.Runnable() {
+				@Override
+				public void run() {
+					// The executor drops a task that throws.
+					try {
+						pollLowMemory(poll);
+					}
+					catch (Throwable ex) {
+						android.util.Log.w("Corona", "Failed to check for low memory: " + ex);
+					}
+				}
+			}, LOW_MEMORY_POLL_INTERVAL, LOW_MEMORY_POLL_INTERVAL, java.util.concurrent.TimeUnit.MILLISECONDS);
+		}
+	}
+
+	/** Stops checking for low memory in the background. */
+	void stopLowMemoryPoll() {
+		synchronized (fLowMemoryLock) {
+			if (fLowMemoryPoll != null) {
+				fLowMemoryPoll.shutdownNow();
+				fLowMemoryPoll = null;
+			}
+		}
+	}
+
+	/** Checks for low memory once. A warning that comes too soon is sent by a later call, if memory is still low. */
+	private void pollLowMemory(java.util.concurrent.ScheduledExecutorService poll) {
+		boolean isLowOnMemory = fetchIsLowOnMemory();
+		synchronized (fLowMemoryLock) {
+			// Do not continue if this poll was stopped, and maybe replaced by a new one, during the slow call above.
+			if (fLowMemoryPoll != poll) {
+				return;
+			}
+
+			fIsLowOnMemory = isLowOnMemory;
+			if (!isLowOnMemory) {
+				fWasMemoryWarningSent = false;
+			}
+			else if (!fWasMemoryWarningSent) {
+				sendMemoryWarning();
+			}
+		}
+	}
+
+	/** Asks the system if it is low on memory. This can take seconds while it is. */
+	private boolean fetchIsLowOnMemory() {
+		android.app.ActivityManager activityManager;
+		android.app.ActivityManager.MemoryInfo memoryInfo = new android.app.ActivityManager.MemoryInfo();
+		activityManager = (android.app.ActivityManager)fContext.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+		activityManager.getMemoryInfo(memoryInfo);
+		return memoryInfo.lowMemory;
+	}
+
+	/** Sends a "memoryWarning" event to Lua, unless it is too soon after the last one. Must be called with fLowMemoryLock held. */
+	private void sendMemoryWarning() {
+		long currentTime = android.os.SystemClock.elapsedRealtime();
+		if (currentTime < fNextMemoryWarningTime) {
+			return;
+		}
+
+		Controller controller = (fCoronaRuntime != null) ? fCoronaRuntime.getController() : null;
+		com.ansca.corona.events.EventManager eventManager = (controller != null) ? controller.getEventManager() : null;
+		if (eventManager == null) {
+			return;
+		}
+
+		fNextMemoryWarningTime = currentTime + MIN_MEMORY_WARNING_INTERVAL;
+		fWasMemoryWarningSent = true;
+		eventManager.addEvent(new com.ansca.corona.events.RunnableEvent(new java.lang.Runnable() {
+			@Override
+			public void run() {
+				if (fCoronaRuntime.getController() != null) {
+					JavaToNativeShim.memoryWarningEvent(fCoronaRuntime);
+				}
+			}
+		}));
 	}
 	
 	/**
@@ -163,31 +281,18 @@ public class SystemMonitor {
 	public boolean isLowOnMemory() {
 		// Fetch system memory status.
 		// Note: We have to poll for this warning because the activity's onLowMemory() method never gets called based on my testing.
-		android.app.ActivityManager activityManager;
-		android.app.ActivityManager.MemoryInfo memoryInfo = new android.app.ActivityManager.MemoryInfo();
-		activityManager = (android.app.ActivityManager)fContext.getSystemService(android.content.Context.ACTIVITY_SERVICE);
-		activityManager.getMemoryInfo(memoryInfo);
-		
-		// Send an event to a Lua listener if the state has changed.
-		if (fIsLowOnMemory != memoryInfo.lowMemory) {
-			fIsLowOnMemory = memoryInfo.lowMemory;
-			if (fCoronaRuntime != null) {
-				com.ansca.corona.events.EventManager eventManager = fCoronaRuntime.getController().getEventManager();
-				if (fIsLowOnMemory && (eventManager != null)) {
-					eventManager.addEvent(new com.ansca.corona.events.RunnableEvent(new java.lang.Runnable() {
-						@Override
-						public void run() {
-							if (fCoronaRuntime.getController() != null) {
-								JavaToNativeShim.memoryWarningEvent(fCoronaRuntime);
-							}
-						}
-					}));
-				}
+		boolean isLowOnMemory = fetchIsLowOnMemory();
+
+		synchronized (fLowMemoryLock) {
+			boolean hasBecomeLow = isLowOnMemory && !fIsLowOnMemory;
+			fIsLowOnMemory = isLowOnMemory;
+			if (hasBecomeLow) {
+				sendMemoryWarning();
 			}
 		}
-		
+
 		// Return the low memory state.
-		return fIsLowOnMemory;
+		return isLowOnMemory;
 	}
 
 	/**

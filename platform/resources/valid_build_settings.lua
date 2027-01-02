@@ -46,6 +46,7 @@ settings =
 		minSdkVersion = "",
 		resources = "",
 		largeHeap = true,
+		handleConfigChanges = true,
 		googlePlayGamesAppId = "",
 		mainIntentFilter =
 		{

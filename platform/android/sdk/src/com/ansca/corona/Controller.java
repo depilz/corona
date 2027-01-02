@@ -273,12 +273,14 @@ public class Controller {
 		myMediaManager.resumeAll();
 		mySensorManager.resume();
 		startTimer();
+		mySystemMonitor.startLowMemoryPoll();
 		internalSetIdleTimer(myIdleEnabled);
 	}
 	
 	public synchronized void stop() {
 
 		stopTimer();
+		mySystemMonitor.stopLowMemoryPoll();
 		mySensorManager.pause();
 		if (myRuntimeState == RuntimeState.Starting || myRuntimeState == RuntimeState.Stopped) {
 			myRuntimeState = RuntimeState.Stopped;

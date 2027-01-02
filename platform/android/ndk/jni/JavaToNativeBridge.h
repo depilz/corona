@@ -83,6 +83,7 @@ class JavaToNativeBridge
 		void GyroscopeEvent(double x, double y, double z, double deltaTime);
 		void LocationEvent(double lat, double lon, double altitude, double accuracy, double speed, double bearing, double time);
 		void OrientationChanged(int newOrientation, int oldOrientation);
+		void ConfigurationChangedEvent(JNIEnv *env, jboolean isDarkMode, jstring localeId, jdouble fontScale);
 		void ResizeEvent();
 		// state/orientation are Rtt::FoldEvent values (same numbering as Java's FoldStateMonitor); bounds in window pixels.
 		void FoldEvent(int state, int orientation, bool hasBounds, float x, float y, float width, float height);
@@ -134,6 +135,9 @@ class JavaToNativeBridge
 		jobject GetCoronaRuntime();
 
 	private:
+		void StepCollector();
+
+	private:
 		AndroidGLView *fView;
 		Rtt::AndroidPlatform *fPlatform;
 		Rtt::Runtime *fRuntime;
@@ -144,6 +148,7 @@ class JavaToNativeBridge
 		Rtt_AbsoluteTime fPreviousShakeTime;
 		Rtt::TouchEvent *fMultitouchEventBuffer;
 		int fMultitouchEventCount;
+		int fCollectorCyclesLeft;
 		jobject fCoronaRuntime;
 		NativeToJavaBridge *fNativeToJavaBridge;
 
