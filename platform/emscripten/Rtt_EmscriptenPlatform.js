@@ -818,8 +818,19 @@ var platformLibrary =
 		fontName = a[0];
 		var ext = a[1];
 
-		var canva = document.createElement('canvas');
-		var ctx = canva.getContext("2d");
+		var canva, ctx;
+		if (Module.isSafari) {
+			canva = document.createElement('canvas');
+			ctx = canva.getContext("2d");
+		} else {
+			// reused, and read with willReadFrequently so getImageData does not wait on the GPU
+			if (!Module.textCanvas) {
+				Module.textCanvas = document.createElement('canvas');
+				Module.textContext = Module.textCanvas.getContext("2d", { willReadFrequently: true });
+			}
+			canva = Module.textCanvas;
+			ctx = Module.textContext;
+		}
 
 		if (Module.isSafari) {
 			ctx.fillStyle = 'red';
