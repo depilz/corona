@@ -11,7 +11,7 @@ package com.ansca.corona.notifications;
 
 
 /**
- * Provides thread safe methods for registering and unregistering with the Google Cloud Messaging service.
+ * Processes the intents received from the Google Cloud Messaging service.
  * <p>
  * Also provides registration information after successfully registering for push notifications with Google.
  */
@@ -24,15 +24,6 @@ public final class GoogleCloudMessagingServices extends com.ansca.corona.Applica
 
 	/** The unique string key used to store the registration ID in the preferences file. */
 	private static final String CORONA_PREFERENCE_PROJECT_NUMBERS_KEY = "google-cloud-messaging-project-numbers";
-
-	/** The name of the package to send Google Cloud Messaging intents to. */
-	private static final String GOOGLE_SERVICE_FRAMEWORK_PACKAGE_NAME = "com.google.android.gsf";
-
-	/** The unique name of the Intent extra data that stores the project number(s). Also known as Sender IDs. */
-	private static final String INTENT_EXTRA_PROJECT_NUMBERS = "sender";
-
-	/** The unique name of the Intent extra data that stores the pending intent to this application. */
-	private static final String INTENT_EXTRA_PENDING_INTENT = "app";
 
 	/** The unique name of the Intent extra data that stores the registration ID assigned to this application. */
 	private static final String INTENT_EXTRA_REGISTRATION_ID = "registration_id";
@@ -62,12 +53,6 @@ public final class GoogleCloudMessagingServices extends com.ansca.corona.Applica
 	 * Set to an empty string if this application is not registered.
 	 */
 	private static String sRegisteredProjectNumbers = null;
-
-	/** Stores a queue of "register" and "unregister" operations to be executed. */
-	private static java.util.LinkedList<Operation> sOperationQueue = new java.util.LinkedList<Operation>();
-
-	/** Stores a reference to an executed operation that is waiting for a reply from Google. */
-	private static Operation sPendingOperation = null;
 
 	/**
 	 * Creates an interface to the Google Cloud Messaging system.
@@ -101,129 +86,6 @@ public final class GoogleCloudMessagingServices extends com.ansca.corona.Applica
 					ex.printStackTrace();
 				}
 			}
-		}
-	}
-
-	/**
-	 * Registers this application for push notifications from the Google Cloud Messaging system.
-	 * @param projectNumber A unique string (also known as a Sender ID) used to associate this application
-	 *                      with a Google API project.
-	 *                      <p>
-	 *                      The project number can be aquired from the "Google API Console"...
-	 *                      <p>
-	 *                      <a href="http://code.google.com/apis/console">http://code.google.com/apis/console</a>
-	 */
-	public void register(String projectNumber) {
-		synchronized (GoogleCloudMessagingServices.class) {
-			RegisterOperation operation;
-
-			// Validate argument.
-			if ((projectNumber == null) || (projectNumber.length() <= 0)) {
-				return;
-			}
-
-			// Clear the operation queue of all registration requests, if any.
-			sOperationQueue.clear();
-
-			// Do not continue if this application is already registered with the given project numbers.
-			if (isRegistered() && sRegisteredProjectNumbers.equals(projectNumber) && (sPendingOperation == null)) {
-				return;
-			}
-
-			// Do not continue if we have already sent a registration request with the given project number(s).
-			if (sPendingOperation instanceof RegisterOperation) {
-				operation = (RegisterOperation)sPendingOperation;
-				if (operation.getProjectNumbers().equals(projectNumber)) {
-					return;
-				}
-			}
-
-			// Unregister this application if it is registered/registering with different project numbers.
-			if (sPendingOperation == null) {
-				if (isRegistered() && (sRegisteredProjectNumbers.equals(projectNumber) == false)) {
-					sOperationQueue.addLast(new UnregisterOperation());
-				}
-			}
-			else if (sPendingOperation instanceof RegisterOperation) {
-				sOperationQueue.addLast(new UnregisterOperation());
-			}
-
-			// Add a registration request to the queue and send it.
-			operation = new RegisterOperation(projectNumber);
-			sOperationQueue.addLast(operation);
-			executeNextQueuedOperation();
-		}
-	}
-
-	/**
-	 * Registers this application for push notifications from the Google Cloud Messaging system.
-	 * @param projectNumbers An array of unique strings (also known as Sender IDs) used to associate this
-	 *                       application with multiple Google API projects.
-	 *                       <p>
-	 *                       The project numbers can be aquired from the "Google API Console"...
-	 *                       <p>
-	 *                       <a href="http://code.google.com/apis/console">http://code.google.com/apis/console</a>
-	 */
-	public void register(String[] projectNumbers) {
-		// Validate argument.
-		if ((projectNumbers == null) || (projectNumbers.length <= 0)) {
-			return;
-		}
-
-		// Combine the array of project numbers into one comma separated string.
-		StringBuilder builder = new StringBuilder();
-		for (String nextProjectNumber : projectNumbers) {
-			if ((nextProjectNumber != null) && (nextProjectNumber.length() > 0)) {
-				if (builder.length() > 0) {
-					builder.append(",");
-				}
-				builder.append(nextProjectNumber);
-			}
-		}
-		String commaSeparatedProjectNumbers = builder.toString();
-
-		// Register this application with all of the given project numbers.
-		register(commaSeparatedProjectNumbers);
-	}
-
-	/**
-	 * Unregisters this application for push notifications from the Google Cloud Messaging system.
-	 */
-	public void unregister() {
-		// Clear the operation queue of all registration requests, if any.
-		sOperationQueue.clear();
-
-		// Do not continue if an unregister request has already been sent.
-		if (sPendingOperation instanceof UnregisterOperation) {
-			return;
-		}
-
-		// Do not continue if the application is not registered or actively registering.
-		if ((sPendingOperation == null) && isUnregistered()) {
-			return;
-		}
-
-		// Add a unregister request to the queue and send it.
-		sOperationQueue.addLast(new UnregisterOperation());
-		executeNextQueuedOperation();
-	}
-
-	/** Attempts to run the next operation in the queue if any. */
-	private void executeNextQueuedOperation() {
-		synchronized (GoogleCloudMessagingServices.class) {
-			// Do not continue if there is a pending operation waiting for a response.
-			if (sPendingOperation != null) {
-				return;
-			}
-
-			// Do not continue if there are no operations in the queue.
-			if (sOperationQueue.isEmpty()) {
-				return;
-			}
-
-			// Pop off the next operation in the queue and execute it.
-			sPendingOperation = sOperationQueue.removeFirst();
-			sPendingOperation.run();
 		}
 	}
 
@@ -356,42 +218,15 @@ public final class GoogleCloudMessagingServices extends com.ansca.corona.Applica
 			String errorId = intent.getStringExtra(INTENT_EXTRA_ERROR_ID);
 			if ((registrationId != null) && (registrationId.length() > 0)) {
 				// This application has been successfully registered for push notifications.
-				String projectNumbers = "";
-				synchronized (GoogleCloudMessagingServices.class) {
-					if (sPendingOperation instanceof RegisterOperation) {
-						projectNumbers = ((RegisterOperation)sPendingOperation).getProjectNumbers();
-					}
-					sPendingOperation = null;
-				}
-				onRegisteredWith(registrationId, projectNumbers);
-				executeNextQueuedOperation();
+				onRegisteredWith(registrationId, "");
 			}
 			else if (unregisteredMessage != null) {
 				// This application has been unregistered and will no longer receive push notifications.
-				synchronized (GoogleCloudMessagingServices.class) {
-					sPendingOperation = null;
-				}
 				onUnregistered();
-				executeNextQueuedOperation();
 			}
 			else if ((errorId != null) && (errorId.length() > 0)) {
-				synchronized (GoogleCloudMessagingServices.class) {
-					// An error response has been received.
-					android.util.Log.i("Corona", "ERROR: Google Cloud Messaging Registration Error: " + errorId);
-
-					// Handle the error.
-					if ((sPendingOperation instanceof RegisterOperation) && (sOperationQueue.size() > 0)) {
-						// The queue contains a register or unregister operation.
-						// Give up on the existing operation and execute the next one.
-						sPendingOperation = null;
-						executeNextQueuedOperation();
-					}
-					else if (errorId.equals("SERVICE_NOT_AVAILABLE") && (sPendingOperation != null)) {
-						// Re-send the last sent register/unregister request since there was a connection error.
-						android.os.Handler handler = new android.os.Handler(getApplicationContext().getMainLooper());
-						handler.postDelayed(sPendingOperation, 60000);
-					}
-				}
+				// An error response has been received.
+				android.util.Log.i("Corona", "ERROR: Google Cloud Messaging Registration Error: " + errorId);
 			}
 		}
 		else if (actionName.equals("com.google.android.c2dm.intent.RECEIVE")) {
@@ -570,94 +405,5 @@ public final class GoogleCloudMessagingServices extends com.ansca.corona.Applica
 
 		// Post the notification to the status bar.
 		notificationServices.post(settings);
-	}
-
-
-	/** Base class representing a single operation to be executed. */
-	private static abstract class Operation implements Runnable {
-		/** Creates a new operation object. */
-		public Operation() {
-		}
-
-		/** Executes this operation. */
-		@Override
-		public abstract void run();
-	}
-
-	/** Sends a registration request to Google when the run method is called. */
-	private static class RegisterOperation extends GoogleCloudMessagingServices.Operation {
-		/** String storing a comma separated list of project numbers to register with. */
-		private String fProjectNumbers;
-
-		/**
-		 * Creates a new operation that will register this application for push notifications.
-		 * @param projectNumbers String containing a comma separated list of project numbers. Cannot be null.
-		 */
-		public RegisterOperation(String projectNumbers) {
-			super();
-
-			if (projectNumbers == null) {
-				throw new NullPointerException();
-			}
-			fProjectNumbers = projectNumbers;
-		}
-
-		/**
-		 * Gets a string of project numbers that is used during registration.
-		 * @return Returns a string containing a comma separated list of project numbers.
-		 */
-		public String getProjectNumbers() {
-			return fProjectNumbers;
-		}
-
-		/** Executes this operation. */
-		@Override
-		public void run() {
-			// Fetch the application context.
-			android.content.Context context = com.ansca.corona.CoronaEnvironment.getApplicationContext();
-			if (context == null) {
-				return;
-			}
-
-			// Send the registration request.
-//			android.content.Intent intent = new android.content.Intent("com.google.android.c2dm.intent.REGISTER");
-//			intent.setPackage(GOOGLE_SERVICE_FRAMEWORK_PACKAGE_NAME);
-//			intent.putExtra(
-//					INTENT_EXTRA_PENDING_INTENT,
-//					android.app.PendingIntent.getBroadcast(context, 0, new android.content.Intent(), 0));
-//			intent.putExtra(INTENT_EXTRA_PROJECT_NUMBERS, fProjectNumbers);
-//			context.startService(intent);
-		}
-	}
-
-	/** Sends an unregister request to Google when the run() method is called. */
-	private static class UnregisterOperation extends GoogleCloudMessagingServices.Operation {
-		/** Creates a new operation that will unregister this application from push notifications. */
-		public UnregisterOperation() {
-			super();
-		}
-
-		/** Executes this operation. */
-		@Override
-		public void run() {
-			// Fetch the application context.
-			android.content.Context context = com.ansca.corona.CoronaEnvironment.getApplicationContext();
-			if (context == null) {
-				return;
-			}
-
-			// Send the unregistration request if we have permission to do so.
-			com.ansca.corona.permissions.PermissionsServices permissionsServices = 
-				new com.ansca.corona.permissions.PermissionsServices(context);
-			if (permissionsServices.getPermissionStateFor("com.google.android.c2dm.permission.RECEIVE") 
-					== com.ansca.corona.permissions.PermissionState.GRANTED) {
-//				android.content.Intent intent = new android.content.Intent("com.google.android.c2dm.intent.UNREGISTER");
-//				intent.setPackage(GOOGLE_SERVICE_FRAMEWORK_PACKAGE_NAME);
-//				intent.putExtra(
-//						INTENT_EXTRA_PENDING_INTENT,
-//						android.app.PendingIntent.getBroadcast(context, 0, new android.content.Intent(), 0));
-//				context.startService(intent);
-			}
-		}
 	}
 }

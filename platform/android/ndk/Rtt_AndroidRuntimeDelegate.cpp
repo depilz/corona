@@ -195,37 +195,7 @@ void AndroidRuntimeDelegate::WillLoadConfig(const Runtime& sender, lua_State *L)
 /// Called after the "config.lua" file has been read.
 void AndroidRuntimeDelegate::DidLoadConfig(const Runtime& sender, lua_State *L) const
 {
-	// Attempt to fetch the Google Push Notifications project number string from the "config.lua" file.
-	// If it is there, then register for push notifications.
-	const char *googleProjectNumber = NULL;
 	int top = lua_gettop( L );
-	lua_getglobal( L, "application" );
-	if ( lua_istable( L, -1 ) )
-	{
-		lua_getfield( L, -1, "notification" );
-		if ( lua_istable( L, -1 ) )
-		{
-			lua_getfield( L, -1, "google" );
-			if ( lua_istable( L, -1 ) )
-			{
-				lua_getfield( L, -1, "projectNumber" );
-				if ( lua_isstring( L, -1 ) )
-				{
-					googleProjectNumber = lua_tostring( L, -1 );
-				}
-			}
-		}
-	}
-	if ( googleProjectNumber != NULL ) {
-		// Register for push notifications.
-		fNativeToJavaBridge->GooglePushNotificationsRegister( googleProjectNumber );
-	}
-	else {
-		// Unregister from Google's push notification service, if not done already.
-		fNativeToJavaBridge->GooglePushNotificationsUnregister();
-	}
-	lua_settop( L, top );
-
 	const char *googleMapsAPIKey = NULL;
 	lua_getglobal( L, "application" );
 	if ( lua_istable( L, -1 ) )
