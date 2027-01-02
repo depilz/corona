@@ -934,6 +934,12 @@ Runtime::ReadConfig( lua_State *L )
 	PlatformOpenALPlayer::SetFrequency( frequency );
 	lua_pop( L, 1 );
 
+	// audioIdlePause is on by default; only the boolean false turns it off.
+	lua_getfield( L, -1, "audioIdlePause" );
+	bool isIdlePauseOff = lua_isboolean( L, -1 ) && ! lua_toboolean( L, -1 );
+	PlatformOpenALPlayer::SetIdlePauseEnabled( ! isIdlePauseOff );
+	lua_pop( L, 1 );
+
 	lua_getfield( L, -1, "maxSources" );
 	int sources = (int) lua_tointeger( L, -1 );
 	PlatformOpenALPlayer::SetMaxSources( sources );

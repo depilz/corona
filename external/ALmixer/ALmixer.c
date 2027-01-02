@@ -24,6 +24,15 @@
 #include "al.h" /* OpenAL */
 #include "alc.h" /* For creating OpenAL contexts */
 
+#if defined(__ANDROID__) && !defined(ALMIXER_USE_APPORTABLE_OPENAL_EXTENSIONS)
+	#define ALMIXER_USE_IDLE_DEVICE_PAUSE
+#endif
+
+#ifdef ALMIXER_USE_IDLE_DEVICE_PAUSE
+	#define AL_ALEXT_PROTOTYPES
+	#include "alext.h"
+#endif
+
 #ifdef __APPLE__
 	/* For performance things like ALC_CONVERT_DATA_UPON_LOADING */
 	/* Note: ALC_CONVERT_DATA_UPON_LOADING used to be in the alc.h header.
@@ -243,6 +252,7 @@ static ALuint ALmixer_Frequency_global = ALMIXER_DEFAULT_FREQUENCY;
 static ALint Number_of_Channels_global = 0;
 static ALint Number_of_Reserve_Channels_global = 0;
 static ALuint Is_Playing_global = 0;
+static ALuint s_idlePauseDelayMilliseconds = 0;
 
 #ifdef ENABLE_ALMIXER_THREADS
 /* This is for a simple lock system. It is not meant to be good,
@@ -453,6 +463,69 @@ static ALboolean Internal_IsUpdateThreadIdle(void)
 	SDL_UnlockMutex(s_simpleLock);
 	return is_idle;
 }
+
+#ifdef ALMIXER_USE_IDLE_DEVICE_PAUSE
+static ALboolean Internal_IsAnyChannelInUse(void)
+{
+	ALboolean in_use;
+	SDL_LockMutex(s_simpleLock);
+	in_use = (0 != Is_Playing_global);
+	SDL_UnlockMutex(s_simpleLock);
+	return in_use;
+}
+
+static ALCdevice* Internal_GetCurrentDevice(void)
+{
+	ALCcontext* context = alcGetCurrentContext();
+	if(NULL == context)
+	{
+		return NULL;
+	}
+	return alcGetContextsDevice(context);
+}
+
+static ALCdevice* Internal_PauseDeviceIfIdle(void)
+{
+	ALCdevice* device = NULL;
+	SDL_LockMutex(s_simpleLock);
+	if((0 == Is_Playing_global) && (AL_TRUE == g_StreamThreadEnabled))
+	{
+		device = Internal_GetCurrentDevice();
+		if(NULL != device)
+		{
+			alcDevicePauseSOFT(device);
+		}
+	}
+	SDL_UnlockMutex(s_simpleLock);
+	return device;
+}
+
+static ALCdevice* Internal_WaitWhileIdle(ALCdevice* paused_device)
+{
+	if((NULL != paused_device) || (0 == s_idlePauseDelayMilliseconds))
+	{
+		SimpleMutex_WaitSignal(s_updateThreadWake, -1);
+		return paused_device;
+	}
+	/* Pauses only after the delay with no channel in use; the lock makes a play land before the recheck or on the paused device. */
+	if(0 != SimpleMutex_WaitSignal(s_updateThreadWake, (int)s_idlePauseDelayMilliseconds))
+	{
+		return NULL;
+	}
+	return Internal_PauseDeviceIfIdle();
+}
+
+static void Internal_ResumeIdleDevice(ALCdevice* device)
+{
+	alcGetError(device);
+	alcDeviceResumeSOFT(device);
+	if(ALC_NO_ERROR != alcGetError(device))
+	{
+		fprintf(stderr, "ALmixer: the OpenAL device did not resume after an idle pause; idle pauses are now off\n");
+		s_idlePauseDelayMilliseconds = 0;
+	}
+}
+#endif /* ALMIXER_USE_IDLE_DEVICE_PAUSE */
 #endif /* ENABLE_ALMIXER_THREADS */
 
 /* If ENABLE_PARANOID_SIGNEDNESS_CHECK is used,
@@ -6562,9 +6635,19 @@ static void my_dummy_audio_callback(void* userdata, ALbyte* stream, int len)
 static int Stream_Data_Thread_Callback(void* data)
 {
 	ALint retval;
+#ifdef ALMIXER_USE_IDLE_DEVICE_PAUSE
+	ALCdevice* idle_paused_device = NULL;
+#endif
 	
 	while(AL_TRUE == g_StreamThreadEnabled)
 	{
+#ifdef ALMIXER_USE_IDLE_DEVICE_PAUSE
+		if((NULL != idle_paused_device) && (AL_TRUE == Internal_IsAnyChannelInUse()))
+		{
+			Internal_ResumeIdleDevice(idle_paused_device);
+			idle_paused_device = NULL;
+		}
+#endif
 		retval = Update_ALmixer(data);
 		/* 0 means that nothing needed updating and 
 		 * the function returned quickly
@@ -6573,8 +6656,12 @@ static int Stream_Data_Thread_Callback(void* data)
 		{
 			if((NULL != s_updateThreadWake) && (AL_TRUE == Internal_IsUpdateThreadIdle()))
 			{
+#ifdef ALMIXER_USE_IDLE_DEVICE_PAUSE
+				idle_paused_device = Internal_WaitWhileIdle(idle_paused_device);
+#else
 				/* Waits only while no channel is in use; every play posts the signal. */
 				SimpleMutex_WaitSignal(s_updateThreadWake, -1);
+#endif
 			}
 			else
 			{
@@ -7771,6 +7858,11 @@ ALboolean ALmixer_InitMixer(ALuint num_sources)
 	 */
 	_free(source);
 	return AL_TRUE;
+}
+
+void ALmixer_SetIdlePauseDelay(ALuint milliseconds)
+{
+	s_idlePauseDelayMilliseconds = milliseconds;
 }
 
 void ALmixer_BeginInterruption()
