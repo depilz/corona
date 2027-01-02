@@ -177,6 +177,8 @@ The counts:
   process state summary. In the two cases of `engineTag`, and only then, the engine writes its mark there and replaces
   what the app or a library had written. If the game starts again in the same process, after a change of the system's
   theme for example, the engine clears that text. A library that writes there after the engine removes the mark.
+- **`"luaError"` can stand beside an ending that the error did not cause.** After an error in an `applicationExit` listener
+  the message is not seen and the process goes on without the game. When the system ends it later, the mark is still there.
 - **`os.exit()` can read `"crashNative"`.** The process can crash while it closes. On an Android 14 emulator it did every
   time, in the graphics driver, and Android recorded that crash.
 - **An update** of the app reads `"userRequested"` before Android 14, and `"packageUpdated"` since.
