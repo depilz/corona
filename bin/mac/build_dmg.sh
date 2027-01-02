@@ -10,6 +10,9 @@
 # 3rd arg is Corona Folder name
 # 4th arg custom id
 # ./build_sdk.sh ~/Desktop /Volumes/rtt/docs
+#
+# S2D_SIGN_IDENTITY chooses the certificate, see signing.sh. -r (release) never signs ad hoc.
+# -a signs and packages an already built Corona folder (one taken out of a DMG, for example) instead of building it.
 
 set -e # exit on any error
 
@@ -23,12 +26,14 @@ S3_BUCKET=""
 FULL_BUILD_NUM=""
 DAILY_BUILD='false'
 ENTERPRISE=""
+RELEASE=""
+BUILT_DIR=""
 
 RESOURCE_DIR="Resource Library"
 SAMPLECODE_DIR="SampleCode"
 NATIVE_DIR="Native"
 
-while getopts 'dfb:c:s:e:' flag; do
+while getopts 'dfrb:c:s:e:a:' flag; do
   case "${flag}" in
     b) FULL_BUILD_NUM="${OPTARG}" ;;
     c) CUSTOM_ID="${OPTARG}" ;;
@@ -36,6 +41,8 @@ while getopts 'dfb:c:s:e:' flag; do
     s) S3_BUCKET="${OPTARG}" ;;
     e) ENTERPRISE="${OPTARG}" ;;
 	f) FORCE_MOUNT='true' ;;
+    r) RELEASE='true' ;;
+    a) BUILT_DIR="${OPTARG}" ;;
     *) error "Unexpected option ${flag}" ;;
   esac
 done
@@ -46,9 +53,11 @@ DSTBASE="$1"
 TMPPATH="$1/$DSTDIR"
 DOCSRC="$2/SDK"
 
-if [ ! -d "$1" ] || [ ! -d "$2" ]
+INPUT_DIR="${BUILT_DIR:+$BUILT_DIR/Corona Simulator.app}"
+if [ ! -d "$1" ] || [ ! -d "${INPUT_DIR:-$2}" ] || [ -L "$INPUT_DIR" ]
 then
-        echo "USAGE: $0 [-d] -b FULL_BUILD_NUM [-c CUSTOM_ID] [-s S3_BUCKET] [-e ENTERPRISE_TARBALL] destdir docsroot"
+        echo "USAGE: $0 [-d] [-r] -b FULL_BUILD_NUM [-c CUSTOM_ID] [-s S3_BUCKET] [-e ENTERPRISE_TARBALL] destdir docsroot"
+        echo "       $0 [-d] [-r] -b FULL_BUILD_NUM -a BUILT_CORONA_DIR destdir"
         exit 1
 fi
 
@@ -74,13 +83,38 @@ then
 	fi
 fi
 
+# Only notarize.sh gets Apple's key, not the build or the packaging tools
+export -n APPLE_KEY APPLE_KEY_ID APPLE_ISSUER
+
+# shellcheck source=bin/mac/signing.sh
+. "$TOOLSPATH/signing.sh"
+
 set -x
+
+if [ -n "$BUILT_DIR" ]
+then
+	BUILT_PATH="$(CDPATH= cd -P "$BUILT_DIR" ; /bin/pwd -P)/"
+	DELETED_PATH="$(CDPATH= cd -P "$DSTBASE" ; /bin/pwd -P)/$DSTDIR/"
+	# On disk its name can differ in letter case. If it is a link, only the link is deleted.
+	[ ! -d "$TMPPATH" ] || [ -L "$TMPPATH" ] || DELETED_PATH="$(CDPATH= cd -P "$TMPPATH" ; /bin/pwd -P)/"
+	if [[ "$BUILT_PATH" == "$DELETED_PATH"* || "$DELETED_PATH" == "$BUILT_PATH"* ]]
+	then
+		echo "ERROR: '$BUILT_DIR' is inside the folder this script deletes, or holds it. Move it first."
+		exit 1
+	fi
+fi
 
 if [[ -e "$TMPPATH" ]]
 then
 	echo "Cleaning $TMPPATH ..."
 	rm -rf "$TMPPATH"
 fi
+
+if [ -n "$BUILT_DIR" ]
+then
+	mkdir "$TMPPATH"
+	ditto "$BUILT_PATH" "$TMPPATH/${PRODUCT_DIR}"
+else # everything down to "Codesign everything" builds that folder
 
 # Clean build of Corona Simulator.app
 logfileprefix=$(date +"%Y-%m-%d-%H%M")
@@ -146,6 +180,7 @@ bin/mac/seticon "$TMPPATH/${PRODUCT_DIR}/Documentation.html" "$SRCROOT/platform/
 #bin/mac/seticon "$TMPPATH/${PRODUCT_DIR}/${RESOURCE_DIR}/Corona Terminal" "$SRCROOT/platform/resources/icons/CoronaIcon-Terminal.png"
 xcrun SetFile -a E "$TMPPATH/${PRODUCT_DIR}/Documentation.html" # hide extension
 
+fi
 
 ## Codesign everything
 (
@@ -188,7 +223,7 @@ xcrun SetFile -a E "$TMPPATH/${PRODUCT_DIR}/Documentation.html" # hide extension
 		while read f
 		do
 			EXECUTABLES+=("$f")
-		done < <(find . -d -name '*.app')
+		done < <(find . -d -type d -name '*.app')
 
 		[[ $save_x =~ x ]] && set -x
 
@@ -203,8 +238,8 @@ xcrun SetFile -a E "$TMPPATH/${PRODUCT_DIR}/Documentation.html" # hide extension
 		done
 
 		
-		codesign --timestamp --deep --force --options runtime --strict --sign 'Developer ID Application: Corona Labs Inc' "${LIBRARIES[@]}"
-		codesign --timestamp --deep --force --options runtime --strict --sign 'Developer ID Application: Corona Labs Inc' --entitlements "$ENTITLEMENTS"  "${EXECUTABLES[@]}"
+		codesign --timestamp --deep --force --options runtime --strict --sign "$SIGN_IDENTITY" "${LIBRARIES[@]}"
+		codesign --timestamp --deep --force --options runtime --strict --sign "$SIGN_IDENTITY" --entitlements "$ENTITLEMENTS"  "${EXECUTABLES[@]}"
 	)
 	}
 
@@ -212,6 +247,12 @@ xcrun SetFile -a E "$TMPPATH/${PRODUCT_DIR}/Documentation.html" # hide extension
 
 )
 
+# Staple the app before it goes into the DMG. In CI a failure is reported after the DMG is uploaded.
+if [ "$SIGN_IDENTITY" != "-" ] && ! ( export APPLE_KEY APPLE_KEY_ID APPLE_ISSUER ; "$TOOLSPATH/notarize.sh" "$TMPPATH/${PRODUCT_DIR}/Corona Simulator.app" )
+then
+	[ -n "$GITHUB_OUTPUT" ] || exit 1
+	echo "NOTARIZATION_FAILED=true" >> "$GITHUB_OUTPUT"
+fi
 
 # this causes hdiutil create to generate corrupt filesystems for some reason
 # ditto "$SRCROOT/platform/resources/icons/Applications-CoronaSDK-DS_Store" "$TMPPATH"/${PRODUCT_DIR}/.DS_Store
@@ -290,6 +331,11 @@ rm -rf "$TMPPATH"		# Remove tmp folder
 # "$TOOLSPATH/AddLicense" "$DSTBASE/$DMG_FILE" English "$SRCROOT/sdk/dmg/Corona_License.rtf"
 # hdiutil flatten "$DSTBASE/$DMG_FILE"
 
-codesign --timestamp --deep --force --options runtime --strict --sign "Developer ID Application: Corona Labs Inc" "$DSTBASE/$DMG_FILE"
+codesign --timestamp --deep --force --options runtime --strict --sign "$SIGN_IDENTITY" "$DSTBASE/$DMG_FILE"
 mkdir -p "$SRCROOT/output"
 cp "$DSTBASE/$DMG_FILE" "$SRCROOT/output"
+
+if [ "$SIGN_IDENTITY" == "-" ]
+then
+	echo "$AD_HOC_WARNING"
+fi

@@ -104,7 +104,7 @@ echo Building: $Release
 if [ "$Release" = "release" ]
 then
     # build production release
-    bin/mac/build_dmg.sh -b "$YEAR.$BUILD_NUMBER" -e "${WORKSPACE}/../CoronaEnterprise-${YEAR}.${BUILD_NUMBER}.tgz" "${WORKSPACE}" "${WORKSPACE}/docs"
+    bin/mac/build_dmg.sh -r -b "$YEAR.$BUILD_NUMBER" -e "${WORKSPACE}/../CoronaEnterprise-${YEAR}.${BUILD_NUMBER}.tgz" "${WORKSPACE}" "${WORKSPACE}/docs"
     checkError
     mkdir release
     mv CoronaSDK-$YEAR.$BUILD_NUMBER-release.dmg release/

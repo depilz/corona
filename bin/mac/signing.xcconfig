@@ -1,0 +1,7 @@
+// Used when S2D_SIGN_IDENTITY replaces the identities written in the Xcode projects. iOS and tvOS keep their own
+CODE_SIGN_IDENTITY[sdk=macosx*] = $(S2D_SIGN_IDENTITY)
+CODE_SIGN_STYLE[sdk=macosx*] = Manual
+DEVELOPMENT_TEAM[sdk=macosx*] =
+// CoronaShell stays unsigned, as in its project: the framework inside it is not signed yet
+S2D_SIGNING_CoronaShell = NO
+CODE_SIGNING_ALLOWED[sdk=macosx*] = $(S2D_SIGNING_$(TARGET_NAME):default=YES)
