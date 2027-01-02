@@ -57,6 +57,8 @@ endif()
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${COMMON_COMPILER_FLAGS} -no-pie -std=c++17")
 set(CMAKE_C_FLAGS   "${CMAKE_C_FLAGS}   ${COMMON_COMPILER_FLAGS} -no-pie")
 
+include(${CORONA_ROOT}/external/mpg123-1.33.7/corona/mpg123.cmake)
+
 include_directories (
 	/usr/include/AL
 	/usr/include/freetype2
@@ -69,7 +71,7 @@ include_directories (
 	${CORONA_ROOT}/external/openal-soft/include/AL
 	${CORONA_ROOT}/external/ALmixer
 	${CORONA_ROOT}/external/ALmixer/Isolated
-	${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123
+	${MPG123_INCLUDE_DIRS}
 	${CORONA_ROOT}/external/tremor/Tremor
 	${CORONA_ROOT}/external/luasocket/src
 	${CORONA_ROOT}/external/lpeg
@@ -827,29 +829,7 @@ SET( SOLAR2D_SOURCES
 		${CORONA_ROOT}/external/tremor/Tremor/res012.c
 		${CORONA_ROOT}/external/tremor/Tremor/vorbisfile.c
 
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/compat.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/dct64.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/equalizer.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/feature.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/format.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/frame.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/icy.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/icy2utf8.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/id3.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/index.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/layer1.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/layer2.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/layer3.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/libmpg123.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/ntom.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/optimize.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/parse.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/readers.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/stringbuf.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/synth.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/synth_8bit.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/synth_s32.c
-		${CORONA_ROOT}/external/mpg123-1.13.1/src/libmpg123/tabinit.c
+		${MPG123_SOURCES}
 
 		# Common Linux specific files
 		${CORONA_ROOT}/platform/linux/src/Rtt_Assert.cpp
@@ -1017,20 +997,20 @@ target_compile_definitions( Solar2D PUBLIC
 	USE_LIBCEF=${USE_LIBCEF}
 	LUA_USE_POPEN Rtt_LUA_COMPILER LUA_DL_DLOPEN 
 	Rtt_LINUX_ENV ALMIXER_COMPILE_WITHOUT_SDL SOUND_SUPPORTS_WAV SOUND_SUPPORTS_MPG123 SOUND_SUPPORTS_OGG
-	OPT_GENERIC HAVE_STRERROR NO_REAL ENABLE_ALMIXER_THREADS LINUX_LIB) 
+	ENABLE_ALMIXER_THREADS) 
 
 target_compile_definitions( Solar2DSimulator PUBLIC
 	Rtt_BUILD_REVISION=${BUILD_NUMBER} Rtt_BUILD_YEAR=${YEAR}
 	USE_LIBCEF=${USE_LIBCEF}
 	LUA_USE_POPEN Rtt_AUTHORING_SIMULATOR Rtt_LUA_COMPILER Rtt_SIMULATOR LUA_DL_DLOPEN
 	Rtt_LINUX_ENV ALMIXER_COMPILE_WITHOUT_SDL SOUND_SUPPORTS_WAV SOUND_SUPPORTS_MPG123 SOUND_SUPPORTS_OGG
-	OPT_GENERIC HAVE_STRERROR NO_REAL ENABLE_ALMIXER_THREADS LINUX_LIB) 
+	ENABLE_ALMIXER_THREADS) 
 
 target_compile_definitions( Solar2DBuilder PUBLIC
 	Rtt_BUILD_REVISION=${BUILD_NUMBER} Rtt_BUILD_YEAR=${YEAR}
 	LUA_USE_POPEN Rtt_LUA_COMPILER Rtt_SIMULATOR CORONABUILDER_LINUX LUA_DL_DLOPEN 
 	Rtt_LINUX_ENV ALMIXER_COMPILE_WITHOUT_SDL SOUND_SUPPORTS_WAV SOUND_SUPPORTS_MPG123 SOUND_SUPPORTS_OGG
-	OPT_GENERIC HAVE_STRERROR NO_REAL ENABLE_ALMIXER_THREADS LINUX_LIB) 
+	ENABLE_ALMIXER_THREADS) 
 
 target_link_libraries(Solar2D	dl GL z pthread openal freetype png jpeg crypto curl SDL2 ${LIBCEF})
 target_link_libraries(Solar2DSimulator	dl GL z pthread openal freetype png jpeg crypto curl SDL2 ${LIBCEF})
