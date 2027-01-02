@@ -713,6 +713,23 @@ LuaContext::InitializeLibraries( lua_State* L, Runtime *runtime )
 	Self::InitializeRttCore( L, runtime );
 }
 
+#if defined( Rtt_AUTHORING_SIMULATOR ) && defined( Rtt_MAC_ENV )
+// The macOS Simulator only: never in the CoronaCards library
+static int
+LuaDebuggerLoader( lua_State *L )
+{
+	lua_settop( L, 1 );
+	lua_pushliteral( L, "mobdebug" );
+	if ( ! lua_rawequal( L, 1, 2 ) )
+	{
+		return 0;
+	}
+	Rtt_LogException( "solar2d-device-debugger: the engine's own mobdebug is loaded\n" );
+	lua_pushcfunction( L, Lua::Open< luaload_mobdebug > );
+	return 1;
+}
+#endif
+
 /**
  * Register libraries. There are two kinds of libraries registered here:
  *		- Built in Lua libraries
@@ -863,6 +880,10 @@ LuaContext::InitializeLuaCore( lua_State* L )
 	}
 
 	lua_pop( L, 2 );
+
+#if defined( Rtt_AUTHORING_SIMULATOR ) && defined( Rtt_MAC_ENV )
+	Lua::InsertPackageLoader( L, & LuaDebuggerLoader, -1 );
+#endif
 }
 
 /**

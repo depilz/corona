@@ -36,6 +36,9 @@ LUAOPEN_API int luaload_luasocket_smtp(lua_State *L);
 LUAOPEN_API int luaload_luasocket_socket(lua_State *L);
 LUAOPEN_API int luaload_luasocket_tp(lua_State *L);
 LUAOPEN_API int luaload_luasocket_url(lua_State *L);
+#ifdef Rtt_LUA_DEVICE_DEBUGGER
+LUAOPEN_API int luaload_luasocket_mobdebug(lua_State *L);
+#endif
 }
 
 #endif // Rtt_NETWORK

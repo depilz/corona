@@ -823,7 +823,7 @@ tasks.register<Zip>("exportCoronaAppTemplate") {
         include("build.gradle.kts", "settings.gradle.kts", "gradle.properties")
         include("gradlew", "gradlew.bat", "gradle/wrapper/**")
         include("app/**")
-        exclude("app/build/**", "app/CMakeLists.txt")
+        exclude("app/build/**", "app/CMakeLists.txt", "app/src/debug/**")
         exclude("**/*.iml", "**/\\.*")
         include("setup.sh", "setup.bat")
         include("preloadedAssets/build.gradle.kts")
